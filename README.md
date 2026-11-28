@@ -191,28 +191,99 @@ ID, so a rename keeps its place.
 
 ## Setup
 
-```bash
-pip install -r requirements.txt
-playwright install chromium
-```
+Setting up has two parts: what each admin does to run the scripts on
+their own computer, and what was done once for the whole community (the
+Google, Zoom, and Airtable apps whose credentials every admin shares).
+A new admin needs only the first.
 
-- **Gather login**: put your Gather admin credentials in `~/.gather`
-  (`chmod 600`):
-  ```
-  email = you@example.com
-  password = secret
-  ```
-- **Google APIs**: create a Desktop OAuth 2.0 client in Google Cloud Console,
-  save its JSON as `client_secret.json` in the repo root (or pass `-c`), and
-  enable the Drive, Admin SDK (Directory), Groups Settings, Google
-  Calendar, Gmail, and Google Docs APIs (Gmail sends the email telling a
-  group about its new calendar; Docs makes the maintenance tracker's
-  start-here Doc pageless). On first run, a script prints a sign-in URL; open it signed
-  in as `admin@`, which owns the group calendars (the
-  scripts that make calendars refuse to run as anyone else). The sign-in is
-  saved to `~/.google_setup_token.pkl`; delete that file to sign in as a
-  different account. A script that needs a scope the saved sign-in lacks asks
-  you to sign in again.
+### Each admin
+
+1. Clone this repo, and in its folder make a Python environment and
+   install what the scripts need:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   playwright install chromium
+   ```
+   Run `source venv/bin/activate` again in each new terminal before
+   running a script.
+2. Put your own Gather admin login in `~/.gather` (`chmod 600`):
+   ```
+   email = you@example.com
+   password = secret
+   ```
+3. Sign in to Google as `admin@`, in a private browser window on this
+   computer, and keep the window open for step 5. The scripts run
+   as `admin@`, not as your own account: those that make calendars refuse
+   to run as anyone else, because `admin@` owns the group calendars. When
+   Google asks for 2-Step Verification after the password, click **Try
+   another way** and enter a backup code. The `admin@` password and its
+   backup codes are in one entry of the admins' **Berkeley Moshav**
+   1Password vault (see "Admin accounts"). Take a code, and delete it
+   from the list there, since a code works once. If none are left, make
+   a new set in the Admin console (Users → `admin@` → Security → 2-Step
+   Verification → Get backup verification codes), signed in as your own
+   account in your usual browser, and replace the list in the entry with
+   it: a new set cancels the old.
+4. Download the community's shared credential files from the same vault,
+   where each has an entry of its own, into the repo root (they're
+   git-ignored), then `chmod 600` each:
+   - `client_secret.json`, the Google app;
+   - `zoom_credentials`, the Zoom app;
+   - `airtable_credentials`, the Airtable token, only if you'll run the
+     maintenance tracker's scripts (see "Airtable API" below).
+
+   Don't make new ones in their place: regenerating the Zoom app's
+   secret or the Airtable token breaks every other admin's copy. ("Once,
+   for the community" below says how each was made.)
+5. Let the scripts use the `admin@` sign-in. Delete
+   `~/.google_setup_token.pkl` if it's there, and run a script: it prints
+   a sign-in link and waits. Open the link in the private window (the
+   sign-in finishes at a page the script serves on this computer, so it
+   must be the same one). You're already signed in, so Google doesn't
+   ask for the password or a code again: choose `admin@`, and allow the
+   access the scripts ask for. Then close the window.
+6. The sign-in is saved to `~/.google_setup_token.pkl`, and later runs
+   use it. It's an `admin@` sign-in that needs no password or 2-Step
+   Verification, so never copy or send it. Delete it only to sign in again; a
+   script that needs a scope the saved sign-in lacks asks you to sign in
+   again itself. If it may have leaked, remove the scripts' app from
+   `admin@`'s connected applications (Users → `admin@` → Security), and
+   every admin signs in again.
+
+Run scripts from the repo root, e.g. `python add_new_group.py ...` or
+`python archive/data_import/parse_households.py ...`. Every script
+supports `-h` for its options, and most support `-n`/`--dry-run`. Logs and
+screenshots go to `debug/` (git-ignored).
+
+### Once, for the community
+
+These were done once, and are redone only to replace an app or token.
+Their credential files are what each admin gets in step 4 above.
+
+- **Google APIs**: the scripts' Google app is a Desktop OAuth 2.0 client
+  in the Google Cloud project **Google-Gather Integration**, and its JSON
+  is `client_secret.json`. The project also has the Drive, Admin SDK
+  (Directory), Groups Settings, Google Calendar, Gmail, and Google Docs
+  APIs enabled (Gmail sends the email telling a group about its new
+  calendar; Docs makes the maintenance tracker's start-here Doc
+  pageless). To set it up again, create a project, enable those APIs,
+  and create the client.
+
+  Google asks two things of a script before it acts. Which app is
+  asking: Google takes requests only from an app registered in a Cloud
+  project, where the APIs it calls are enabled, and `client_secret.json`
+  names it. And which account it acts as: the sign-in (each admin's step
+  5), where an account allows the app to act as it, with that account's
+  access and no more. The saved sign-in is the two together, so neither
+  works alone: the file reaches nothing without a sign-in, and a sign-in
+  needs the app to ask for it. The account is always `admin@`, which owns
+  the group calendars; the file never chooses it.
+
+  The Apps Script projects don't use any of this: they're set to the
+  "Default" Google Cloud project, a hidden one Google makes and manages
+  for each, and ask for access in the Apps Script editor themselves.
 - **Zoom API**: in the Zoom App Marketplace, create a **Server-to-Server
   OAuth** app (Develop → Build App), signed in as the account owner or as an
   admin whose role has View and Edit for "Server-to-Server OAuth app" (Role
@@ -230,11 +301,8 @@ playwright install chromium
   | `user:read:list_users:admin` | View users | Finding every Zoom user's scheduled meetings, to offer ones matching a group's name, and to check for overlaps (`group_meetings`) |
 
   If its creator's role is later reduced, Zoom removes those scopes, so
-  transfer the app to another admin first. Put its credentials in a file
-  named `zoom_credentials` in the repo root, beside `client_secret.json`
-  (git-ignored; `chmod 600`). Unlike `~/.gather`, which holds each admin's
-  own login, these belong to the community's app and are the same for
-  everyone:
+  transfer the app to another admin first. Its credentials go in a file
+  named `zoom_credentials`:
   ```
   account_id = ...
   client_id = ...
@@ -248,12 +316,18 @@ playwright install chromium
 - **Airtable API** (for `maintenance_base.py`,
   `sync_maintenance_people.py`, `maintenance_demo.py`, and
   `update_start_here_doc.py` only): in Airtable's
-  [Builder Hub](https://airtable.com/create/tokens), signed in as the
-  workspace's owner, create a personal access token with the scopes
+  [Builder Hub](https://airtable.com/create/tokens), signed in as
+  `admin@`'s Airtable account, which owns the workspace, create a
+  personal access token with the scopes
   `data.records:read`, `data.records:write`, `schema.bases:read`, and
   `schema.bases:write`, and access to the maintenance bases it should
-  reach. Put it in a file named `airtable_credentials` in the repo root
-  (git-ignored; `chmod 600`):
+  reach. A token acts as the account that made it, with no more access
+  than that account has, and stops working if that account loses access
+  or is removed; so it's made from `admin@`'s account, not a member's
+  own, and changes the scripts make show as `admin@`'s. To see which
+  account a token acts as, Airtable's `whoami` endpoint
+  (`https://api.airtable.com/v0/meta/whoami`) returns its user ID. It
+  goes in a file named `airtable_credentials`:
   ```
   token = pat...
   ```
@@ -263,10 +337,72 @@ playwright install chromium
   network puts the real token in. Base IDs aren't kept anywhere: the
   script finds a base by its name.
 
-Run scripts from the repo root, e.g. `python add_new_group.py ...` or
-`python archive/data_import/parse_households.py ...`. Every script
-supports `-h` for its options, and most support `-n`/`--dry-run`. Logs and
-screenshots go to `debug/` (git-ignored).
+### Admin accounts
+
+`admin@` is a shared account, the one the scripts and Apps Scripts run as,
+and nobody reads its mail directly. Its mail, filtered (leaving out calendar
+replies, for example), is forwarded to the `admin-forwarding@` Google Group,
+whose members are the community's super admins.
+
+The admins share credentials in a 1Password vault, **Berkeley Moshav**,
+not with any one person or in email. One entry holds `admin@`'s password
+and its current set of 2-Step Verification backup codes; others hold the
+shared credential files each admin needs to run the scripts
+(`client_secret.json`, `zoom_credentials`, and `airtable_credentials`).
+When one of those is replaced, its entry is updated too.
+
+The backup codes are how an admin signs in as `admin@` (step 3 of "Each
+admin" under "Setup"), and the way back in if the phone or app `admin@`
+uses for 2-Step Verification is lost. Google gives ten codes at a time, each working
+once, and a new set, which any super admin can get in the Admin console
+(Users → `admin@` → Security → 2-Step Verification), cancels the old.
+So whoever uses a code deletes it from the entry; when only a few are
+left, or they may have leaked, someone makes a new set and replaces the
+list. Making a set without updating the entry leaves the other admins
+holding codes that no longer work.
+
+Each super admin also has an account of their own in the Workspace: a
+**Cloud Identity Free** user (no Gmail mailbox, so no Workspace license),
+which is a super admin and a member of `admin-forwarding@`. Since the
+account has no mailbox, a rule in the Admin console (Apps → Google
+Workspace → Gmail → **Default routing**) sends its mail to the person's own
+address: a single-recipient rule matching the account's address that
+changes the envelope recipient to theirs, for recognized and
+non-recognized addresses alike. The admins' rules go at the top of the
+list, above the catch-all rule for All recipients (which acts only on
+non-recognized addresses), so each address's own rule comes first; Gmail
+puts a new rule at the bottom, so after saving it, click **Reorder** on it
+and enter 1 to move it to the top. (Entering the catch-all's position puts
+it one below that, still under the catch-all.) Each account's recovery email is also the
+person's own address, and its recovery phone their phone.
+
+`add_super_admin.py` sets up such an account for a Gather member, except
+for the routing rule, which it tells you how to add: Google has no API for
+routing rules. It also asks you to check that `admin@` is still the
+primary admin (Account → Account settings → Profile → Primary admin), and
+to change it back if it isn't: once, the primary admin changed to the new
+account about a minute after it was made a super admin. Google doesn't
+document this, and has no API to read or set the primary admin, so the
+script can't check it itself.
+The new admin gets in like this:
+
+1. The script prints the account's temporary password; give it to them
+   yourself (in person, or by phone or text), not by email. It also opens
+   a draft email to their own address saying how to sign in, without the
+   password.
+2. They sign in at admin.google.com with the new address and that
+   password, in a private browser window so their own Google account isn't
+   in the way, and choose a new password.
+3. They set up 2-Step Verification, and are added to the **Berkeley
+   Moshav** 1Password vault.
+4. To run the scripts, they follow "Each admin" under "Setup", which
+   signs them in to the scripts once as `admin@` (with a backup code for
+   its 2-Step Verification).
+
+A super admin can't reset a forgotten password by email unless super-admin
+account recovery is turned on (Security → Account recovery), so if they
+lose theirs, another super admin resets it (Users → the account → Reset
+password) and gives them the new one the same way.
 
 ### Changing the host key
 
@@ -394,9 +530,9 @@ status line as "calendar (members can view, not edit)".
   (`-p`, a circle, or for a working group a circle or working group) in the
   Circle Structure, by writing the parent to "Circle structure
   placements.json" in `admin@`'s My Drive for the `circle_agendas` Apps
-  Script, which adds the group to the sheet from its footer within the hour; with
-  `--agenda-doc`, for a circle or working group, creates its agenda doc,
-  for the `circle_agendas` Apps Script to build; and opens a welcome email to the new list as a draft in
+  Script, which adds the group to the sheet from its footer within the hour;
+  for a circle or working group, creates its agenda doc (unless
+  `--no-agenda-doc`), for the `circle_agendas` Apps Script to build; and opens a welcome email to the new list as a draft in
   your mail program. With `-t a` (`--type admin`), it makes a community
   calendar's admin group instead (Gather type "Squad";
   `-N Community Meetings -t a -m Dana`, or a name ending in "Admins"): its
@@ -564,6 +700,22 @@ status line as "calendar (members can view, not edit)".
   `[Members]` link, and the rows under them, are listed and skipped.
 - **`change_group_email_alias.py`** gives a group's Google Group a new, usually
   shorter, address and moves the Gather group's email list over to it.
+- **`add_super_admin.py`** makes a Gather member a super admin of the
+  Workspace with an account of their own (see "Admin accounts" under
+  "Setup"). It lists the adults in the directory (`-m` narrows the list to
+  names containing it) and asks which one. Then it creates the account,
+  named after their first name (`-a` picks another name), as a Cloud
+  Identity Free user with a temporary password to change at the first
+  sign-in, their own address (from Gather, or `-e`) as its recovery email,
+  their Gather phone as its recovery phone, and their Gather ID; makes it a
+  super admin; and adds it to `admin-forwarding@`. It prints the
+  Default routing rule to add in the Admin console, and where to move it in
+  the list, and waits while you add it; asks you to check that `admin@` is
+  still the primary admin, and change it back if not, since making a super
+  admin once changed it; and then prints the temporary password and opens a
+  draft email to the member saying how to sign in. Run again for a member, it skips what's
+  done, only updating an existing account's recovery email and phone; it
+  stops if the address is someone else's.
 - **`maintenance_base.py`** keeps the maintenance tracker's Airtable base in
   step with `maintenance_tracker/base/schema.json`: `diff` shows what the base lacks,
   `apply` creates the missing tables and fields and adds missing options to
@@ -835,6 +987,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   including formulas, lookups, and rollups, and select options)
 - **`member_names.py`**: members' short names by email address, from the Gather
   directory, written to `admin@`'s Drive for the circle agenda docs
+- **`super_admins.py`**: choosing the member for `add_super_admin.py`, and
+  what their account is made with (recovery phone, temporary password, the
+  routing rule's settings, the email to them)
 - **`circle_agenda_docs.py`**: creating a circle's or working group's agenda
   doc, empty and labelled for the `circle_agendas` Apps Script to build
 
