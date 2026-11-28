@@ -130,7 +130,8 @@ hour.
 **Every hour**, each Zoom cloud recording of the last 7 days (in any Zoom
 user's account) whose files have all finished processing, and that's at
 least 2 minutes long (shorter ones are recording started by accident, and
-are skipped), gets its share
+are skipped), and isn't an information session (any whose Zoom topic or
+event title says "information session" is left out), gets its share
 link and passcode put where members look. (Zoom usually finishes within an
 hour or two of a meeting ending, so a link appears an hour or so after
 that.) Each is handled once:
@@ -186,8 +187,9 @@ Which sheet is the first of these that decides (`categorizeRecording` in
    calendars (the shared community calendar, where older meetings are):
    the community sheet. This comes after the group-name rule, so a
    circle's old series kept there still goes to the circle.
-6. Its title holds "listening session", "ask me anything", or "ask
-   anything", in any case: the community sheet.
+6. Its title holds "listening session", "ask me anything", "ask
+   anything", or "member + explorer meeting", in any case: the community
+   sheet.
 
 A recording none of these decide goes on the community sheet's
 **Unassigned** tab. Type a group's name or address (or `community`) in its

@@ -358,7 +358,7 @@ since that project already signs in to Zoom and runs hourly; nothing is
 downloaded, so Apps Script's size limits don't matter.
 
 - **Hourly, for new recordings** (the last 7 days', skipping any under 2
-  minutes, once every file of a recording has finished processing, usually within an hour or two of the
+  minutes and any information session, once every file of a recording has finished processing, usually within an hour or two of the
   meeting ending), each Zoom session's share link and passcode go:
   - **on its calendar event**: a "Recording:" line at the top of the
     description of the one occurrence it came from (a recurring series'
@@ -417,8 +417,9 @@ downloaded, so Apps Script's size limits don't matter.
   5. Its title is a recurring meeting's on one of `admin@`'s own calendars
      (where older community meetings are): the community sheet. After
      rule 4, so a circle's old series there still goes to the circle.
-  6. Its title contains "listening session", "ask me anything", or "ask
-     anything", in any case: the community sheet.
+  6. Its title contains "listening session", "ask me anything", "ask
+     anything", or "member + explorer meeting", in any case: the
+     community sheet.
   7. Otherwise uncategorized: a row on the Unassigned tab. Typing a
      group's name or address, or "community", in a row's Group column
      moves it to that sheet (and so its agenda doc) on the next hourly run.

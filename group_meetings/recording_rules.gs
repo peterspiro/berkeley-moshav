@@ -15,7 +15,11 @@
 // The destination of a community-wide meeting's recording.
 const COMMUNITY = 'community';
 // Titles holding one of these (in any case) are community-wide meetings.
-const COMMUNITY_KEYWORDS = ['listening session', 'ask me anything', 'ask anything'];
+const COMMUNITY_KEYWORDS = ['listening session', 'ask me anything', 'ask anything',
+                            'member + explorer meeting'];
+// Recordings whose title (the Zoom topic or its event's) holds one of these,
+// in any case, are left out altogether.
+const OMITTED_KEYWORDS = ['information session'];
 // Recordings shorter than this (in minutes) are skipped: recording started
 // and stopped by accident.
 const MIN_RECORDING_MINUTES = 2;
@@ -248,6 +252,13 @@ function recordingFromZoom(m, host) {
 /** "Recording: <link> (passcode …)". */
 function recordingLine(rec) {
   return `${RECORDING_TEXT} ${rec.url}` + (rec.passcode ? ` (passcode ${rec.passcode})` : '');
+}
+
+/** True if a recording with this title (its Zoom topic, or its event's)
+ * is left out (see OMITTED_KEYWORDS). */
+function recordingOmitted(title) {
+  const text = normalizeTitle(title);
+  return !!text && OMITTED_KEYWORDS.some(k => text.includes(k));
 }
 
 /**

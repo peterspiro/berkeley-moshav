@@ -152,6 +152,17 @@ class TestCategorize:
         assert js("categorizeRecording(r, {groups, recurringTitles: t, adminTitles: a})",
                   r=r, groups=GROUPS, t=titles, a=admin)["dest"] == "garden@example.org"
 
+    def test_member_explorer_meetings_are_community(self):
+        for title in ["BM: Member + Explorer Meeting (Topic: Home closings and move-in)",
+                      "BM: MEMBER + EXPLORER  MEETINGS (5th Tuesdays)"]:
+            assert categorize(rec(topic=title)) == {"dest": "community", "rule": "keyword"}, title
+
+    def test_information_sessions_are_omitted(self):
+        assert js("[recordingOmitted('Berkeley Moshav: Information Session'), "
+                  "recordingOmitted('Berkeley Moshav information  session'), "
+                  "recordingOmitted('Explorer Orientation'), recordingOmitted(''), "
+                  "recordingOmitted(undefined)]") == [True, True, False, False, False]
+
     def test_too_short(self):
         assert js("[recordingTooShort({duration: 0}), recordingTooShort({duration: 1}), "
                   "recordingTooShort({duration: 2}), recordingTooShort({})]") == \
@@ -304,7 +315,8 @@ class TestReport:
 
     def test_describe_rule(self):
         assert js("describeRule('keyword')") == \
-            'its title says "listening session" or "ask me anything" or "ask anything"'
+            ('its title says "listening session" or "ask me anything" or "ask anything" or '
+             '"member + explorer meeting"')
         assert js("describeRule('something else')") == "something else"
 
 

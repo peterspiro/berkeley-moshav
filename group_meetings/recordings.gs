@@ -384,19 +384,21 @@ function openRecordingsBook(id) {
  * host): find its event, decide its sheet, add its line to the event, and
  * queue its row. Returns the recording's item for the report (see
  * recordingsReport), or null if nothing changed (it was handled before, or
- * is too short to list: see recordingTooShort).
+ * is left out: too short, see recordingTooShort, or an omitted kind of
+ * meeting, see recordingOmitted).
  * With opts.dryRun, only logs where it would go, and returns null.
  */
 function processRecording(m, host, ctx, opts) {
-  if (recordingTooShort(m)) {
-    if (opts.dryRun) {
-      const name = `skipped (under ${MIN_RECORDING_MINUTES} minutes)`;
-      ctx.counts[name] = (ctx.counts[name] || 0) + 1;
-    }
+  const skip = why => {
+    if (opts.dryRun) ctx.counts[why] = (ctx.counts[why] || 0) + 1;
     return null;
-  }
+  };
+  if (recordingTooShort(m)) return skip(`skipped (under ${MIN_RECORDING_MINUTES} minutes)`);
+  const omitted = 'omitted (its title says ' + OMITTED_KEYWORDS.map(k => `"${k}"`).join(' or ') + ')';
+  if (recordingOmitted(m.topic)) return skip(omitted);
   const rec = recordingFromZoom(opts.dryRun ? m : recordingDetails(m), host);
   const event = findRecordingEvent(rec, ctx);
+  if (event && recordingOmitted(event.summary)) return skip(omitted);
   const where = categorizeRecording(rec, {
     groups: ctx.groups, event, choices: ctx.choices,
     recurringTitles: () => recurringTitlesFor(ctx),
