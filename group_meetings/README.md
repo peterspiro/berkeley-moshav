@@ -142,11 +142,6 @@ that.) Each is handled once:
   the all-events calendar or another calendar `admin@` owns. Only an event
   one of the account's calendars organizes can be changed. The all-events
   calendar shows the line too.
-- **Its agenda doc**, for a group with one: the same line, linked, below
-  the "Time …" line of the meeting's tab (the one titled with its date). A
-  meeting with no tab yet is tried again every hour for 14 days. A group
-  with more than one meeting that day gets none, since the tabs can't be
-  told apart.
 - **A sheet**: a row (when, title, link, passcode, length, Zoom topic, and,
   hidden, Zoom's ID for the recording, so none is listed twice), in
   - the group's **"<Group> Meeting Recordings"**, made in its Drive item
@@ -158,6 +153,16 @@ that.) Each is handled once:
 
   The sheets are found by a Drive property, so they can be renamed or
   moved.
+
+A circle's **agenda doc** gets the same line from its sheet, within the
+hour, added by `circle_agendas` (see `../circle_agendas/recordings.gs`),
+which already edits the agenda docs.
+
+**Permissions.** This project reads Drive and Docs, and can create and
+edit only the files it made itself (`drive.file`): it makes the sheets with
+the Drive API and writes them with the Sheets API, which `drive.file`
+covers, rather than `SpreadsheetApp`, which would need every spreadsheet.
+It has no access to edit agenda docs or anyone's other files.
 
 Which sheet is the first of these that decides (`categorizeRecording` in
 `recording_rules.gs`):
@@ -180,7 +185,7 @@ Which sheet is the first of these that decides (`categorizeRecording` in
 A recording none of these decide goes on the community sheet's
 **Unassigned** tab. Type a group's name or address (or `community`) in its
 row's **Group** column: the next hourly run moves the row to that sheet
-(adding the recording to the group's agenda doc, if it has one), and
+(and so, within the hour, to the group's agenda doc, if it has one), and
 remembers the choice, so the backfill puts it there too. A name it doesn't
 recognize is noted in the row's Why column.
 
@@ -189,9 +194,9 @@ one, or added a link or row for one, or moved one off the Unassigned tab)
 emails `calendaring-alerts@` one report: for each recording, the sheet it
 went to and why (held in its room, its event invites the group, its title
 matches a recurring meeting's or holds the group's name, a keyword, or why
-it's unassigned), and what happened to its calendar event and agenda doc
-(link added, already linked, no event found, no tab for that date, ...),
-with the unassigned ones first, and links to the sheets.
+it's unassigned), and what happened to its calendar event (link added,
+already linked, no event found, ...), with the unassigned ones first, and
+links to the sheets.
 
 **No emails to guests.** Every change to an event is made with the
 Calendar API's `sendUpdates: none`, which sends no update to any guest,
@@ -200,8 +205,7 @@ series to another calendar in Google Calendar is different: that changes
 its organizer, and Calendar sends the change to guests outside Google.)
 
 **Backfill.** To handle older recordings as the hourly run does (their
-events, agenda docs, and sheets; a meeting with no agenda doc tab isn't
-tried again), run **`backfillRecordingsDryRun`** from the editor first:
+events and sheets), run **`backfillRecordingsDryRun`** from the editor first:
 it logs where each recording would go, whether it found its event, and a
 count per sheet, changing nothing. Then run **`backfillRecordings`**. Each
 steps month by month,
@@ -211,6 +215,9 @@ run at 6), or at a month Zoom won't list (it logs why); run it again until
 it logs that it's done. Each run that processed anything emails the
 report. Running it again adds nothing twice;
 **`resetRecordingsBackfill`** makes the next run start from the beginning.
+Then, to add the older rows' lines to the agenda docs, run
+`addAllRecordingLines` in the `circle_agendas` project (its hourly run
+looks back only 14 days).
 A backfill run holds the lock the triggers use, so they skip while it
 runs. Recordings made on personal or work Zoom accounts can't be reached.
 
@@ -224,8 +231,8 @@ link is logged, and listed without one.
 - `group_meetings.gs` — triggers, Calendar/Groups/Zoom calls, emails
 - `event_rules.gs` — the rules themselves, with no Apps Script calls, tested
   under Node by `tests/test_group_meetings_rules.py`
-- `recordings.gs` — the recording links: Zoom's recordings, the events,
-  agenda docs and sheets they're added to, the report, and the backfill
+- `recordings.gs` — the recording links: Zoom's recordings, the events
+  and sheets they're added to, the report, and the backfill
 - `recording_rules.gs` — the recording links' rules, with no Apps Script
   calls, tested under Node by `tests/test_recording_rules.py`
 - `appsscript.json` — advanced services and OAuth scopes
@@ -288,7 +295,7 @@ the all-events calendar too.
 When a change adds a permission to `appsscript.json` (reading Drive, for
 the agenda docs' links, did, and so did reading the agenda docs, for their
 Remind before meetings row, and so did the recording links, which create
-sheets, edit them, and edit agenda docs), run any function in the editor after the
+and edit their own sheets, with `drive.file` and the Sheets API), run any function in the editor after the
 push, such as `hourly`, and allow it: the triggers run with the
 permissions allowed so far, and fail without the new one.
 
@@ -316,8 +323,9 @@ permissions allowed so far, and fail without the new one.
 
 6. Record a short meeting in a test group's room, with its event on the
    group's calendar. An hour or so after it ends, the event should have a
-   "Recording:" line, the group's agenda doc (if it has a tab for that day)
-   too, and the group's "Meeting Recordings" sheet a row.
+   "Recording:" line, and the group's "Meeting Recordings" sheet a row;
+   within another hour, the group's agenda doc too, if it has a tab for that
+   day (added by `circle_agendas`).
 
 Run **`syncAll`** or **`hourly`** from the editor to force a pass, and read
 **Executions** for the log. A run that changed and sent nothing logs

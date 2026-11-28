@@ -368,17 +368,23 @@ downloaded, so Apps Script's size limits don't matter.
     the recording's start (from 45 minutes before the event to its end).
     Since the all-events calendar is a guest of these events, the line shows
     there too; that's fine, as few members subscribe to it.
-  - **in the group's agenda doc**, if it has one: a "Recording:" line below
-    the "Time …" line of the meeting's tab (the tab titled with its date).
-    A meeting with no tab yet is retried hourly for 14 days, in case one is
-    added. A group with more than one meeting that day is skipped, as the
-    tab can't be told apart.
   - **in a Google Sheet**: a row (date, time, title, link, passcode,
     length, Zoom topic, and Zoom's ID for the recording, hidden, so no
     recording is listed twice).
+  - **in the group's agenda doc**, if it has one, from its sheet, by
+    `circle_agendas` (`recordings.gs`), hourly: a "Recording:" line below
+    the "Time …" line of the meeting's tab (the tab titled with its date),
+    for the sheet's rows of the last 14 days, so a tab added a few days
+    later still gets it. A date with more than one tab, or more than one
+    meeting on the group's calendar, is skipped, as the tab can't be told
+    apart. `addAllRecordingLines` does every row, after the backfill.
+- **Permissions**: done in `circle_agendas`, since it already edits the
+  agenda docs, so `group_meetings` keeps read-only Docs access. It makes
+  and writes the sheets with the Drive and Sheets APIs under `drive.file`
+  (only the files it made), rather than `SpreadsheetApp`, which needs
+  every spreadsheet; its Drive access is otherwise read-only.
 - **Backfill** (`backfillRecordings`, run by hand): does the same for
-  older recordings (events, agenda docs, and sheets, a meeting with no
-  agenda tab not being tried again), stepping
+  older recordings (events and sheets), stepping
   month by month (Zoom lists at most a month at a time) through every Zoom
   user's recordings from `BACKFILL_FROM`, saving its place so a run stopped
   by Apps Script's 6-minute limit carries on when run again. Past events
@@ -412,11 +418,10 @@ downloaded, so Apps Script's size limits don't matter.
      case: the community sheet.
   6. Otherwise uncategorized: a row on the Unassigned tab. Typing a
      group's name or address, or "community", in a row's Group column
-     moves it to that sheet (and its agenda doc) on the next hourly run.
+     moves it to that sheet (and so its agenda doc) on the next hourly run.
 - **Report**: each run (hourly or backfill) that processed at least one
   recording emails `calendaring-alerts@` how each was assigned, by which
-  rule, and what happened to its event and agenda doc; unassigned ones
-  first.
+  rule, and what happened to its event; unassigned ones first.
 - **Zoom scopes**: `cloud_recording:read:list_user_recordings:admin` and
   `cloud_recording:read:list_recording_files:admin`. Recordings must be
   shareable (the account's cloud recording sharing setting); older ones

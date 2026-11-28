@@ -21,6 +21,8 @@ Circle Structure, the tree of circles and working groups.
   calls, tested under Node by `tests/test_circle_structure_rules.py`
 - `agenda_rules.gs` — the agenda's time arithmetic, with no Apps Script
   calls, tested under Node by `tests/test_circle_agenda_rules.py`
+- `recordings.gs` — adds a "Recording:" line to each meeting's tab, from
+  the circle's recordings sheet (see "Recording lines" below)
 - `doc_helpers.gs` — helpers the others share
 
 The probes that were run before any of this was built, to see what Apps
@@ -268,7 +270,9 @@ Once, in the editor, run **`installTriggers`**, which runs
 every day at 1 am (and asks to allow managing triggers), and, once
 `setupCircleStructure` has made the Circle Structure sheet (which runs
 `installTriggers` itself), `syncCircleStructureGroups` hourly and
-`onCircleStructureEdit` on each edit of the sheet. The Roles
+`onCircleStructureEdit` on each edit of the sheet. It also runs
+`addRecordingLines` hourly (see "Recording lines" below); a project set up
+before that has to run `installTriggers` again. The Roles
 table's Name cells are dropdowns of the circle's members (showing a dash
 until one is chosen, as do a meeting's Facilitator and Secretary when the
 Roles have none), and its Term ends
@@ -334,6 +338,28 @@ if its doc is deleted or moved to the trash, the next run of
 The flags keep docs from being made for every group before their layout
 is settled: changes to the Circle Info and Backlog tabs don't reach docs
 already made (see the plan).
+
+## Recording lines
+
+`group_meetings` lists each Zoom recording of a group's meetings in the
+group's "<Group> Meeting Recordings" sheet, in its Drive folder (see
+`../group_meetings/README.md`). Every hour, **`addRecordingLines`**
+(`recordings.gs`) gives each built circle doc the sheet's rows of the last
+14 days: a `Recording: <link> (passcode …)` line, linked, below the "Time"
+line of the meeting's tab, the one titled with the recording's date. Looking
+back 14 days means a tab added a few days after the meeting still gets its
+line. A tab that already links the recording is left alone, and a date is
+skipped if the doc has more than one tab with that title, or the circle's
+calendar more than one meeting that day, since the recording could be
+either's.
+
+After `group_meetings`' backfill has listed older recordings, run
+**`addAllRecordingLines`** in the editor to add every row's line, however
+old. It can be run again: rows already linked are skipped.
+
+The sheet is found by the Drive property `group_meetings` gives it (the
+group's address); `tests/test_recording_rules.py` checks the two projects
+agree on it, and on the tab's name and headings.
 
 ## The Circle Structure
 

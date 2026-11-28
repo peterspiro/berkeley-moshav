@@ -237,10 +237,10 @@ function recordingReady(m) {
   return files.length > 0 && files.every(f => !f.status || lower(f.status) === 'completed');
 }
 
-/** A Recordings tab's row: when (a Date), title, link, passcode, length,
- * Zoom topic, ID. */
-function recordingRow(rec, title) {
-  return [new Date(rec.start), title || rec.topic || '(untitled)', rec.url, rec.passcode,
+/** A Recordings tab's row: when (a sheet's date serial number, see
+ * sheetSerial), title, link, passcode, length, Zoom topic, ID. */
+function recordingRow(rec, title, when) {
+  return [when, title || rec.topic || '(untitled)', rec.url, rec.passcode,
           formatLength(rec.minutes), rec.topic, rec.id];
 }
 
@@ -248,7 +248,8 @@ function recordingRow(rec, title) {
  * The email about a run's recordings: { to, subject, body }. items: [{
  * title, when, topic, host, url, rule (categorizeRecording's), sheet (its
  * name), sheetUrl, unassigned, moved (moved off the Unassigned tab),
- * event and doc (what happened to them, or null for no agenda doc) }].
+ * event (what happened to its calendar event, or null) }]. Agenda docs
+ * get their lines from circle_agendas, which the email says.
  * opts: { alertEmail, backfill (true for a backfill run's) }. Unassigned
  * recordings come first, with how to assign them.
  */
@@ -266,7 +267,6 @@ function recordingsReport(items, opts) {
                                                : describeRule(i.rule)})`);
     }
     if (i.event) out.push(`  Calendar event: ${i.event}`);
-    if (i.doc) out.push(`  Agenda doc: ${i.doc}`);
     out.push(`  Recording: ${i.url || '(no share link: is sharing on in Zoom?)'}`);
     return out.join('\n');
   });
@@ -289,6 +289,8 @@ function recordingsReport(items, opts) {
       `${opts.backfill ? 'This run of the recordings backfill' : 'This hour\'s run'} ` +
       `processed ${plural(items.length, 'recording')}:\n\n${lines.join('\n')}${how}\n\n` +
       `The sheets:\n${sheets.map(s => `- ${s.name}: ${s.url}`).join('\n')}\n\n` +
+      `A circle's agenda doc gets the links in its sheet within the hour, in the tab of ` +
+      `each meeting's date.\n\n` +
       `This message was sent automatically.\n`,
   };
 }
@@ -319,6 +321,12 @@ function recurringTitleIndex(entries) {
  * have its "&"s written as "&amp;". */
 function shareBase(url) {
   return url.split('?')[0];
+}
+
+/** A local date and time ('yyyy-MM-ddTHH:mm:ss', in the sheet's time
+ * zone) as a sheet's serial number: days since 1899-12-30. */
+function sheetSerial(localIso) {
+  return Date.parse(localIso + 'Z') / (24 * 60 * 60 * 1000) + 25569;
 }
 
 /** A title's words, in lower case, separated by single spaces. */

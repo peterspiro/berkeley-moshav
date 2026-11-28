@@ -7,6 +7,7 @@ All names, IDs, and addresses are fictional.
 """
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -211,11 +212,16 @@ class TestFromZoom:
 
 class TestSheets:
     def test_row(self):
-        assert js("recordingRow(r, 'Title').slice(1)", r=rec(minutes=65)) == [
-            "Title", "https://zoom.us/rec/share/abc?pwd=p", "x1", "1:05", "Some meeting", "uuid1"]
+        assert js("recordingRow(r, 'Title', 46000.5)", r=rec(minutes=65)) == [
+            46000.5, "Title", "https://zoom.us/rec/share/abc?pwd=p", "x1", "1:05",
+            "Some meeting", "uuid1"]
 
     def test_headings_match_rows(self):
-        assert js("RECORDINGS_HEADINGS.length") == len(js("recordingRow(r, 't')", r=rec()))
+        assert js("RECORDINGS_HEADINGS.length") == len(js("recordingRow(r, 't', 1)", r=rec()))
+
+    def test_sheet_serial(self):
+        assert js("sheetSerial('1899-12-31T00:00:00')") == 1
+        assert js("sheetSerial('2026-11-01T18:00:00')") == 46327.75
         assert js("UNASSIGNED_HEADINGS[UNASSIGNED_WHY_COLUMN]") == "Why"
 
     def test_override(self):
@@ -231,10 +237,10 @@ class TestReport:
     ITEM = {"title": "Finance Circle", "when": "Sat Oct 31, 7:05 PM\u20138:05 PM", "topic": "F",
             "host": "z@example.org", "url": "https://zoom.us/rec/share/abc", "rule": "room",
             "sheet": "Finance Circle Meeting Recordings", "sheetUrl": "https://s/fin",
-            "unassigned": False, "event": "link added", "doc": "no tab for 2026-10-31"}
+            "unassigned": False, "event": "link added"}
     LOST = {**ITEM, "title": "Potluck", "rule": "no rule matched its title", "unassigned": True,
             "sheet": "Community Meeting Recordings, Unassigned tab", "sheetUrl": "https://s/com",
-            "event": "no event found", "doc": None}
+            "event": "no event found"}
 
     def report(self, items, backfill=False):
         return js("recordingsReport(items, {alertEmail: 'a@example.org', backfill: b})",
@@ -247,7 +253,7 @@ class TestReport:
         body = r["body"]
         assert "Sheet: Finance Circle Meeting Recordings (held in its Zoom room)" in body
         assert "Calendar event: link added" in body
-        assert "Agenda doc: no tab for 2026-10-31" in body
+        assert "agenda doc gets the links" in body
         assert "- Finance Circle Meeting Recordings: https://s/fin" in body
         assert "Group column" not in body
 
@@ -258,12 +264,11 @@ class TestReport:
         assert body.index("Potluck") < body.index('"Finance Circle"')
         assert ("UNASSIGNED: Community Meeting Recordings, Unassigned tab "
                 "(no rule matched its title)") in body
-        assert "Agenda doc" not in body.split('"Finance Circle"')[0]
         assert "Group column" in body
         assert "- Community Meeting Recordings: https://s/com" in body
 
     def test_moved_and_already_listed(self):
-        moved = {**self.ITEM, "moved": True, "event": None, "doc": None,
+        moved = {**self.ITEM, "moved": True, "event": None,
                  "sheet": "Garden Club Meeting Recordings (already listed)"}
         body = self.report([moved])["body"]
         assert "(already listed) (moved off the Unassigned tab)" in body
@@ -300,6 +305,29 @@ const ctx = vm.createContext({{}});
 for (const f of {files}) vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, {{filename: f}});
 """
     subprocess.run(["node", "-e", program], check=True)
+
+
+def test_circle_agendas_compiles_together():
+    """circle_agendas, with its recordings.gs, parses as one script (as Apps
+    Script runs a project's files), declaring no name twice. Compiled, not
+    run: its constants call Apps Script services."""
+    files = json.dumps([str(f) for f in sorted((DIR.parent / "circle_agendas").glob("*.gs"))])
+    program = f"""
+const vm = require('vm'), fs = require('fs');
+new vm.Script({files}.map(f => fs.readFileSync(f, 'utf8')).join('\\n;\\n'));
+"""
+    subprocess.run(["node", "-e", program], check=True)
+
+
+def test_circle_agendas_finds_the_sheets_group_meetings_makes():
+    ours = (DIR / "recordings.gs").read_text() + (DIR / "recording_rules.gs").read_text()
+    theirs = (DIR.parent / "circle_agendas" / "recordings.gs").read_text()
+    prop = re.search(r"const SHEET_PROPERTY = '([^']+)';", ours).group(1)
+    tab = re.search(r"const RECORDINGS_TAB = '([^']+)';", ours).group(1)
+    assert f"const RECORDINGS_SHEET_PROPERTY = '{prop}';" in theirs
+    assert f"const RECORDINGS_SHEET_TAB = '{tab}';" in theirs
+    for heading in ("When", "Recording", "Passcode"):
+        assert f"'{heading}'" in ours and f"col('{heading}')" in theirs
 
 
 def test_shared_drive_matches_python():
