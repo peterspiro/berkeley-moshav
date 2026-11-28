@@ -192,7 +192,7 @@ class TestFromZoom:
         m = {"uuid": "u==", "id": 81234567890, "topic": "T", "start_time": START,
              "duration": 75, "share_url": "https://zoom.us/rec/share/abc",
              "password": "x1", "recording_play_passcode": "enc+code"}
-        assert js("recordingFromZoom(m, 'Z@X.org')", m=m) == {
+        assert js("recordingFromZoom(m, 'Z@Example.org')", m=m) == {
             "id": "u==", "meetingId": "81234567890", "topic": "T",
             "start": js("Date.parse(s)", s=START), "minutes": 75, "host": "z@example.org",
             "url": "https://zoom.us/rec/share/abc?pwd=enc%2Bcode", "passcode": "x1"}
@@ -219,7 +219,7 @@ class TestSheets:
         assert js("UNASSIGNED_HEADINGS[UNASSIGNED_WHY_COLUMN]") == "Why"
 
     def test_override(self):
-        for typed, dest in [("Finance Circle", "finance@example.org"), (" money@X.org ", "finance@example.org"),
+        for typed, dest in [("Finance Circle", "finance@example.org"), (" money@Example.org ", "finance@example.org"),
                             ("Community", "community"), ("community meetings", "community"),
                             ("Community Meetings Admins", "community"), ("Nope", None),
                             ("", None)]:
