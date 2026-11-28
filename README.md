@@ -849,8 +849,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   "Community Meeting Recordings", in the Shared Drive's Meeting Admin
   folder, each made when first needed. Which sheet comes from the room it
   was held in, its event's guests, its title matching a recurring
-  meeting's or holding a group's name, or "listening session" or "ask me
-  anything" in its title (community-wide); one that matches none goes on
+  meeting's or holding a group's name, or "listening session" or "ask
+  (me) anything" in its title (community-wide); recordings under 2 minutes
+  are skipped; one that matches none goes on
   the community sheet's Unassigned tab, and a group typed in its Group
   column moves it. Each run that processed a recording emails
   `calendaring-alerts@` a report of how each was assigned and what was

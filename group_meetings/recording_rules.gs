@@ -15,7 +15,10 @@
 // The destination of a community-wide meeting's recording.
 const COMMUNITY = 'community';
 // Titles holding one of these (in any case) are community-wide meetings.
-const COMMUNITY_KEYWORDS = ['listening session', 'ask me anything'];
+const COMMUNITY_KEYWORDS = ['listening session', 'ask me anything', 'ask anything'];
+// Recordings shorter than this (in minutes) are skipped: recording started
+// and stopped by accident.
+const MIN_RECORDING_MINUTES = 2;
 const RECORDING_TEXT = 'Recording:';
 // A recording belongs to an event that starts at most this long after the
 // recording does (people join early), and hasn't ended when it starts.
@@ -60,11 +63,17 @@ function addRecordingLine(description, rec) {
  *      returning it, called only if needed); one on calendars leading to
  *      different sheets leaves it uncategorized;
  *   4. 'group name': a title holds a group's name (a community calendar's
- *      admin group's: its calendar's name) as whole words; the longest
- *      wins, and a tie between groups decides nothing;
- *   5. 'keyword': a title holds a COMMUNITY_KEYWORDS phrase.
+ *      admin group's: its calendar's name) as whole words, a word's plural
+ *      "s" not counting (see nameWords); the longest wins, and a tie
+ *      between groups decides nothing;
+ *   5. 'admin title': a title is the title of a recurring meeting on one
+ *      of the admin account's own calendars, such as the shared community
+ *      calendar (ctx.adminTitles, an index or a function returning one, as
+ *      for ctx.recurringTitles): COMMUNITY. After the group-name rule, so
+ *      a circle's old series kept there still goes to the circle;
+ *   6. 'keyword': a title holds a COMMUNITY_KEYWORDS phrase.
  * ctx: { groups (as group_meetings.gs stores them), event (the recording's
- * calendar event, or null), recurringTitles, choices }.
+ * calendar event, or null), recurringTitles, adminTitles, choices }.
  */
 function categorizeRecording(rec, ctx) {
   const groups = ctx.groups || [];
@@ -88,12 +97,10 @@ function categorizeRecording(rec, ctx) {
   }
 
   const titles = [...new Set([event && event.summary, rec.topic].filter(Boolean))];
+  const read = given => (typeof given === 'function' ? given() : given) || {};
   let index = null;
   for (const title of titles) {
-    if (index === null) {
-      index = (typeof ctx.recurringTitles === 'function' ? ctx.recurringTitles()
-        : ctx.recurringTitles) || {};
-    }
+    if (index === null) index = read(ctx.recurringTitles);
     const dests = index[normalizeTitle(title)];
     if (!dests) continue;
     if (dests.length === 1) return { dest: dests[0], rule: 'recurring title' };
@@ -102,10 +109,10 @@ function categorizeRecording(rec, ctx) {
   }
 
   for (const title of titles) {
-    const words = ` ${titleWords(title)} `;
+    const words = ` ${nameWords(title)} `;
     let best = null, bestLength = 0, tie = false;
     for (const g of groups) {
-      const name = titleWords(g.audience ? g.calendarName : g.name);
+      const name = nameWords(g.audience ? g.calendarName : g.name);
       if (!name || !words.includes(` ${name} `)) continue;
       if (name.length > bestLength) {
         best = destOf(g); bestLength = name.length; tie = false;
@@ -114,6 +121,12 @@ function categorizeRecording(rec, ctx) {
       }
     }
     if (best && !tie) return { dest: best, rule: 'group name' };
+  }
+
+  let admin = null;
+  for (const title of titles) {
+    if (admin === null) admin = read(ctx.adminTitles);
+    if (admin[normalizeTitle(title)]) return { dest: COMMUNITY, rule: 'admin title' };
   }
 
   for (const title of titles) {
@@ -131,6 +144,7 @@ function describeRule(rule) {
     guests: 'its calendar event invites it',
     'recurring title': "its title is a recurring meeting's",
     'group name': "its title holds the group's name",
+    'admin title': "its title is a recurring meeting's on the admin account's calendar",
     keyword: `its title says ${COMMUNITY_KEYWORDS.map(k => `"${k}"`).join(' or ')}`,
   }[rule] || rule;
 }
@@ -159,6 +173,15 @@ function monthWindows(fromDate, nowMs) {
     if (++m > 12) { m = 1; y++; }
   }
   return out;
+}
+
+/** A title's words as group names are matched in it (see titleWords),
+ * each without a plural "s" (not "ss", nor in words of three letters or
+ * fewer), so "Meal Circle" matches the "Meals Circle". */
+function nameWords(title) {
+  return titleWords(title).split(' ')
+    .map(w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .join(' ');
 }
 
 /** A title as compared with recurring meetings': its text, in lower case,
@@ -298,6 +321,12 @@ function recordingsReport(items, opts) {
 /** The name of a group's recordings sheet. */
 function recordingsSheetName(groupName) {
   return `${groupName} Meeting Recordings`;
+}
+
+/** True if a recording (an item of Zoom's list) is too short to list
+ * (see MIN_RECORDING_MINUTES). */
+function recordingTooShort(m) {
+  return (m.duration || 0) < MIN_RECORDING_MINUTES;
 }
 
 /**

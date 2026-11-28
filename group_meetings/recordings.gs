@@ -74,6 +74,21 @@ function addRecordingToEvent(event, rec, ctx) {
   return 'link added';
 }
 
+/** The recurring meetings' titles on the account's own other calendars
+ * (its primary, the shared community calendar, and any others: see
+ * refreshOtherCalendars), each leading to COMMUNITY (see
+ * categorizeRecording's 'admin title'); read once a run, when first
+ * needed. */
+function adminTitlesFor(ctx) {
+  if (ctx.adminTitles) return ctx.adminTitles;
+  const entries = [];
+  for (const id of ctx.otherCalendarIds) {
+    for (const title of recurringTitlesOn(id)) entries.push({ title, dest: COMMUNITY });
+  }
+  ctx.adminTitles = recurringTitleIndex(entries);
+  return ctx.adminTitles;
+}
+
 /**
  * Move each Unassigned row whose Group column names a group (or
  * "community") to that sheet, keeping the choice (so the backfill lists
@@ -348,6 +363,7 @@ function newRecordingsContext(groups) {
     ownedCalendarIds: new Set(groups.map(g => lower(g.calendarId)).concat(other.map(lower))),
     choices: getJson(PROP_RECORDING_CHOICES, {}),
     titles: null,     // see recurringTitlesFor
+    adminTitles: null, // see adminTitlesFor
     sheets: {},       // destination or UNASSIGNED -> { book, name, headings, ids }
     rows: {},         // destination or UNASSIGNED -> rows waiting to be written
     report: [],       // what this run did, for the email (see recordingsReport)
@@ -367,15 +383,24 @@ function openRecordingsBook(id) {
  * Handle one recording (an item of a Zoom user's recordings, hosted by
  * host): find its event, decide its sheet, add its line to the event, and
  * queue its row. Returns the recording's item for the report (see
- * recordingsReport), or null if nothing changed (it was handled before).
+ * recordingsReport), or null if nothing changed (it was handled before, or
+ * is too short to list: see recordingTooShort).
  * With opts.dryRun, only logs where it would go, and returns null.
  */
 function processRecording(m, host, ctx, opts) {
+  if (recordingTooShort(m)) {
+    if (opts.dryRun) {
+      const name = `skipped (under ${MIN_RECORDING_MINUTES} minutes)`;
+      ctx.counts[name] = (ctx.counts[name] || 0) + 1;
+    }
+    return null;
+  }
   const rec = recordingFromZoom(opts.dryRun ? m : recordingDetails(m), host);
   const event = findRecordingEvent(rec, ctx);
   const where = categorizeRecording(rec, {
     groups: ctx.groups, event, choices: ctx.choices,
     recurringTitles: () => recurringTitlesFor(ctx),
+    adminTitles: () => adminTitlesFor(ctx),
   });
   const title = (event && event.summary) || rec.topic || '(untitled)';
   const when = formatRange(rec.start, rec.start + rec.minutes * 60 * 1000);
@@ -456,26 +481,32 @@ function recurringTitlesFor(ctx) {
   const entries = [];
   for (const g of ctx.groups) {
     const dest = g.audience ? COMMUNITY : g.email;
-    let pageToken;
-    try {
-      do {
-        const resp = Calendar.Events.list(g.calendarId, {
-          singleEvents: false, maxResults: 2500, pageToken,
-          fields: 'nextPageToken,items(summary,recurrence,status)',
-        });
-        for (const e of resp.items || []) {
-          if (e.recurrence && e.status !== 'cancelled' && e.summary) {
-            entries.push({ title: e.summary, dest });
-          }
-        }
-        pageToken = resp.nextPageToken;
-      } while (pageToken);
-    } catch (err) {
-      console.error(`Couldn't read ${g.email}'s recurring meetings: ${err}`);
-    }
+    for (const title of recurringTitlesOn(g.calendarId)) entries.push({ title, dest });
   }
   ctx.titles = recurringTitleIndex(entries);
   return ctx.titles;
+}
+
+/** The titles of the recurring meetings on a calendar ([] if it can't be
+ * read, logging why). */
+function recurringTitlesOn(calendarId) {
+  const titles = [];
+  let pageToken;
+  try {
+    do {
+      const resp = Calendar.Events.list(calendarId, {
+        singleEvents: false, maxResults: 2500, pageToken,
+        fields: 'nextPageToken,items(summary,recurrence,status)',
+      });
+      for (const e of resp.items || []) {
+        if (e.recurrence && e.status !== 'cancelled' && e.summary) titles.push(e.summary);
+      }
+      pageToken = resp.nextPageToken;
+    } while (pageToken);
+  } catch (err) {
+    console.error(`Couldn't read ${calendarId}'s recurring meetings: ${err}`);
+  }
+  return titles;
 }
 
 /** Run by hand: forget how far the backfill (and its dry run) got, so the

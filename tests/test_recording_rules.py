@@ -115,7 +115,14 @@ class TestCategorize:
         assert categorize(rec(topic="Finance Circle Audit review"))["dest"] == \
             "finance-audit@example.org"
         assert categorize(rec(topic="Finance Circle: budget"))["dest"] == "finance@example.org"
-        assert categorize(rec(topic="Finance Circles"))["dest"] is None
+        assert categorize(rec(topic="Financial Circle"))["dest"] is None
+
+    def test_group_name_ignores_plurals(self):
+        # "Garden Club" is matched by "Gardens Club" and "Garden Clubs".
+        assert categorize(rec(topic="First Gardens Club Meeting"))["dest"] == "garden@example.org"
+        assert categorize(rec(topic="Garden Clubs (2nd/4th Fridays)"))["dest"] == \
+            "garden@example.org"
+        assert js("nameWords('Meals Circle: Class, Bus, Ideas')") == "meal circle class bus idea"
 
     def test_community_calendar_name(self):
         assert categorize(rec(topic="Community Meetings: November"))["dest"] == "community"
@@ -128,6 +135,27 @@ class TestCategorize:
         assert categorize(rec(topic="Listening session on parking")) == {
             "dest": "community", "rule": "keyword"}
         assert categorize(rec(topic="ASK ME ANYTHING with the board"))["dest"] == "community"
+        assert categorize(rec(topic='"Ask Anything" update'))["dest"] == "community"
+
+    def test_admin_calendar_title_after_group_name(self):
+        admin = {"bm: member + explorer meetings (1st sundays)": ["community"],
+                 "garden club (old)": ["community"]}
+        expr = "categorizeRecording(r, {groups, adminTitles: a})"
+        r = rec(topic="BM: Member + Explorer Meetings (1st Sundays)")
+        assert js(expr, r=r, groups=GROUPS, a=admin) == {"dest": "community",
+                                                          "rule": "admin title"}
+        # A circle's old series kept on the admin calendar still goes to it.
+        assert js(expr, r=rec(topic="Garden Club (old)"), groups=GROUPS, a=admin)["dest"] == \
+            "garden@example.org"
+        # The group and community calendars' titles decide first.
+        titles = {"bm: member + explorer meetings (1st sundays)": ["garden@example.org"]}
+        assert js("categorizeRecording(r, {groups, recurringTitles: t, adminTitles: a})",
+                  r=r, groups=GROUPS, t=titles, a=admin)["dest"] == "garden@example.org"
+
+    def test_too_short(self):
+        assert js("[recordingTooShort({duration: 0}), recordingTooShort({duration: 1}), "
+                  "recordingTooShort({duration: 2}), recordingTooShort({})]") == \
+            [True, True, False, True]
 
     def test_nothing_matches(self):
         assert categorize(rec(topic="Potluck"))["dest"] is None
@@ -276,7 +304,7 @@ class TestReport:
 
     def test_describe_rule(self):
         assert js("describeRule('keyword')") == \
-            'its title says "listening session" or "ask me anything"'
+            'its title says "listening session" or "ask me anything" or "ask anything"'
         assert js("describeRule('something else')") == "something else"
 
 
