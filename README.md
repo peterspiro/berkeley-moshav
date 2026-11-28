@@ -850,7 +850,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   folder, each made when first needed. Which sheet comes from the room it
   was held in, its event's guests, its title matching a recurring
   meeting's or holding a group's name, or "listening session" or "ask
-  (me) anything" or "member + explorer meeting" in its title
+  (me) anything", "member + explorer meeting", or "member meetings, with
+  explorers" in its title
   (community-wide); recordings under 2 minutes, and information sessions,
   are skipped; one that matches none goes on
   the community sheet's Unassigned tab, and a group typed in its Group

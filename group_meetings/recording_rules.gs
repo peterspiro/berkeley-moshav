@@ -16,7 +16,7 @@
 const COMMUNITY = 'community';
 // Titles holding one of these (in any case) are community-wide meetings.
 const COMMUNITY_KEYWORDS = ['listening session', 'ask me anything', 'ask anything',
-                            'member + explorer meeting'];
+                            'member + explorer meeting', 'member meetings, with explorers'];
 // Recordings whose title (the Zoom topic or its event's) holds one of these,
 // in any case, are left out altogether.
 const OMITTED_KEYWORDS = ['information session'];

@@ -418,8 +418,8 @@ downloaded, so Apps Script's size limits don't matter.
      (where older community meetings are): the community sheet. After
      rule 4, so a circle's old series there still goes to the circle.
   6. Its title contains "listening session", "ask me anything", "ask
-     anything", or "member + explorer meeting", in any case: the
-     community sheet.
+     anything", "member + explorer meeting", or "member meetings, with
+     explorers", in any case: the community sheet.
   7. Otherwise uncategorized: a row on the Unassigned tab. Typing a
      group's name or address, or "community", in a row's Group column
      moves it to that sheet (and so its agenda doc) on the next hourly run.

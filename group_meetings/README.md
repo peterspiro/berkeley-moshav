@@ -188,8 +188,8 @@ Which sheet is the first of these that decides (`categorizeRecording` in
    the community sheet. This comes after the group-name rule, so a
    circle's old series kept there still goes to the circle.
 6. Its title holds "listening session", "ask me anything", "ask
-   anything", or "member + explorer meeting", in any case: the community
-   sheet.
+   anything", "member + explorer meeting", or "member meetings, with
+   explorers", in any case: the community sheet.
 
 A recording none of these decide goes on the community sheet's
 **Unassigned** tab. Type a group's name or address (or `community`) in its

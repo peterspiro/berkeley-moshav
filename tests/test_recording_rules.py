@@ -154,7 +154,8 @@ class TestCategorize:
 
     def test_member_explorer_meetings_are_community(self):
         for title in ["BM: Member + Explorer Meeting (Topic: Home closings and move-in)",
-                      "BM: MEMBER + EXPLORER  MEETINGS (5th Tuesdays)"]:
+                      "BM: MEMBER + EXPLORER  MEETINGS (5th Tuesdays)",
+                      "BM: Member meetings, with Explorers"]:
             assert categorize(rec(topic=title)) == {"dest": "community", "rule": "keyword"}, title
 
     def test_information_sessions_are_omitted(self):
@@ -316,7 +317,7 @@ class TestReport:
     def test_describe_rule(self):
         assert js("describeRule('keyword')") == \
             ('its title says "listening session" or "ask me anything" or "ask anything" or '
-             '"member + explorer meeting"')
+             '"member + explorer meeting" or "member meetings, with explorers"')
         assert js("describeRule('something else')") == "something else"
 
 
