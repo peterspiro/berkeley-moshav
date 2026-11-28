@@ -41,6 +41,9 @@ const NO_ZOOM_MARKER = '[no zoom]';
 // An event that shouldn't invite the group (or a community-wide calendar's
 // audience), nor, unless it has a reminder tag, remind them.
 const NO_INVITE_MARKER = '[no invite]';
+// In the description of one of the account's other calendars: its events
+// aren't for the all-events calendar, and the script leaves it alone.
+const NOT_ON_ALL_EVENTS_MARKER = '[not on all-events]';
 const ZOOM_BLOCK_END = '(Added automatically from the group\'s Zoom room.)';
 // The block, whether written with plain-text or HTML line breaks.
 const ZOOM_BLOCK_RE =
@@ -51,12 +54,17 @@ const ZOOM_USER_RE = /Zoom user: (.+?) \(meetings with the same Zoom user/;
 const FAQ_TEXT = 'Questions about joining? See the BM Meetings FAQ:';
 const AGENDA_TEXT = 'Agenda and minutes:';
 const GOOGLE_DOC_ID_RE = /\/document\/d\/([\w-]+)/;
-// The rest of an "Agenda and minutes:" line, up to its line break or the
-// end of its HTML element.
-const AGENDA_LINE_RE = /(Agenda and minutes:)((?:(?!\n|<br\s*\/?>|<\/(?:p|div|li)>).)*)/gi;
+// The rest of a line, up to its line break or the end of its HTML element.
+const LINE_REST_SRC = String.raw`((?:(?!\n|<br\s*\/?>|<\/(?:p|div|li)>).)*)`;
+// Line breaks, as plain text or HTML.
+const LINE_BREAKS_SRC = String.raw`((?:\n|<br\s*\/?>)*)`;
+// An "Agenda and minutes:" line, from its label.
+const AGENDA_LINE_RE = new RegExp(String.raw`(Agenda and minutes:)` + LINE_REST_SRC, 'gi');
 // The same, with the line breaks before it.
-const AGENDA_LINE_WITH_BREAKS_RE =
-  new RegExp(String.raw`((?:\n|<br\s*\/?>)*)` + AGENDA_LINE_RE.source, 'gi');
+const AGENDA_LINE_WITH_BREAKS_RE = new RegExp(LINE_BREAKS_SRC + AGENDA_LINE_RE.source, 'gi');
+// The FAQ line this script writes, with the line breaks before it.
+const FAQ_LINE_WITH_BREAKS_RE = new RegExp(
+  LINE_BREAKS_SRC + String.raw`(Questions about joining\? See the BM Meetings FAQ:)` + LINE_REST_SRC, 'gi');
 const LEADING_BREAKS_RE = /^(?:\s|<br\s*\/?>)+/i;
 const HTML_LINK_RE = /<a\b[^>]*>[\s\S]*?<\/a>/gi;
 // A Google Doc's address, as written in a description (bare or in a link).
@@ -133,14 +141,16 @@ function base64ToString(text) {
  *     remembered in a
  *     private extended property, so a changed room link replaces it.
  *     Such an event also gets a line linking the meetings FAQ
- *     (ctx.faqUrl), just above the block, unless the description already
- *     links that document anywhere, and loses any "Zoom link to follow"
- *     line.
+ *     (ctx.faqUrl) at the end, below the block and the agenda line, unless
+ *     the rest of the description links that document, and loses any
+ *     "Zoom link to follow" line.
  *   - Agenda: a line linking the group's agenda doc (ctx.agendaUrl), just
- *     above the FAQ line (or, without Zoom details, at the end), unless the
- *     description already links that doc anywhere; an "Agenda and minutes:"
+ *     below the Zoom block (or, without Zoom details, at the end), unless
+ *     the rest of the description links that doc; an "Agenda and minutes:"
  *     line linking another doc (the group's previous one) is relinked
- *     instead. A group with no agenda doc (agendaUrl null) loses its
+ *     instead. With Zoom details, the agenda and FAQ lines are rewritten
+ *     below the block on every pass, so lines written above it (as they
+ *     were before) move down. A group with no agenda doc (agendaUrl null) loses its
  *     "Agenda and minutes:" lines that link its last one (staleAgendaUrl),
  *     since that doc was trashed or deleted; lines linking any other doc
  *     are kept.
@@ -165,24 +175,27 @@ function computeEventPatch(event, ctx) {
     }
 
     const br = /<[a-z][^>]*>/i.test(description) ? '<br>' : '\n';
-    let text = removeToFollowLines(description.replace(ZOOM_BLOCK_RE, '')).replace(/\s+$/, '');
-    if (ctx.agendaUrl) text = relinkAgendaLines(text, ctx.agendaUrl);
-    else if (ctx.staleAgendaUrl) text = removeAgendaLines(text, ctx.staleAgendaUrl);
-    if (ctx.agendaUrl && !linksDocument(text, ctx.agendaUrl)) {
-      const agenda = `${AGENDA_TEXT} ${ctx.agendaUrl}`;
-      text = text ? `${text}${br}${br}${agenda}` : agenda;
+    // The event's own text: without the block, and without the agenda and
+    // FAQ lines, which are written again below the block.
+    let text = removeToFollowLines(description.replace(ZOOM_BLOCK_RE, ''));
+    if (ctx.agendaUrl) {
+      text = removeLabelledLines(relinkAgendaLines(text, ctx.agendaUrl),
+                                 AGENDA_LINE_WITH_BREAKS_RE, ctx.agendaUrl);
+    } else if (ctx.staleAgendaUrl) {
+      text = removeLabelledLines(text, AGENDA_LINE_WITH_BREAKS_RE, ctx.staleAgendaUrl);
     }
-    if (ctx.faqUrl && !linksDocument(text, ctx.faqUrl)) {
-      const faq = `${FAQ_TEXT} ${ctx.faqUrl}`;
-      text = text ? `${text}${br}${br}${faq}` : faq;
-    }
+    if (ctx.faqUrl) text = removeLabelledLines(text, FAQ_LINE_WITH_BREAKS_RE, ctx.faqUrl);
+    text = text.replace(/\s+$/, '');
     let zoomUser = ctx.zoomUser;
     if (zoomUser === undefined) {
       const old = (description.match(ZOOM_BLOCK_RE) || [''])[0].match(ZOOM_USER_RE);
       zoomUser = old ? old[1] : null;
     }
-    const block = zoomBlock(Object.assign({}, ctx, { zoomUser }), br);
-    const desired = text ? `${text}${br}${br}${block}` : block;
+    const parts = text ? [text] : [];
+    parts.push(zoomBlock(Object.assign({}, ctx, { zoomUser }), br));
+    if (ctx.agendaUrl && !linksDocument(text, ctx.agendaUrl)) parts.push(`${AGENDA_TEXT} ${ctx.agendaUrl}`);
+    if (ctx.faqUrl && !linksDocument(text, ctx.faqUrl)) parts.push(`${FAQ_TEXT} ${ctx.faqUrl}`);
+    const desired = parts.join(br + br);
     if (desired !== description) patch.description = desired;
 
     if (stamped !== ctx.zoomUrl) {
@@ -199,7 +212,7 @@ function computeEventPatch(event, ctx) {
       patch.description = relinked;
     }
   } else if (ctx.staleAgendaUrl) {
-    const removed = removeAgendaLines(description, ctx.staleAgendaUrl);
+    const removed = removeLabelledLines(description, AGENDA_LINE_WITH_BREAKS_RE, ctx.staleAgendaUrl);
     if (removed !== description) patch.description = removed;
   }
 
@@ -390,12 +403,15 @@ function mergeMeetings(x, y) {
  * skipIds (the group calendars and the all-events calendar): its primary
  * calendar and its other calendars. Another person's primary calendar
  * shared with it as an owner is left out, since its ID is that person's
- * address.
+ * address. So is a calendar whose description says "[not on all-events]",
+ * in any case: one that holds something other than events for everyone,
+ * such as the maintenance calendar.
  */
 function otherOwnedCalendars(items, account, skipIds) {
   const skip = new Set(skipIds.map(lower));
   return items
     .filter(c => c.accessRole === 'owner' && !skip.has(lower(c.id)) &&
+                 !plainText(lower(c.description)).includes(NOT_ON_ALL_EVENTS_MARKER) &&
                  (c.primary || lower(c.id) === lower(account) ||
                   lower(c.id).endsWith('@group.calendar.google.com')))
     .map(c => ({ id: c.id, name: c.summaryOverride || c.summary || c.id }));
@@ -413,10 +429,11 @@ function otherOwnedCalendars(items, account, skipIds) {
  *     Circle are asked to agree which moves (if the group is the Technology
  *     Circle, it's greeted once and asked to move one);
  *   - two Zoom meetings: the Technology Circle is asked to move one.
- * Each email lists the options: moving a group's room to another Zoom user
- * (unless both meetings are one group's or neither is, or one is a
- * community-wide calendar's), holding one meeting on a personal or work
- * Zoom account, and moving one to another time.
+ * Each email lists the options: moving a group's room to another of our
+ * Zoom users (unless both meetings are one group's, or neither is a
+ * group's; a community-wide calendar's room isn't moved, but a group's that
+ * clashes with one can be), holding one meeting on a personal or work Zoom
+ * account, and moving one to another time.
  *
  * A community-wide calendar's meeting (community: true) names its admin
  * group in names ("Community Meetings admins", greeted) and its calendar
@@ -441,9 +458,13 @@ function overlapMessage(c, opts) {
 
   const findTime = `To find a free time, check the All Berkeley Moshav Events calendar, ` +
     `which shows every group's meetings:\n${opts.allEventsUrl}`;
-  const moveRoom = rooms => community ? null : `- Request the Tech Circle to move ${rooms} ` +
-    `to our second Zoom user account.  This may or may not be possible, depending on your ` +
-    `meeting schedule.`;
+  // The groups whose rooms could move: not a community-wide calendar's.
+  const movable = [...new Set([c.a, c.b].filter(m => (m.groups || []).length && !m.community)
+    .flatMap(m => m.names || []))];
+  const toAnotherUser = `to another of our Zoom user accounts.  This may or may not be ` +
+    `possible, depending on your meeting schedule.`;
+  const moveRoom = rooms => movable.length
+    ? `- Request the Tech Circle to move ${rooms} ${toAnotherUser}` : null;
   const ownAccount = how => `- Hold one of these meetings on a personal or work Zoom ` +
     `account instead: ${how}.`;
   const onCalendar = `replace the Zoom link in its calendar event with that account's ` +
@@ -469,9 +490,7 @@ function overlapMessage(c, opts) {
     const where = cals.length === 1 ? `the ${cals[0]} calendar` : `its ${groupCalendar}`;
     const room = names.length === 1 ? `the ${names[0]}'s Zoom room` : "one of the groups' Zoom rooms";
     options = [
-      others.length ? moveRoom(room)
-        : `- Move ${room} to our second Zoom user account.  This may or may not be ` +
-          `possible, depending on your meeting schedule.`,
+      others.length ? moveRoom(room) : movable.length ? `- Move ${room} ${toAnotherUser}` : null,
       ownAccount(`for the ${group} meeting, ${onCalendar}; for the other meeting, ${inZoom}`),
       `- ${others.length ? 'Agree between you which meeting moves' : 'Move one of them'} ` +
         `to another time${spacing}. The ${group} ` +
@@ -489,7 +508,10 @@ function overlapMessage(c, opts) {
     to = groupEmails; cc = [opts.alertEmail];
     greeting = joinNames(names);
     options = [
-      moveRoom(`one of your ${names.length === 2 ? 'two ' : ''}groups' Zoom rooms`),
+      moveRoom(community
+        ? (movable.length === 1 ? `the ${movable[0]}'s Zoom room`
+          : "one of the groups' Zoom rooms")
+        : `one of your ${names.length === 2 ? 'two ' : ''}groups' Zoom rooms`),
       ownAccount(onCalendar),
       `- Agree between you to move one of these meetings, and change its time on its ` +
         `${groupCalendar}${spacing}. ${findTime}`,
@@ -720,13 +742,14 @@ function reminderTiming(startMs, createdMs, lead, nowMs, graceMs) {
   return nowMs < due + graceMs ? 'due' : 'missed';
 }
 
-/** text without the links to the doc at docUrl on its "Agenda and
- * minutes:" lines, and their label. A line left with nothing else on it is
- * removed, with the line breaks before it (or, for a line at the start,
- * after it); anything else typed on the line, such as "[no zoom]", is kept. */
-function removeAgendaLines(text, docUrl) {
+/** text without the links to the doc at docUrl on its lines that lineRe
+ * matches (AGENDA_LINE_WITH_BREAKS_RE or FAQ_LINE_WITH_BREAKS_RE), and
+ * their label. A line left with nothing else on it is removed, with the
+ * line breaks before it (or, for a line at the start, after it); anything
+ * else typed on the line, such as "[no zoom]", is kept. */
+function removeLabelledLines(text, lineRe, docUrl) {
   let atStart = false;
-  const out = (text || '').replace(AGENDA_LINE_WITH_BREAKS_RE, (line, breaks, label, rest, offset) => {
+  const out = (text || '').replace(lineRe, (line, breaks, label, rest, offset) => {
     if (!linksDocument(rest, docUrl)) return line;
     const left = rest
       .replace(HTML_LINK_RE, a => (linksDocument(a, docUrl) ? '' : a))

@@ -6,22 +6,23 @@ Apps Script that looks after every group's Google calendar (the calendars
 - **Every 5 minutes**, for each changed event on a group calendar:
   - an event the group calendar organizes gets the group's Zoom room (link in
     the location; link, meeting ID, passcode, and which Zoom user owns the
-    room (its number, `1` for `circle-zoom-hosts@berkeleymoshav.org`, `2` for
-    `berkeley@urbanmoshav.org`, or `3` for `community-zoom-hosts@berkeleymoshav.org`
-    (the community calendars' rooms), and its name in Zoom, so anyone looking at
+    room (its number, `1` for `circle-zoom-hosts@`, `2` for
+    `berkeley@` (at urbanmoshav.org), or `3` for `community-zoom-hosts@`
+    (the community calendars' rooms, and a few groups'), and its name in Zoom, so anyone looking at
     the all-events calendar can tell which meetings can't overlap) in the
     description, with a
-    line linking the "BM Meetings FAQ" just above them, unless the
-    description already links it; a "Zoom link to follow" line in the
+    line linking the "BM Meetings FAQ" at the end, below them (and below
+    the agenda line), unless the rest of the description links it; a
+    "Zoom link to follow" line in the
     description is removed), and the group's Google Group and the "All
     Berkeley Moshav Events" calendar as guests. The group's members get an
     invitation; adding the room details or the all-events calendar sends no
     email. Events marked `[no zoom]`, or with another Zoom or Meet link typed
     in, keep their own link and get no FAQ line.
   - and, if the group has a circle agenda doc (see `../circle_agendas/`),
-    an "Agenda and minutes:" line linking it, just above the FAQ line (or
-    at the end, for an event without Zoom details), unless the description
-    already links the doc; if the group's doc is replaced, the line is
+    an "Agenda and minutes:" line linking it, just below the Zoom details
+    (or at the end, for an event without them), unless the rest of the
+    description links the doc; if the group's doc is replaced, the line is
     relinked to the new one rather than repeated. If the doc is trashed or
     deleted (and the group has no other), the link and its label are removed
     from the line, and the line too if nothing else is on it. The doc is found by the label the Python scripts
@@ -30,7 +31,7 @@ Apps Script that looks after every group's Google calendar (the calendars
     events within the hour.
   - an event that's only a copy of someone's invitation (made on their own
     calendar, with the group calendar invited) can't be changed that way, so
-    its organizer and `calendaring-alerts@berkeleymoshav.org` get one email
+    its organizer and `calendaring-alerts@` get one email
     asking them to create it on the group calendar instead.
 - **Every 5 minutes**, each group's meetings get their **reminder email**,
   sent to the group's Google Group (replies go to the group), with the
@@ -55,12 +56,19 @@ Apps Script that looks after every group's Google calendar (the calendars
   its reminder was due (its invitation has just gone out). A meeting moved
   to another time gets its reminders again.
 - **Every 5 minutes**, for each changed event on the other calendars
-  `admin@berkeleymoshav.org` owns (its primary, which is the shared community
+  `admin@` owns (its primary, which is the shared community
   calendar, and any others, but not the all-events calendar; the list is
   re-read hourly): an event the calendar organizes gets the all-events
   calendar as a guest, sending no email. It gets no Zoom room and isn't
   checked for overlaps, and invitation copies there (such as the
   invitations people send the community calendar) are left alone.
+  A calendar whose description (in its settings in Google Calendar) says
+  **`[not on all-events]`** is left alone altogether: for one that holds
+  something other than events for everyone, such as the maintenance
+  tracker's calendar of maintenance work. It's noticed within the hour.
+  Events that were given the all-events calendar before the calendar was
+  marked keep it; remove that guest by hand. Taking the marker out brings
+  the calendar back, and its upcoming events are then all handled.
 - **Every hour**, and after any change, it looks for meetings in the next 8
   weeks in Zoom rooms belonging to the same Zoom user (a Zoom user can run
   only one meeting at a time) that overlap, or that are less than 15 minutes
@@ -70,7 +78,8 @@ Apps Script that looks after every group's Google calendar (the calendars
   time (with a link to the all-events calendar for finding a free time),
   holding one on a personal or work Zoom account instead, and, unless both
   meetings are one group's or neither is a group's, asking the Technology
-  Circle to move a group's Zoom room to the second Zoom user. The email has an HTML version, so it isn't broken into
+  Circle to move a group's Zoom room to another of our Zoom users (with
+  `move_zoom_room.py`). The email has an HTML version, so it isn't broken into
   short lines. `calendaring-alerts@`
   (the Technology Circle) is copied, or, when one of the meetings was
   scheduled directly in Zoom, asked to agree too (or, when the other is the
@@ -82,17 +91,19 @@ has a reminder tag. A group already invited stays invited.
 
 **Community calendars.** A community calendar's admin group (made by
 `add_new_group.py -t a`) has a footer that also names the calendar's
-audience (`Calendar audience: all.members@berkeleymoshav.org`). Its calendar
+audience (`Calendar audience: all.members@`). Its calendar
 is handled like a group's, except that:
 - its events invite the audience, not the admin group, and get no FAQ line;
 - their reminders go to the audience ("Hi everyone"), with replies going to
   the admin group;
 - in clash emails, its meetings are named by their calendar, the admin
-  group is greeted ("Community Meetings admins"), and there's no option to
-  move a room to the second Zoom user. Its room is under
-  `community-zoom-hosts@berkeleymoshav.org` (Zoom user 3), so it clashes
-  only with other community calendars' meetings, or ones scheduled directly
-  in Zoom under that user;
+  group is greeted ("Community Meetings admins"), and its room isn't
+  offered for moving to another Zoom user (a group's room that clashes with
+  it is). Its room is under
+  `community-zoom-hosts@` (Zoom user 3), so it clashes
+  only with meetings in that user's other rooms (other community calendars'
+  and the few groups' moved there), or ones scheduled directly in Zoom
+  under that user;
 - an invitation copy's email speaks of the calendar, not a group.
 
 A community calendar's events also invite the addresses on its footer's
@@ -106,7 +117,7 @@ A community calendar made without a Zoom room (its footer says
 and the all-events calendar as guests, and their reminders.
 
 The calendar's name is the admin group's name without "Admins". The
-audience must let `admin@berkeleymoshav.org` post, or reminders bounce.
+audience must let `admin@` post, or reminders bounce.
 
 Which calendar and room are a group's comes from the group's email footer,
 read hourly, so new groups need no redeploy. When a group's room link changes
@@ -221,12 +232,12 @@ link is logged, and listed without one.
 
 ## Deploy with clasp
 
-**Everything runs as `admin@berkeleymoshav.org`**, which owns the group
+**Everything runs as `admin@`**, which owns the group
 calendars. Sign in as that account for every step.
 
 ```bash
 npm install -g @google/clasp
-clasp login                     # as admin@berkeleymoshav.org
+clasp login                     # as admin@
 cd group_meetings
 clasp create --type standalone --title "Group Meetings"
 git checkout -- appsscript.json # clasp create overwrites it with a bare default

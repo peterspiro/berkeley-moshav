@@ -24,15 +24,15 @@ ROOM = "https://us06web.zoom.us/j/81234567890?pwd=enc"
 OTHER_ROOM = "https://us06web.zoom.us/j/89999999999?pwd=enc"
 COMMUNITY_ROOM = "https://us06web.zoom.us/j/85555555555?pwd=enc"
 GROUPS = [
-    {"email": "finance@x.org", "name": "Finance Circle", "aliases": ["money@x.org"],
+    {"email": "finance@example.org", "name": "Finance Circle", "aliases": ["money@example.org"],
      "calendarId": "c_fin@group.calendar.google.com", "zoomUrl": ROOM, "audience": None},
-    {"email": "garden@x.org", "name": "Garden Club", "aliases": [],
+    {"email": "garden@example.org", "name": "Garden Club", "aliases": [],
      "calendarId": "c_gar@group.calendar.google.com", "zoomUrl": OTHER_ROOM, "audience": None},
-    {"email": "finance-audit@x.org", "name": "Finance Circle Audit", "aliases": [],
+    {"email": "finance-audit@example.org", "name": "Finance Circle Audit", "aliases": [],
      "calendarId": "c_aud@group.calendar.google.com", "zoomUrl": None, "audience": None},
-    {"email": "cm-admins@x.org", "name": "Community Meetings Admins", "aliases": [],
+    {"email": "cm-admins@example.org", "name": "Community Meetings Admins", "aliases": [],
      "calendarId": "c_cm@group.calendar.google.com", "zoomUrl": COMMUNITY_ROOM,
-     "audience": "all.members@x.org", "calendarName": "Community Meetings"},
+     "audience": "all.members@example.org", "calendarName": "Community Meetings"},
 ]
 START = "2026-11-01T02:05:00Z"
 
@@ -55,7 +55,7 @@ process.stdout.write(out === undefined ? 'null' : out);
 
 def rec(meeting_id="87777777777", topic="Some meeting", **extra):
     return {"id": "uuid1", "meetingId": meeting_id, "topic": topic,
-            "start": 1761962700000, "minutes": 60, "host": "z@x.org",
+            "start": 1761962700000, "minutes": 60, "host": "z@example.org",
             "url": "https://zoom.us/rec/share/abc?pwd=p", "passcode": "x1", **extra}
 
 
@@ -66,30 +66,30 @@ def categorize(r, event=None, titles=None, choices=None):
 
 class TestCategorize:
     def test_a_groups_room(self):
-        assert categorize(rec("81234567890")) == {"dest": "finance@x.org", "rule": "room"}
+        assert categorize(rec("81234567890")) == {"dest": "finance@example.org", "rule": "room"}
 
     def test_a_community_room(self):
         assert categorize(rec("85555555555"))["dest"] == "community"
 
     def test_a_choice_wins(self):
         r = rec("81234567890")
-        assert categorize(r, choices={"uuid1": "garden@x.org"})["dest"] == "garden@x.org"
+        assert categorize(r, choices={"uuid1": "garden@example.org"})["dest"] == "garden@example.org"
 
     def test_guests_audience_is_community(self):
         event = {"summary": "Finance Circle", "attendees": [
-            {"email": "finance@x.org"}, {"email": "All.Members@x.org"}]}
+            {"email": "finance@example.org"}, {"email": "All.Members@example.org"}]}
         assert categorize(rec(), event) == {"dest": "community", "rule": "guests"}
 
     def test_guests_one_group_by_alias_or_calendar(self):
-        assert categorize(rec(), {"attendees": [{"email": "money@x.org"}]})["dest"] == \
-            "finance@x.org"
+        assert categorize(rec(), {"attendees": [{"email": "money@example.org"}]})["dest"] == \
+            "finance@example.org"
         event = {"attendees": [{"email": "c_gar@group.calendar.google.com"}]}
-        assert categorize(rec(), event)["dest"] == "garden@x.org"
+        assert categorize(rec(), event)["dest"] == "garden@example.org"
 
     def test_guests_two_groups_fall_through_to_the_title(self):
         event = {"summary": "Garden Club social", "attendees": [
-            {"email": "finance@x.org"}, {"email": "garden@x.org"}]}
-        assert categorize(rec(), event) == {"dest": "garden@x.org", "rule": "group name"}
+            {"email": "finance@example.org"}, {"email": "garden@example.org"}]}
+        assert categorize(rec(), event) == {"dest": "garden@example.org", "rule": "group name"}
 
     def test_recurring_title_ignores_case_and_spaces(self):
         titles = js("recurringTitleIndex(e)", e=[
@@ -99,21 +99,21 @@ class TestCategorize:
                                                     "rule": "recurring title"}
 
     def test_recurring_title_from_the_zoom_topic(self):
-        titles = {"weekly check-in": ["garden@x.org"]}
-        assert categorize(rec(topic="Weekly Check-in"), None, titles)["dest"] == "garden@x.org"
+        titles = {"weekly check-in": ["garden@example.org"]}
+        assert categorize(rec(topic="Weekly Check-in"), None, titles)["dest"] == "garden@example.org"
 
     def test_recurring_title_on_two_sheets_is_uncategorized(self):
         titles = js("recurringTitleIndex(e)", e=[
-            {"title": "Check-in", "dest": "garden@x.org"},
-            {"title": "check-in", "dest": "finance@x.org"}])
+            {"title": "Check-in", "dest": "garden@example.org"},
+            {"title": "check-in", "dest": "finance@example.org"}])
         result = categorize(rec(topic="Check-in Finance Circle"), {"summary": "Check-in"}, titles)
         assert result["dest"] is None
         assert "different sheets" in result["rule"]
 
     def test_group_name_as_whole_words_longest_wins(self):
         assert categorize(rec(topic="Finance Circle Audit review"))["dest"] == \
-            "finance-audit@x.org"
-        assert categorize(rec(topic="Finance Circle: budget"))["dest"] == "finance@x.org"
+            "finance-audit@example.org"
+        assert categorize(rec(topic="Finance Circle: budget"))["dest"] == "finance@example.org"
         assert categorize(rec(topic="Finance Circles"))["dest"] is None
 
     def test_community_calendar_name(self):
@@ -121,7 +121,7 @@ class TestCategorize:
 
     def test_group_name_beats_keyword(self):
         assert categorize(rec(topic="Finance Circle Listening Session"))["dest"] == \
-            "finance@x.org"
+            "finance@example.org"
 
     def test_keywords(self):
         assert categorize(rec(topic="Listening session on parking")) == {
@@ -194,7 +194,7 @@ class TestFromZoom:
              "password": "x1", "recording_play_passcode": "enc+code"}
         assert js("recordingFromZoom(m, 'Z@X.org')", m=m) == {
             "id": "u==", "meetingId": "81234567890", "topic": "T",
-            "start": js("Date.parse(s)", s=START), "minutes": 75, "host": "z@x.org",
+            "start": js("Date.parse(s)", s=START), "minutes": 75, "host": "z@example.org",
             "url": "https://zoom.us/rec/share/abc?pwd=enc%2Bcode", "passcode": "x1"}
 
     def test_ready_once_every_file_is(self):
@@ -219,7 +219,7 @@ class TestSheets:
         assert js("UNASSIGNED_HEADINGS[UNASSIGNED_WHY_COLUMN]") == "Why"
 
     def test_override(self):
-        for typed, dest in [("Finance Circle", "finance@x.org"), (" money@X.org ", "finance@x.org"),
+        for typed, dest in [("Finance Circle", "finance@example.org"), (" money@X.org ", "finance@example.org"),
                             ("Community", "community"), ("community meetings", "community"),
                             ("Community Meetings Admins", "community"), ("Nope", None),
                             ("", None)]:
@@ -229,7 +229,7 @@ class TestSheets:
 
 class TestReport:
     ITEM = {"title": "Finance Circle", "when": "Sat Oct 31, 7:05 PM\u20138:05 PM", "topic": "F",
-            "host": "z@x.org", "url": "https://zoom.us/rec/share/abc", "rule": "room",
+            "host": "z@example.org", "url": "https://zoom.us/rec/share/abc", "rule": "room",
             "sheet": "Finance Circle Meeting Recordings", "sheetUrl": "https://s/fin",
             "unassigned": False, "event": "link added", "doc": "no tab for 2026-10-31"}
     LOST = {**ITEM, "title": "Potluck", "rule": "no rule matched its title", "unassigned": True,
@@ -237,12 +237,12 @@ class TestReport:
             "event": "no event found", "doc": None}
 
     def report(self, items, backfill=False):
-        return js("recordingsReport(items, {alertEmail: 'a@x.org', backfill: b})",
+        return js("recordingsReport(items, {alertEmail: 'a@example.org', backfill: b})",
                   items=items, b=backfill)
 
     def test_says_how_each_was_assigned(self):
         r = self.report([self.ITEM])
-        assert r["to"] == "a@x.org"
+        assert r["to"] == "a@example.org"
         assert r["subject"] == "1 Zoom recording linked"
         body = r["body"]
         assert "Sheet: Finance Circle Meeting Recordings (held in its Zoom room)" in body

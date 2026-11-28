@@ -158,14 +158,26 @@ def done_with(event, ctx):
     return {**event, **change["patch"]} if change else event
 
 
+BLOCK_END = "(Added automatically from the group's Zoom room.)"
+
+
 class TestMeetingsFaq:
-    def test_added_above_zoom_block(self):
+    def test_added_below_zoom_block(self):
         desc = patch({"description": "Agenda"}, CTX_FAQ)["patch"]["description"]
-        assert desc.startswith(f"Agenda\n\n{FAQ_LINE}\n\nJoin Zoom meeting: ")
+        assert desc.startswith("Agenda\n\nJoin Zoom meeting: ")
+        assert desc.endswith(f"{BLOCK_END}\n\n{FAQ_LINE}")
 
     def test_empty_description(self):
         desc = patch({}, CTX_FAQ)["patch"]["description"]
-        assert desc.startswith(f"{FAQ_LINE}\n\nJoin Zoom meeting: ")
+        assert desc.startswith("Join Zoom meeting: ")
+        assert desc.endswith(f"{BLOCK_END}\n\n{FAQ_LINE}")
+
+    def test_line_above_block_moved_below(self):
+        """An event from before the order changed: FAQ line above the block."""
+        new = done_with({"description": "Agenda"}, CTX_FAQ)["description"]
+        block = new[len("Agenda\n\n"):-len(f"\n\n{FAQ_LINE}")]
+        old = f"Agenda\n\n{FAQ_LINE}\n\n{block}"
+        assert patch({"description": old}, CTX_FAQ)["patch"]["description"] == new
 
     def test_second_pass_changes_nothing(self):
         assert patch(done_with({"description": "Agenda"}, CTX_FAQ), CTX_FAQ) is None
@@ -177,11 +189,19 @@ class TestMeetingsFaq:
 
     def test_html_description(self):
         desc = patch({"description": "<b>Agenda</b>"}, CTX_FAQ)["patch"]["description"]
-        assert desc.startswith(f"<b>Agenda</b><br><br>{FAQ_LINE}<br><br>Join Zoom meeting: ")
+        assert desc.startswith("<b>Agenda</b><br><br>Join Zoom meeting: ")
+        assert desc.endswith(f"{BLOCK_END}<br><br>{FAQ_LINE}")
+
+    def test_html_line_above_block_moved_below(self):
+        new = done_with({"description": "<b>Agenda</b>"}, CTX_FAQ)["description"]
+        block = new[len("<b>Agenda</b><br><br>"):-len(f"<br><br>{FAQ_LINE}")]
+        linked = f'Questions about joining? See the BM Meetings FAQ: <a href="{FAQ}">{FAQ}</a>'
+        old = f"<b>Agenda</b><br><br>{linked}<br><br>{block}"
+        assert patch({"description": old}, CTX_FAQ)["patch"]["description"] == new
 
     def test_deleted_line_is_added_back(self):
         event = done_with({"description": "Agenda"}, CTX_FAQ)
-        event["description"] = event["description"].replace(f"{FAQ_LINE}\n\n", "")
+        event["description"] = event["description"].replace(f"\n\n{FAQ_LINE}", "")
         assert FAQ_LINE in patch(event, CTX_FAQ)["patch"]["description"]
 
     def test_room_link_change_keeps_faq_in_place(self):
@@ -189,7 +209,7 @@ class TestMeetingsFaq:
         new = {**CTX_FAQ, "zoomUrl": "https://us06web.zoom.us/j/81234567890?pwd=NEW"}
         desc = patch(event, new)["patch"]["description"]
         assert desc.count(FAQ_LINE) == 1
-        assert desc.index(FAQ_LINE) < desc.index("Join Zoom meeting")
+        assert desc.endswith(f"{BLOCK_END}\n\n{FAQ_LINE}")
 
     def test_not_added_without_zoom_room(self):
         for event in ({"summary": "Walk [no zoom]"},
@@ -203,9 +223,44 @@ class TestAgendaLink:
     LINE = f"Agenda and minutes: {AGENDA}"
     CTX = {**CTX_FAQ, "agendaUrl": AGENDA}
 
-    def test_added_above_faq_line(self):
+    def test_order_zoom_agenda_faq(self):
         desc = patch({"description": "Notes"}, self.CTX)["patch"]["description"]
-        assert desc.startswith(f"Notes\n\n{self.LINE}\n\n{FAQ_LINE}\n\nJoin Zoom meeting: ")
+        assert desc.startswith("Notes\n\nJoin Zoom meeting: ")
+        assert desc.endswith(f"{BLOCK_END}\n\n{self.LINE}\n\n{FAQ_LINE}")
+
+    def test_old_order_moved(self):
+        """An event from before the order changed: agenda and FAQ lines above
+        the block. They move below it, and nothing else changes."""
+        new = done_with({"description": "Notes"}, self.CTX)["description"]
+        block = new[len("Notes\n\n"):-len(f"\n\n{self.LINE}\n\n{FAQ_LINE}")]
+        old = f"Notes\n\n{self.LINE}\n\n{FAQ_LINE}\n\n{block}"
+        assert patch({"description": old}, self.CTX)["patch"]["description"] == new
+        assert "description" not in patch({"description": new}, self.CTX)["patch"]
+
+    def test_old_order_with_old_doc_moved_and_relinked(self):
+        old_ctx = {**CTX_FAQ, "agendaUrl": self.OLD}
+        new = done_with({"description": "Notes"}, self.CTX)["description"]
+        old = done_with({"description": "Notes"}, old_ctx)["description"]
+        assert patch({"description": old}, self.CTX)["patch"]["description"] == new
+
+    def test_text_on_agenda_line_kept_in_place(self):
+        event = {"description": f"Notes\n{self.LINE} [remind 1 day]\nMore"}
+        desc = patch(event, self.CTX)["patch"]["description"]
+        assert desc.startswith("Notes\n[remind 1 day]\nMore\n\nJoin Zoom meeting: ")
+        assert desc.endswith(f"{BLOCK_END}\n\n{self.LINE}\n\n{FAQ_LINE}")
+
+    def test_text_typed_below_old_lines_stays_above_block(self):
+        new = done_with({"description": "Notes"}, self.CTX)["description"]
+        block = new[len("Notes\n\n"):-len(f"\n\n{self.LINE}\n\n{FAQ_LINE}")]
+        old = f"Notes\n\n{block}\n\n{self.LINE}\n\n{FAQ_LINE}\n\nBring snacks"
+        desc = patch({"description": old}, self.CTX)["patch"]["description"]
+        assert desc == f"Notes\n\nBring snacks\n\n{block}\n\n{self.LINE}\n\n{FAQ_LINE}"
+
+    def test_own_links_elsewhere_left_alone(self):
+        event = {"description": f"Notes: {self.AGENDA}\nHelp: {FAQ}"}
+        desc = patch(event, self.CTX)["patch"]["description"]
+        assert desc.startswith(f"Notes: {self.AGENDA}\nHelp: {FAQ}\n\nJoin Zoom meeting: ")
+        assert "Agenda and minutes:" not in desc and "BM Meetings FAQ" not in desc
 
     def test_added_once(self):
         assert patch(done_with({"description": "Notes"}, self.CTX), self.CTX) is None
@@ -457,6 +512,18 @@ class TestOtherOwnedCalendars:
                  {"id": ALL_EVENTS, "summary": "All", "accessRole": "owner"}]
         assert self.other(items, [CAL.upper(), ALL_EVENTS]) == []
 
+    def test_skips_a_calendar_marked_not_on_all_events(self):
+        def cal(n, description=None):
+            item = {"id": f"c_{n}@group.calendar.google.com", "summary": n, "accessRole": "owner"}
+            if description is not None:
+                item["description"] = description
+            return item
+
+        items = [cal("maintenance", "Maintenance work, written by the tracker.\n[Not on All-Events]"),
+                 cal("html", "<b>[not on all-events]</b>"),
+                 cal("misc", "Odds and ends"), cal("bare"), cal("events", "Everything on all-events")]
+        assert [c["name"] for c in self.other(items)] == ["misc", "bare", "events"]
+
     def test_skips_calendars_it_does_not_own(self):
         items = [{"id": "c_r@group.calendar.google.com", "summary": "R", "accessRole": "writer"},
                  {"id": "dana@x.org", "summary": "Dana", "accessRole": "owner"}]
@@ -553,8 +620,8 @@ class TestOverlapMessage:
             "at a time, so the second meeting won't be able to start while the first is "
             "still going.\n\n"
             "Your options are:\n"
-            "- Request the Tech Circle to move one of your two groups' Zoom rooms to our "
-            "second Zoom user account.  This may or may not be possible, depending on your "
+            "- Request the Tech Circle to move one of your two groups' Zoom rooms to another "
+            "of our Zoom user accounts.  This may or may not be possible, depending on your "
             "meeting schedule.\n"
             "- Hold one of these meetings on a personal or work Zoom account instead: "
             "replace the Zoom link in its calendar event with that account's link, and "
@@ -599,8 +666,8 @@ class TestOverlapMessage:
         assert msg["body"].startswith("Hi Technology Circle and Finance Circle,\n")
         assert '  - "Board training" (a meeting scheduled in our Zoom account), 60-120' \
             in msg["body"]
-        assert ("- Request the Tech Circle to move the Finance Circle's Zoom room to our "
-                "second Zoom user account.") in msg["body"]
+        assert ("- Request the Tech Circle to move the Finance Circle's Zoom room to "
+                "another of our Zoom user accounts.") in msg["body"]
         assert ("for the Finance Circle meeting, replace the Zoom link in its calendar event "
                 "with that account's link") in msg["body"]
         assert ("for the other meeting, schedule it on that account and delete it from our "
@@ -616,8 +683,8 @@ class TestOverlapMessage:
         body = msg["body"]
         assert body.startswith("Hi Technology Circle,\n")
         assert "Request the Tech Circle" not in body
-        assert ("- Move the Technology Circle's Zoom room to our second Zoom user "
-                "account.") in body
+        assert ("- Move the Technology Circle's Zoom room to another of our Zoom user "
+                "accounts.") in body
         assert "Agree between you" not in body
         assert ("- Move one of them to another time. The Technology Circle meeting can be "
                 "moved on the Technology Circle calendar; the other meeting can be moved "
@@ -641,7 +708,7 @@ class TestOverlapMessage:
         msg = message(zoom_meeting("A", 0, 60), zoom_meeting("B", 30, 90))
         assert msg["to"] == ["alerts@x.org"] and msg["cc"] == []
         assert msg["body"].startswith("Hi Technology Circle,\n")
-        assert "second Zoom user account" not in msg["body"]
+        assert "another of our Zoom user accounts" not in msg["body"]
         assert ("- Hold one of these meetings on a personal or work Zoom account instead: "
                 "schedule it on that account and delete it from our Zoom account.") in msg["body"]
         assert "- Move one of them to another time in Zoom." in msg["body"]
@@ -694,11 +761,15 @@ def test_merge_keeps_every_group_name():
 
 
 def test_zoom_user_numbers_cover_room_users():
+    from util.google_group_utils import DOMAIN
     from util.zoom_utils import ROOM_USERS
     script = (RULES.parent / "group_meetings.gs").read_text()
     numbers = script.split("const ZOOM_USER_NUMBERS = {", 1)[1].split("};", 1)[0]
-    for user in ROOM_USERS:
-        assert f"'{user}':" in numbers
+    # In order, as zoom_user_label() numbers them.
+    for number, user in enumerate(ROOM_USERS, 1):
+        local, domain = user.split("@")
+        const = "DOMAIN" if domain == DOMAIN else "URBAN_MOSHAV_DOMAIN"
+        assert f"[`{local}@${{{const}}}`]: '{number}'," in numbers
 
 
 MIN = 60 * 1000
@@ -977,7 +1048,7 @@ class TestCommunityOverlapMessage:
                                       "These two meetings are only 10 minutes apart:")
         assert ("- Move one of them to another time on the Community Meetings calendar, "
                 "leaving at least 15 minutes between them.") in msg["body"]
-        assert "second Zoom user" not in msg["body"]
+        assert "another of our Zoom user accounts" not in msg["body"]
 
     def test_community_and_zoom_meeting(self):
         msg = message(community_meeting("Community meeting", "Community Meetings", 0, 90),
@@ -985,11 +1056,28 @@ class TestCommunityOverlapMessage:
         assert msg["to"] == ["community-admins@x.org", "alerts@x.org"]
         body = msg["body"]
         assert body.startswith("Hi Technology Circle and Community Meetings admins,")
-        assert "second Zoom user" not in body
+        assert "another of our Zoom user accounts" not in body
         assert ("for the Community Meetings meeting, replace the Zoom link") in body
         assert ("The Community Meetings meeting can be moved on the Community Meetings "
                 "calendar; the other meeting can be moved in Zoom.") in body
 
+
+    def test_community_and_group_offers_moving_the_groups_room(self):
+        msg = message(community_meeting("Community meeting", "Community Meetings", 0, 90),
+                      group_meeting("Garden meeting", "Garden Circle", 60, 120))
+        assert msg["to"] == ["community-admins@x.org", "garden@x.org"]
+        assert ("- Request the Tech Circle to move the Garden Circle's Zoom room to another "
+                "of our Zoom user accounts.") in msg["body"]
+        assert "Community Meetings admins's" not in msg["body"]
+
+    def test_community_and_joint_group_meeting(self):
+        joint = group_meeting("Joint", "Garden Circle", 60, 120)
+        joint["groups"].append("tea@x.org")
+        joint["names"].append("Tea Club")
+        msg = message(community_meeting("Community meeting", "Community Meetings", 0, 90),
+                      joint)
+        assert ("- Request the Tech Circle to move one of the groups' Zoom rooms to "
+                "another of our Zoom user accounts.") in msg["body"]
 
 class TestNoZoomMarker:
     @pytest.mark.parametrize("event", [

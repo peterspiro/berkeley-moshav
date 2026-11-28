@@ -20,12 +20,11 @@ Requires Google API access (see update_groups.py)
 and the Zoom app's credentials in zoom_credentials (see README.md).
 
 Usage:
-    python reset_zoom_room.py -g tech-circle@berkeleymoshav.org
+    python reset_zoom_room.py -g tech-circle@example.org
     python reset_zoom_room.py -g technology -n
 """
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -34,32 +33,18 @@ from googleapiclient.discovery import build
 from util.credentials import load_zoom_credentials
 from util.gather_utils import close_log, configure, init_log, log
 from util.google_group_footer import parse_footer_zoom_url, replace_footer_zoom
-from util.google_group_utils import DEFAULT_CLIENT_SECRETS_PATH, get_credentials, list_all_groups
+from util.google_group_utils import (
+    DEFAULT_CLIENT_SECRETS_PATH,
+    find_group,
+    get_credentials,
+    list_all_groups,
+)
 from util.zoom_utils import ZoomClient, meeting_id_from_url, new_passcode
 
 _LOG_FILE = Path("debug/reset_zoom_room_log.csv")
 _SCREENSHOT_DIR = Path("debug/reset_zoom_room_screenshots")
 
 configure(_LOG_FILE, _SCREENSHOT_DIR)
-
-
-def find_group(groups: list[dict], query: str) -> dict:
-    """The one group whose address is query (with or without the domain),
-    or else whose name or address starts with query (case-insensitive).
-    Raises ValueError if none or several match."""
-    q = query.casefold()
-    exact = [g for g in groups
-             if g["email"].casefold() == q or g["email"].casefold().split("@")[0] == q]
-    if len(exact) == 1:
-        return exact[0]
-    matches = [g for g in groups
-               if g.get("name", "").casefold().startswith(q) or g["email"].casefold().startswith(q)]
-    if not matches:
-        raise ValueError(f"no Google Group's name or address starts with {query!r}")
-    if len(matches) > 1:
-        names = ", ".join(f"{g.get('name')} <{g['email']}>" for g in matches)
-        raise ValueError(f"{query!r} matches several Google Groups: {names}")
-    return matches[0]
 
 
 def reset_room_passcode(settings_service, zoom: ZoomClient, group: dict, dry_run: bool) -> None:
@@ -126,17 +111,13 @@ def cli():
         "-n", "--dry-run", action="store_true",
         help="Report what would change without changing anything",
     )
-    parser.add_argument(
-        "-c", "--credentials", default=str(DEFAULT_CLIENT_SECRETS_PATH),
-        help="Path to OAuth client secrets JSON",
-    )
     args = parser.parse_args()
-    if not os.path.exists(args.credentials):
+    if not DEFAULT_CLIENT_SECRETS_PATH.exists():
         sys.exit(
-            f"Error: credentials file not found: {args.credentials}\n"
+            f"Error: credentials file not found: {DEFAULT_CLIENT_SECRETS_PATH}\n"
             "Download a Desktop OAuth 2.0 client JSON from Google Cloud Console."
         )
-    main(args.group, args.dry_run, args.credentials)
+    main(args.group, args.dry_run, str(DEFAULT_CLIENT_SECRETS_PATH))
 
 
 if __name__ == "__main__":

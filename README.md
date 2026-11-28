@@ -15,7 +15,7 @@ Their main job is keeping these things linked together and consistent:
   `berkeleymoshav.org` Workspace, which serve as each Gather group's email list
 - The **Circle Structure**, the tree of the circles and working groups: a
   Google Sheet where the Coordinating Circle
-  (`coordinating-circle@berkeleymoshav.org`) changes a group's parent and
+  (`coordinating-circle@`) changes a group's parent and
   nothing else, and a Google Doc, which anyone with the link can view, that
   shows the tree with links to each group's agenda doc, members, documents,
   and email list. The `circle_agendas` Apps Script fills in both from the
@@ -24,10 +24,12 @@ Their main job is keeping these things linked together and consistent:
   "Circle Structure" folder at the top of the Shared Drive. (It replaced the
   [Circle Structure](https://berkeley-moshav.gather.coop/wiki/circle-structure)
   wiki page in Gather.)
-- Each group's **Google calendar**, owned by `admin@berkeleymoshav.org` and
+- Each group's **Google calendar**, owned by `admin@` and
   shared with the group's Google Group so its members can add meetings, and
   its permanent **Zoom meeting room**, owned by the
-  `circle-zoom-hosts@berkeleymoshav.org` Zoom user. A room's link never
+  `circle-zoom-hosts@` Zoom user, or, for a few groups whose
+  meetings would otherwise clash with others', by `berkeley@` or
+  `community-zoom-hosts@` (see `move_zoom_room.py`). A room's link never
   changes, and meetings in it can run with no host present. There's also one "All Berkeley
   Moshav Events" calendar for every meeting, which everyone can view.
 - **Community calendars**, for community-wide events (such as community
@@ -35,10 +37,16 @@ Their main job is keeping these things linked together and consistent:
   "<Calendar> Admins"): its calendar, its email list, its folder in the
   Shared Drive's "Meeting Admin" folder, and its own Zoom room
   ("<Calendar> Zoom Room"), owned by the
-  `community-zoom-hosts@berkeleymoshav.org` Zoom user. Their events invite
-  the whole community (`all.members@berkeleymoshav.org`).
+  `community-zoom-hosts@` Zoom user. Their events invite
+  the whole community (`all.members@`).
   `community-calendar-admins-guide.md` is the guide for their admins, to
   make into a Google Doc (see "Setup").
+
+Addresses are written short in this repo, as their name and an `@`
+(`admin@` is the `admin` account at berkeleymoshav.org; `berkeley@` alone is
+at urbanmoshav.org), and the code puts each together from its name and its
+domain: the repo is public, and this keeps whole addresses from being
+scraped from it.
 
 Three Google Apps Script projects run inside Google Workspace alongside the
 Python scripts:
@@ -56,7 +64,8 @@ Python scripts:
   warnings about meetings that would clash over a Zoom
   user, and about meetings set up as invitations from someone's own calendar.
   It also invites the all-events calendar to the events created on the admin
-  account's other calendars, including the shared community calendar. And
+  account's other calendars, including the shared community calendar, but
+  not those of a calendar whose description says `[not on all-events]`. And
   it puts links to Zoom's cloud recordings on their calendar events, in
   circles' agenda docs, and in a recordings sheet for each group and one
   for community-wide meetings.
@@ -68,6 +77,24 @@ a meeting, add an agenda item, and update a meeting's times); a meeting's
 "✉ Announce agenda" link opens an email to the circle's list in Gmail,
 announcing that its agenda is ready. It also keeps the Circle Structure (see
 above and `circle_agendas/structure.gs`).
+
+The repo also holds the **maintenance tracker**, an Airtable base for the
+Maintenance & Warranty Circle to track repair requests, warranty claims,
+contacts, equipment, and maintenance schedules for the building.
+Everything about it is in `maintenance_tracker/` (its `README.md` says
+where each part is), except four scripts in the root. There's the base's
+structure, kept as a file in `maintenance_tracker/base/` and applied by
+`maintenance_base.py`; `sync_maintenance_people.py`, which copies the
+members in from Gather; `maintenance_demo.py`, which fills the test base
+with demo data for showing the tracker to the circle;
+`update_start_here_doc.py`, which writes the circle's "start here" Google
+Doc from its source in `maintenance_tracker/pages/`; and a fifth Apps Script project,
+**`maintenance_tracker/apps_script`**, which acknowledges each new
+request, emails the circle about urgent ones, tells reporters when their
+request's status changes, and backs the base up to Drive. The views and
+forms are made by hand (see `maintenance_tracker/base/README.md`), where
+each request's warranty deadline and each claim's draft letter are worked
+out by formulas; the maintenance calendar isn't built yet.
 
 The repo also keeps, in `archive/`, the one-off scripts that were used to
 migrate the community into Gather (members, households, groups, photos) and
@@ -113,7 +140,7 @@ types, knows a community calendar from a group's:
 
 ```
 Zoom host key: https://docs.google.com/document/d/.../edit
-Calendar audience: all.members@berkeleymoshav.org
+Calendar audience: all.members@
 ```
 
 The host key doc can be opened by the Shared Drive's members (the
@@ -167,27 +194,99 @@ ID, so a rename keeps its place.
 
 ## Setup
 
-```bash
-pip install -r requirements.txt
-playwright install chromium
-```
+Setting up has two parts: what each admin does to run the scripts on
+their own computer, and what was done once for the whole community (the
+Google, Zoom, and Airtable apps whose credentials every admin shares).
+A new admin needs only the first.
 
-- **Gather login**: put your Gather admin credentials in `~/.gather`
-  (`chmod 600`):
-  ```
-  email = you@example.com
-  password = secret
-  ```
-- **Google APIs**: create a Desktop OAuth 2.0 client in Google Cloud Console,
-  save its JSON as `client_secret.json` in the repo root (or pass `-c`), and
-  enable the Drive, Admin SDK (Directory), Groups Settings, Google
-  Calendar, and Gmail APIs (Gmail sends the email telling a group about its
-  new calendar). On first run, a script prints a sign-in URL; open it signed
-  in as `admin@berkeleymoshav.org`, which owns the group calendars (the
-  scripts that make calendars refuse to run as anyone else). The sign-in is
-  saved to `~/.google_setup_token.pkl`; delete that file to sign in as a
-  different account. A script that needs a scope the saved sign-in lacks asks
-  you to sign in again.
+### Each admin
+
+1. Clone this repo, and in its folder make a Python environment and
+   install what the scripts need:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   playwright install chromium
+   ```
+   Run `source venv/bin/activate` again in each new terminal before
+   running a script.
+2. Put your own Gather admin login in `~/.gather` (`chmod 600`):
+   ```
+   email = you@example.com
+   password = secret
+   ```
+3. Sign in to Google as `admin@`, in a private browser window on this
+   computer, and keep the window open for step 5. The scripts run
+   as `admin@`, not as your own account: those that make calendars refuse
+   to run as anyone else, because `admin@` owns the group calendars. When
+   Google asks for 2-Step Verification after the password, click **Try
+   another way** and enter a backup code. The `admin@` password and its
+   backup codes are in one entry of the admins' **Berkeley Moshav**
+   1Password vault (see "Admin accounts"). Take a code, and delete it
+   from the list there, since a code works once. If none are left, make
+   a new set in the Admin console (Users → `admin@` → Security → 2-Step
+   Verification → Get backup verification codes), signed in as your own
+   account in your usual browser, and replace the list in the entry with
+   it: a new set cancels the old.
+4. Download the community's shared credential files from the same vault,
+   where each has an entry of its own, into the repo root (they're
+   git-ignored), then `chmod 600` each:
+   - `client_secret.json`, the Google app;
+   - `zoom_credentials`, the Zoom app;
+   - `airtable_credentials`, the Airtable token, only if you'll run the
+     maintenance tracker's scripts (see "Airtable API" below).
+
+   Don't make new ones in their place: regenerating the Zoom app's
+   secret or the Airtable token breaks every other admin's copy. ("Once,
+   for the community" below says how each was made.)
+5. Let the scripts use the `admin@` sign-in. Delete
+   `~/.google_setup_token.pkl` if it's there, and run a script: it prints
+   a sign-in link and waits. Open the link in the private window (the
+   sign-in finishes at a page the script serves on this computer, so it
+   must be the same one). You're already signed in, so Google doesn't
+   ask for the password or a code again: choose `admin@`, and allow the
+   access the scripts ask for. Then close the window.
+6. The sign-in is saved to `~/.google_setup_token.pkl`, and later runs
+   use it. It's an `admin@` sign-in that needs no password or 2-Step
+   Verification, so never copy or send it. Delete it only to sign in again; a
+   script that needs a scope the saved sign-in lacks asks you to sign in
+   again itself. If it may have leaked, remove the scripts' app from
+   `admin@`'s connected applications (Users → `admin@` → Security), and
+   every admin signs in again.
+
+Run scripts from the repo root, e.g. `python add_new_group.py ...` or
+`python archive/data_import/parse_households.py ...`. Every script
+supports `-h` for its options, and most support `-n`/`--dry-run`. Logs and
+screenshots go to `debug/` (git-ignored).
+
+### Once, for the community
+
+These were done once, and are redone only to replace an app or token.
+Their credential files are what each admin gets in step 4 above.
+
+- **Google APIs**: the scripts' Google app is a Desktop OAuth 2.0 client
+  in the Google Cloud project **Google-Gather Integration**, and its JSON
+  is `client_secret.json`. The project also has the Drive, Admin SDK
+  (Directory), Groups Settings, Google Calendar, Gmail, and Google Docs
+  APIs enabled (Gmail sends the email telling a group about its new
+  calendar; Docs makes the maintenance tracker's start-here Doc
+  pageless). To set it up again, create a project, enable those APIs,
+  and create the client.
+
+  Google asks two things of a script before it acts. Which app is
+  asking: Google takes requests only from an app registered in a Cloud
+  project, where the APIs it calls are enabled, and `client_secret.json`
+  names it. And which account it acts as: the sign-in (each admin's step
+  5), where an account allows the app to act as it, with that account's
+  access and no more. The saved sign-in is the two together, so neither
+  works alone: the file reaches nothing without a sign-in, and a sign-in
+  needs the app to ask for it. The account is always `admin@`, which owns
+  the group calendars; the file never chooses it.
+
+  The Apps Script projects don't use any of this: they're set to the
+  "Default" Google Cloud project, a hidden one Google makes and manages
+  for each, and ask for access in the Apps Script editor themselves.
 - **Zoom API**: in the Zoom App Marketplace, create a **Server-to-Server
   OAuth** app (Develop → Build App), signed in as the account owner or as an
   admin whose role has View and Edit for "Server-to-Server OAuth app" (Role
@@ -207,11 +306,8 @@ playwright install chromium
   | `cloud_recording:read:list_recording_files:admin` | View a meeting's recordings | Reading a recording's share link and passcode (`group_meetings`) |
 
   If its creator's role is later reduced, Zoom removes those scopes, so
-  transfer the app to another admin first. Put its credentials in a file
-  named `zoom_credentials` in the repo root, beside `client_secret.json`
-  (git-ignored; `chmod 600`). Unlike `~/.gather`, which holds each admin's
-  own login, these belong to the community's app and are the same for
-  everyone:
+  transfer the app to another admin first. Its credentials go in a file
+  named `zoom_credentials`:
   ```
   account_id = ...
   client_id = ...
@@ -222,23 +318,111 @@ playwright install chromium
   require them so rooms made by hand match. The scripts give every room a
   six-digit passcode, which Zoom rejects if passcodes must contain letters.
 
-Run scripts from the repo root, e.g. `python add_new_group.py ...` or
-`python archive/data_import/parse_households.py ...`. Every script
-supports `-h` for its options, and most support `-n`/`--dry-run`. Logs and
-screenshots go to `debug/` (git-ignored).
+- **Airtable API** (for `maintenance_base.py`,
+  `sync_maintenance_people.py`, `maintenance_demo.py`, and
+  `update_start_here_doc.py` only): in Airtable's
+  [Builder Hub](https://airtable.com/create/tokens), signed in as
+  `admin@`'s Airtable account, which owns the workspace, create a
+  personal access token with the scopes
+  `data.records:read`, `data.records:write`, `schema.bases:read`, and
+  `schema.bases:write`, and access to the maintenance bases it should
+  reach. A token acts as the account that made it, with no more access
+  than that account has, and stops working if that account loses access
+  or is removed; so it's made from `admin@`'s account, not a member's
+  own, and changes the scripts make show as `admin@`'s. To see which
+  account a token acts as, Airtable's `whoami` endpoint
+  (`https://api.airtable.com/v0/meta/whoami`) returns its user ID. It
+  goes in a file named `airtable_credentials`:
+  ```
+  token = pat...
+  ```
+  A Claude Code cloud session uses a token that reaches only the test base,
+  saved on its environment as a network secret for `api.airtable.com`, not
+  in a file; there, set `AIRTABLE_TOKEN=proxy-injected`, and the session's
+  network puts the real token in. Base IDs aren't kept anywhere: the
+  script finds a base by its name.
+
+### Admin accounts
+
+`admin@` is a shared account, the one the scripts and Apps Scripts run as,
+and nobody reads its mail directly. Its mail, filtered (leaving out calendar
+replies, for example), is forwarded to the `admin-forwarding@` Google Group,
+whose members are the community's super admins.
+
+The admins share credentials in a 1Password vault, **Berkeley Moshav**,
+not with any one person or in email. One entry holds `admin@`'s password
+and its current set of 2-Step Verification backup codes; others hold the
+shared credential files each admin needs to run the scripts
+(`client_secret.json`, `zoom_credentials`, and `airtable_credentials`).
+When one of those is replaced, its entry is updated too.
+
+The backup codes are how an admin signs in as `admin@` (step 3 of "Each
+admin" under "Setup"), and the way back in if the phone or app `admin@`
+uses for 2-Step Verification is lost. Google gives ten codes at a time, each working
+once, and a new set, which any super admin can get in the Admin console
+(Users → `admin@` → Security → 2-Step Verification), cancels the old.
+So whoever uses a code deletes it from the entry; when only a few are
+left, or they may have leaked, someone makes a new set and replaces the
+list. Making a set without updating the entry leaves the other admins
+holding codes that no longer work.
+
+Each super admin also has an account of their own in the Workspace: a
+**Cloud Identity Free** user (no Gmail mailbox, so no Workspace license),
+which is a super admin and a member of `admin-forwarding@`. Since the
+account has no mailbox, a rule in the Admin console (Apps → Google
+Workspace → Gmail → **Default routing**) sends its mail to the person's own
+address: a single-recipient rule matching the account's address that
+changes the envelope recipient to theirs, for recognized and
+non-recognized addresses alike. The admins' rules go at the top of the
+list, above the catch-all rule for All recipients (which acts only on
+non-recognized addresses), so each address's own rule comes first; Gmail
+puts a new rule at the bottom, so after saving it, click **Reorder** on it
+and enter 1 to move it to the top. (Entering the catch-all's position puts
+it one below that, still under the catch-all.) Each account's recovery email is also the
+person's own address, and its recovery phone their phone.
+
+`add_super_admin.py` sets up such an account for a Gather member, except
+for the routing rule, which it tells you how to add: Google has no API for
+routing rules. It also asks you to check that `admin@` is still the
+primary admin (Account → Account settings → Profile → Primary admin), and
+to change it back if it isn't: once, the primary admin changed to the new
+account about a minute after it was made a super admin. Google doesn't
+document this, and has no API to read or set the primary admin, so the
+script can't check it itself.
+The new admin gets in like this:
+
+1. The script prints the account's temporary password; give it to them
+   yourself (in person, or by phone or text), not by email. It also opens
+   a draft email to their own address saying how to sign in, without the
+   password.
+2. They sign in at admin.google.com with the new address and that
+   password, in a private browser window so their own Google account isn't
+   in the way, and choose a new password.
+3. They set up 2-Step Verification, and are added to the **Berkeley
+   Moshav** 1Password vault.
+4. To run the scripts, they follow "Each admin" under "Setup", which
+   signs them in to the scripts once as `admin@` (with a backup code for
+   its 2-Step Verification).
+
+A super admin can't reset a forgotten password by email unless super-admin
+account recovery is turned on (Security → Account recovery), so if they
+lose theirs, another super admin resets it (Users → the account → Reset
+password) and gives them the new one the same way.
 
 ### Changing the host key
 
-All the group rooms share one host key: the
-`circle-zoom-hosts@berkeleymoshav.org` Zoom user's. It's given privately to each group's facilitators, so they can
+The group rooms under `circle-zoom-hosts@` share one host key: that
+Zoom user's. (A room moved to another Zoom user takes that user's host key
+instead; `move_zoom_room.py` reminds you to give it to the group's
+facilitators.) It's given privately to each group's facilitators, so they can
 claim host in their group's room. Change it only when it has leaked or a
 facilitator who knows it shouldn't any more, since every facilitator in every
 group then needs the new one. It's changed by hand, not by a script: sign in
-to the Zoom web portal as `circle-zoom-hosts@berkeleymoshav.org`, open
+to the Zoom web portal as `circle-zoom-hosts@`, open
 **Profile**, and edit **Host Key** (6 to 10 digits; Zoom rejects easy ones like 123456).
 
 The community calendars' rooms have their own host key, the
-`community-zoom-hosts@berkeleymoshav.org` Zoom user's, changed the same way.
+`community-zoom-hosts@` Zoom user's, changed the same way.
 It's kept in the "Community Events Zoom Host Key" doc in the Shared Drive's
 Meeting Admin folder, linked from every admin group's footer; after changing
 the key, update the doc.
@@ -257,15 +441,16 @@ Before making the first community calendar's admin group:
 3. Check that the "Community Events Zoom Host Key" doc's General access is
    "Restricted", not "Anyone with the link": the Shared Drive's members (the
    community, admins included) can open it, and no one else should.
-4. Make sure `all.members@berkeleymoshav.org` (the audience) lets
-   `admin@berkeleymoshav.org` post, or the reminders it sends there bounce.
+4. Make sure `all.members@` (the audience) lets
+   `admin@` post, or the reminders it sends there bounce.
 5. Push the `group_meetings` and `circle_agendas` Apps Scripts (`clasp push`
    in each folder).
 6. The admins' guide, `community-calendar-admins-guide.md`, is also a
    [Google Doc](https://docs.google.com/document/d/1CO85_1BlMX_ONiSGp9g6B2svbi-ZGEa89YtMj8H6tkE/edit)
    linked from the emails to admins
    (`ADMIN_GUIDE_URL` in `util/calendar_announcement.py`). The repo's copy is
-   the source: when it changes, update the doc to match.
+   the source: when it changes, update the doc to match. The doc gives each
+   address whole, where the repo's copy gives only its name and `@`.
 
 Then, for each calendar:
 
@@ -304,7 +489,7 @@ with. If a circle wants only a few designated members to do that, change the
 calendar's sharing by hand; the scripts leave it alone afterwards (they only
 share a calendar with its group when it isn't shared with the group at all).
 
-1. Sign in to Google Calendar as `admin@berkeleymoshav.org` and open the
+1. Sign in to Google Calendar as `admin@` and open the
    group calendar's **Settings and sharing**.
 2. Under **Share with specific people or groups**, change the group's email
    list to **See all event details**.
@@ -326,6 +511,10 @@ status line as "calendar (members can view, not edit)".
 | `calendar_notifications/` | Apps Script project that announces and gatekeeps events on the shared community calendar |
 | `group_meetings/` | Apps Script project that adds Zoom rooms and guests to group calendar events, warns about overlapping meetings, and links Zoom recordings |
 | `circle_agendas/` | Apps Script project for the circle agenda docs (building them, and the web app their links run) and the Circle Structure sheet and doc |
+| `maintenance_tracker/` | The maintenance tracker: its design, the circle's guide to using it, and the parts below |
+| `maintenance_tracker/base/` | The tracker's Airtable base as files: its tables and fields, its starting rows, and the guide to setting a base up (the views, forms, and interfaces made by hand) and to using it |
+| `maintenance_tracker/apps_script/` | Apps Script project that acknowledges and follows up maintenance requests in the Airtable base, and backs it up |
+| `maintenance_tracker/pages/` | The sources of the two pages that hold the tracker's links, for members and for the circle |
 | `util/` | Shared Python modules used by the scripts |
 | `tests/` | Unit tests (`pytest`) |
 | `archive/` | One-off scripts and plans that are no longer in use, kept for reference |
@@ -346,9 +535,9 @@ status line as "calendar (members can view, not edit)".
   (`-p`, a circle, or for a working group a circle or working group) in the
   Circle Structure, by writing the parent to "Circle structure
   placements.json" in `admin@`'s My Drive for the `circle_agendas` Apps
-  Script, which adds the group to the sheet from its footer within the hour; with
-  `--agenda-doc`, for a circle or working group, creates its agenda doc,
-  for the `circle_agendas` Apps Script to build; and opens a welcome email to the new list as a draft in
+  Script, which adds the group to the sheet from its footer within the hour;
+  for a circle or working group, creates its agenda doc (unless
+  `--no-agenda-doc`), for the `circle_agendas` Apps Script to build; and opens a welcome email to the new list as a draft in
   your mail program. With `-t a` (`--type admin`), it makes a community
   calendar's admin group instead (Gather type "Squad";
   `-N Community Meetings -t a -m Dana`, or a name ending in "Admins"): its
@@ -428,8 +617,9 @@ status line as "calendar (members can view, not edit)".
   offered for moving, because the group's calendar already existed, it says
   so and suggests `-m`/`--move-events`),
   then asks of each one in turn whether to use it as the room, ignore it, or
-  delete it. Only a no-fixed-time meeting of `circle-zoom-hosts@` or
-  `berkeley@urbanmoshav.org` (the second Zoom user) can be used, since Zoom
+  delete it. Only a no-fixed-time meeting of `circle-zoom-hosts@`,
+  `berkeley@` (the second Zoom user, at urbanmoshav.org), or
+  `community-zoom-hosts@` can be used, since Zoom
   can't change a meeting's type; choosing a second one to use
   asks to confirm the switch, and what to do with the first. Nothing changes
   until the end, when it shows what it will do and, if it will delete any
@@ -480,6 +670,27 @@ status line as "calendar (members can view, not edit)".
 - **`reset_zoom_room.py`** gives a group's Zoom room a new passcode, and so a
   new link, both of which it writes into the group's footer, for when a link has
   leaked.
+- **`move_zoom_room.py`** moves a group's Zoom room to another Zoom user, to
+  keep its meetings from clashing with others' (a Zoom user can run only one
+  meeting at a time). It lists every Zoom user a group's room may be under
+  (`ROOM_USERS` in `util/zoom_utils.py`: `circle-zoom-hosts@`, the default,
+  `berkeley@`, and `community-zoom-hosts@`), the room's current one
+  included, and under each, the conflicts the room's meetings would have
+  there in the next 8 weeks: overlaps, or gaps of less than 15 minutes, with
+  meetings in that user's other rooms or scheduled in Zoom under it, as
+  `group_meetings` checks them. It also lists any conflicts between the
+  room's own meetings, which no move fixes. Then it asks which user to move
+  the room to (Enter, or the current user, changes nothing; `-u N` picks
+  without asking, and `-n`/`--dry-run` only lists). It asks Zoom to schedule
+  the room for the new user, which keeps its meeting ID and link; if Zoom
+  refuses (it can, unless the users have scheduling privilege for each
+  other) or the room hasn't moved, it prints how to move it in Zoom's web
+  portal and waits while that's done. If the link changed anyway, it writes
+  the new one into the footer. Then it reminds you that the group's
+  facilitators need the new user's host key. Within the hour,
+  `group_meetings` names the new Zoom user in the group's events. A
+  community calendar's room can't be moved: it stays under
+  `community-zoom-hosts@`.
 - **`audit_group_memberships.py`** is a read-only report of where a group's
   Gather membership, Drive permissions, and Google Group membership disagree,
   plus setup problems and anyone else with access to its Drive item.
@@ -494,6 +705,83 @@ status line as "calendar (members can view, not edit)".
   `[Members]` link, and the rows under them, are listed and skipped.
 - **`change_group_email_alias.py`** gives a group's Google Group a new, usually
   shorter, address and moves the Gather group's email list over to it.
+- **`add_super_admin.py`** makes a Gather member a super admin of the
+  Workspace with an account of their own (see "Admin accounts" under
+  "Setup"). It lists the adults in the directory (`-m` narrows the list to
+  names containing it) and asks which one. Then it creates the account,
+  named after their first name (`-a` picks another name), as a Cloud
+  Identity Free user with a temporary password to change at the first
+  sign-in, their own address (from Gather, or `-e`) as its recovery email,
+  their Gather phone as its recovery phone, and their Gather ID; makes it a
+  super admin; and adds it to `admin-forwarding@`. It prints the
+  Default routing rule to add in the Admin console, and where to move it in
+  the list, and waits while you add it; asks you to check that `admin@` is
+  still the primary admin, and change it back if not, since making a super
+  admin once changed it; and then prints the temporary password and opens a
+  draft email to the member saying how to sign in. Run again for a member, it skips what's
+  done, only updating an existing account's recovery email and phone; it
+  stops if the address is someone else's.
+- **`maintenance_base.py`** keeps the maintenance tracker's Airtable base in
+  step with `maintenance_tracker/base/schema.json`: `diff` shows what the base lacks,
+  `apply` creates the missing tables and fields and adds missing options to
+  select fields, and `seed` loads the starting rows in
+  `maintenance_tracker/base/seed.json` (the building's 36 units and its
+  common areas, and the names of the Links table's rows, whose values are
+  filled in by hand). It never deletes or
+  retypes anything, and lists what must be done by hand: the views, and
+  making a formula a table's primary field (so a request shows as "R-3
+  Bath fan rattles" wherever it's linked), neither of which Airtable's API
+  can do, and anything in the base that disagrees with the file. The forms
+  are made by hand too, but the API doesn't show them, so it can't check
+  them. It works on the test base, "Building Maintenance
+  (test)", unless given `--real`, which asks you to type the real base's
+  name before changing it.
+- **`sync_maintenance_people.py`** copies the adults in the Gather directory
+  into the maintenance tracker's People table: name, email addresses,
+  phone, and unit, as a link to its Locations row. A person's Name there
+  is only first name and last initial ("Dana S"), or the full name where
+  two adults would share that or a row left by someone who's gone already
+  has it, since the request form shows the list to
+  anyone with its link; Full name holds the rest. It matches people by
+  Gather ID, adds and updates them, and marks as moved out anyone whose
+  departure date has passed or who's gone from the directory; it deletes
+  nobody, and leaves alone the fields the circle sets in Airtable and rows
+  added there by hand. Like `maintenance_base.py`, it works on the test
+  base unless given `--real`.
+- **`maintenance_demo.py`** fills the maintenance tracker's test base with
+  demo data, for showing the tracker to the circle. It deletes every row
+  except in Locations, People, and Links, and writes a made-up, consistent set:
+  requests at every stage, with the repeats the weekly digest looks for
+  (one fan model in four units, leaks down one stack), their updates,
+  warranty claims, warranties (each starting on `WARRANTY_START`),
+  fictional organizations, assets, guides, and maintenance plans and work.
+  The circle members are whoever is ticked as one in People (tick them
+  first), the coordinator first: they own the requests, in turn, and write
+  the updates. Reporters are people living in the units the requests are
+  in, so no member's name is in the script. Dates are relative to the day
+  it runs, but every request's Submitted is that day, since Airtable can't
+  backdate it. Each request and update carries the `maintenance_tracker`
+  Apps Script's own markers, so the script sends no email about them. It
+  works only on the test base, and asks you to type its name first unless
+  given `--yes`; `-n` shows what it would write.
+- **`update_start_here_doc.py`** writes
+  `maintenance_tracker/pages/maintenance-tracker-start-here.md` into the
+  circle's "Maintenance tracker: start here" Google Doc. The repo is
+  public, so each link in the source is a placeholder, filled from the
+  base: `[[base]]` with the base's link, `[[coordinator]]` with the first
+  name of the person ticked as Coordinator in People, `[[update-links]]`
+  with a list of the circle's members, each name a link to that person's
+  own "Log an update" form (their Update form link in People), and the others
+  (`[[status-page]]`) from the base's Links table, where the
+  `maintenance_tracker` Apps Script finds the same links. It joins the
+  source's wrapped lines, replaces the Doc's whole contents, keeping
+  its address and sharing, and sets it to pageless (continuous scroll). It finds the Doc by its title, and stops if a
+  placeholder has no value. `-n` shows what it would write. Like the other
+  maintenance scripts, it reads the test base, which holds the demo data,
+  unless given `--real`; until the real base is set up, the Doc links to
+  the test base, and says so: text the source wraps in `{{trial: …}}` (a
+  notice under the title, and a few words elsewhere) is kept for the test
+  base and left out with `--real`.
 - **`setup.sh`** installs and starts a local Gather development instance, for
   trying scripts out safely before running them against the real site.
 
@@ -505,16 +793,16 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
 - **`groups_drive_sync/groups_drive_sync.gs`** runs hourly. For every Google
   Group whose footer links a Drive item, it makes the group's members match
   the item's Content managers (folder) or Viewers (shared drive), and emails
-  any membership changes to group-sync-alerts@berkeleymoshav.org. Its
+  any membership changes to group-sync-alerts@. Its
   directory also holds `gdrive_item_map.json`, a cache of Drive IDs to
   Gather's linked-item IDs that the Python scripts use.
 - **`calendar_notifications/calendar_notifications.gs`** watches the shared
-  community calendar (`share@berkeleymoshav.org`): it emails a community
+  community calendar (`share@`): it emails a community
   group when one of its members adds an event, and removes invitations from
   anyone who isn't allowed to add events. See
   `calendar_notifications/README.md` for deployment.
 - **`group_meetings/group_meetings.gs`** runs every 5 minutes, as
-  `admin@berkeleymoshav.org`, over every group calendar linked from a footer.
+  `admin@`, over every group calendar linked from a footer.
   Each event the group calendar organizes gets the group's Zoom room (link,
   meeting ID, passcode, and the number and name of the Zoom user that owns
   the room) with a link to the "BM Meetings FAQ", in place of
@@ -528,9 +816,11 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   is handled like a group's, except that its events invite the audience,
   not the admin group, and get no FAQ line; their reminders go to the
   audience, with replies to the admin group; and its clash emails go to
-  the admin groups, naming the calendars, without the option of moving a
-  room to another Zoom user (all community rooms are under
-  `community-zoom-hosts@`, Zoom user 3, so they clash only with each other).
+  the admin groups, naming the calendars. A community calendar's room isn't
+  moved to another Zoom user (all community rooms are under
+  `community-zoom-hosts@`, Zoom user 3, so they clash only with each other
+  and with the few groups' rooms moved there), but when one clashes with a
+  group's meeting, moving the group's room is offered.
   An event that's only a copy of someone's invitation gets its organizer an
   email asking them to create it on the group calendar instead. Each group
   gets a reminder email before each of its meetings: 24 hours before, unless
@@ -539,11 +829,12 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   checks the next 8 weeks for meetings in rooms of the same Zoom user that
   overlap or are less than 15 minutes apart, including ones scheduled
   directly in Zoom, and emails the groups involved (and, for a meeting
-  scheduled directly in Zoom, calendaring-alerts@berkeleymoshav.org, for the
+  scheduled directly in Zoom, calendaring-alerts@, for the
   Technology Circle), listing their options: moving one meeting to another
   time (with a link to the all-events calendar for finding a free time),
   holding one on a personal or work Zoom account, and, where a group's room
-  could help, having it moved to the second Zoom user. On every other
+  could help, having it moved to another of our Zoom users
+  (`move_zoom_room.py`). On every other
   calendar `admin@` owns (its primary, which is the shared community calendar,
   and any others; re-read hourly), each event the calendar organizes gets the
   all-events calendar as a guest, with no email; invitation copies there are
@@ -573,7 +864,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   preview by hand from the Apps Script editor), is the web app behind the links in an agenda
   doc, and keeps the Circle Structure. See `circle_agendas/README.md`.
   - **`circle_agendas/web_app.gs`** is the web app, deployed to run as
-    `admin@berkeleymoshav.org` for anyone with a Google account: a link in
+    `admin@` for anyone with a Google account: a link in
     an agenda doc names an action, the doc, and a meeting, and the web app
     shows a page saying what it did. It acts only on built circle agenda
     docs (and the latest preview).
@@ -642,6 +933,37 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   - **`circle_agendas/doc_helpers.gs`** holds the helpers the others
     share.
 
+- **`maintenance_tracker/apps_script/`** looks after the maintenance
+  tracker's Airtable base. See `maintenance_tracker/apps_script/README.md`
+  for deployment and the Script Properties it reads.
+  - **`maintenance_tracker/apps_script/maintenance_tracker.gs`** runs every 10 minutes
+    and every day, as `admin@`. A new request gets its
+    reporter linked (if they typed an email address that's a member's) and
+    its location set to the reporter's unit (if they ticked "In my unit"),
+    an email to the reporter saying it arrived, and, if it's an emergency
+    or urgent, an email to the circle's list. A request given a visit
+    time is set to Scheduled. A request whose status
+    changed gets a row in Updates, its wording on the status page, and an
+    email to the reporter about a visit, about work that's done, or that
+    it's closed. An update marked "Tell the reporter" is emailed to them.
+    Daily, it writes each person's own prefilled link to the request form
+    into People, gives each maintenance plan its next occurrence in
+    Maintenance work once the last is done or skipped, saves every table
+    and new attachment to Drive, and warns
+    the circle when the base nears the records or storage its Airtable
+    plan allows. On Airtable's Free plan, which rations calls to its API,
+    it runs every 2 hours and weekly instead. On Sundays it emails the
+    circle a digest: what came in, what's waiting for triage, an owner, a
+    visit time, or confirmation, what's gone quiet, warranty deadlines
+    with no claim made, claims the builder is sitting on, what's
+    repeating across units, and maintenance work that's overdue or coming
+    up. Every four weeks while a warranty deadline is within 120
+    days (or when run by hand), `sendWarrantyReport` emails the circle
+    every request under each warranty and whether a claim has been made
+    for it.
+  - **`maintenance_tracker/apps_script/tracker_rules.gs`** holds its rules and the
+    emails' wording, tested under Node.
+
 ### `util/`: shared modules
 
 - **`gather_utils.py`**: Gather login, page scraping and form helpers, the
@@ -673,9 +995,23 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   calendars, and copying them to its calendar or deleting them
 - **`zoom_utils.py`**: the Zoom API, the standard room settings, and which
   Zoom users own rooms
-- **`credentials.py`**: reading `~/.gather` and `zoom_credentials`
+- **`zoom_conflicts.py`**: the meetings `group_meetings` checks for
+  overlaps, and which would clash with a room's under each Zoom user (for
+  `move_zoom_room.py`)
+- **`credentials.py`**: reading `~/.gather`, `zoom_credentials`, and the
+  Airtable token
+- **`airtable.py`**: Airtable's API: a base's tables and fields, and its
+  records, with notes on what the API can't do
+- **`maintenance_people.py`**: the maintenance tracker's People rows from
+  the Gather directory, and what's changed since the last sync
+- **`airtable_schema.py`**: reading and checking `maintenance_tracker/base/schema.json`,
+  and working out what a base lacks compared with it (tables, fields
+  including formulas, lookups, and rollups, and select options)
 - **`member_names.py`**: members' short names by email address, from the Gather
   directory, written to `admin@`'s Drive for the circle agenda docs
+- **`super_admins.py`**: choosing the member for `add_super_admin.py`, and
+  what their account is made with (recovery phone, temporary password, the
+  routing rule's settings, the email to them)
 - **`circle_agenda_docs.py`**: creating a circle's or working group's agenda
   doc, empty and labelled for the `circle_agendas` Apps Script to build
 
@@ -738,6 +1074,21 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   admins (not a design note: it's to be made into a Google Doc)
 - `circle-agendas-plan.md`: design of the circle agenda docs, and what
   the tests found
+- `maintenance_tracker/maintenance-tracker-plan.md`: design of the
+  Maintenance & Warranty Circle's Airtable-based tracker (repair requests,
+  warranty claims, contacts, equipment, and maintenance schedules), and
+  what's built so far
+- `maintenance_tracker/maintenance-tracker-guide.md`: the guide to using the
+  maintenance tracker, for the circle's members (not a design note). It
+  describes the Maintenance tracker interface's Triage, Requests, and
+  Claims pages; when a page is added or dropped, or a status, an email, or
+  a digest section changes, update it
+- `maintenance_tracker/pages/maintenance-tracker-members-page.md` and
+  `maintenance_tracker/pages/maintenance-tracker-start-here.md`:
+  the two pages of links to the maintenance tracker, for members (a Gather
+  wiki page) and for the circle (a Google Doc in its Drive folder, written
+  by `update_start_here_doc.py`). The repo's copies are the sources, with
+  the links left out
 - `archive/gather-sandbox-plan.md` and `archive/gather-import-plan.md`: plans
   for the local Gather test instance and the member import
 
@@ -748,6 +1099,6 @@ python -m pytest
 ```
 
 The tests of `group_meetings/event_rules.gs`,
-`group_meetings/recording_rules.gs`, and
-`circle_agendas/agenda_rules.gs` run them under Node, and are
-skipped if `node` isn't installed.
+`group_meetings/recording_rules.gs`, `circle_agendas/agenda_rules.gs`,
+and the `maintenance_tracker/apps_script` project run them under Node, and
+are skipped if `node` isn't installed.

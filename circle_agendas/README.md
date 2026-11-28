@@ -34,7 +34,7 @@ constants.
 
 ## Setting up the project
 
-Use `admin@berkeleymoshav.org`. With
+Use `admin@`. With
 [clasp](https://github.com/google/clasp):
 
 ```bash
@@ -60,7 +60,7 @@ error, allow the rest, and run it again.
 
 A doc's links run the web app, so it must be deployed, and its address
 recorded, before any doc is built. Once, in the editor (as
-`admin@berkeleymoshav.org`):
+`admin@`):
 
 1. **Deploy → New deployment**, type **Web app**. `appsscript.json` already
    sets it to run as you and to let anyone with a Google account use it;
@@ -90,9 +90,13 @@ The links:
 - **+ New meeting**, under "Create a new meeting" at the top of the first
   tab ("Circle Info"), adds the
   circle's next meeting in a tab of its own, titled with its date, after
-  the Circle Info and Backlog tabs (newest first): the first timed event on the
-  circle's calendar after the day of the newest meeting in the doc (or
-  after now, if there's none), so clicking again adds the one after. Its
+  the Circle Info and Backlog tabs (newest first): the next meeting on the
+  circle's calendar, the first timed event that hasn't ended (one under
+  way counts). It adds only that one: if the doc already has a tab with
+  its date, the page says so and nothing is added, so the meeting after
+  can be added once it's over. (A meeting moved on the calendar after its
+  tab was added gets a new tab, unless its tab is first moved too: change
+  its date chip and click ↻ Update times.) Its
   date, start time, and length come from the event, in the line above its
   table; Place links the circle's Zoom room; Attendance lists the circle's
   members, unchecked, in columns of up to four, beside Facilitator and
@@ -102,7 +106,8 @@ The links:
   `update_groups.py` writes on each run, or else
   as Google names them); its agenda has one 5-minute topic; its
   Administrative matters list gives the next event as the next meeting
-  and links "Minutes of last meeting" to the previous meeting's tab; and
+  and links "Minutes of last meeting" to the previous meeting's tab (the
+  newest meeting dated before it); and
   the items of the previous meeting's
   Action Items Recap (a bulleted list) become the checklist of its Action
   Items Accountability (their text only). The meetings that are over
@@ -203,7 +208,8 @@ web app read it (and the groups' footers) afresh.
 
 Each circle and working group gets an agenda doc, "<Group> Agenda", in its
 Drive folder. `update_groups.py --agenda-docs`
-(with `-g`, for one group) and `add_new_group.py --agenda-doc` create it
+(with `-g`, for one group) and `add_new_group.py` (unless
+`--no-agenda-doc`) create it
 empty and label it in Drive with the group's
 address and "new" (`util/circle_agenda_docs.py`).
 **`buildNewCircleDocs`** builds every doc so labelled, as
@@ -305,7 +311,10 @@ The Docs API part of building (`replaceTokens`) reads the doc's positions
 and changes the doc at them. A read just after DocumentApp has saved the doc
 can return an older version, whose positions are wrong for the new one, so
 the changes are made only to the version read, and if the doc has moved on,
-it's read again. (Before that, writing the Circle Structure's Sub-Circles
+it's read again. Every Docs API read of a doc goes through `apiDoc`
+(`doc_helpers.gs`), which reads it again, up to three times in all, when
+the read fails in a way that passes, such as "Empty response": that once
+left a new meeting's tab half built, its checkboxes still tokens. (Before that, writing the Circle Structure's Sub-Circles
 bullets this way deleted 8 characters of some docs' Roles labels, and
 bulleted them. **`repairRoleLabelsInCircleDocs`**, run in the editor, puts
 back each role label that has a bullet in it, in every built doc, and logs
@@ -343,7 +352,7 @@ the sheet's editors, which in a shared drive can't. It has three parts:
   row says "View the Circle Structure. Coordinating Circle: change a
   group’s Parent here to move it within the structure.", "View the Circle
   Structure" linking the doc. The Coordinating Circle
-  (`coordinating-circle@berkeleymoshav.org`, `STRUCTURE_EDITORS`) can edit
+  (`coordinating-circle@`, `STRUCTURE_EDITORS`) can edit
   only its **Parent** column: everything else is protected, editable only by
   `admin@`, which the script runs as. (So can anyone with edit access to the
   whole Shared Drive, its members with a Contributor role or above, as only

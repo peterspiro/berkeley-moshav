@@ -2,7 +2,7 @@
  * Group Meetings
  *
  * Looks after every group's Google calendar (see util/meeting_rooms.py,
- * which creates them). Runs as admin@berkeleymoshav.org, which owns the
+ * which creates them). Runs as admin@, which owns the
  * calendars.
  *
  * Every 5 minutes (syncAll), for each event that changed on a group's
@@ -22,7 +22,8 @@
  * It does the same for the account's other calendars (its primary, the
  * shared community calendar, and any others it owns), except that an event
  * one of them organizes gets only the all-events calendar as a guest, and
- * invitation copies on them are left alone.
+ * invitation copies on them are left alone. A calendar whose description
+ * says "[not on all-events]" is left alone altogether.
  * On the same run, each group's meetings starting soon get their reminder
  * emails (see sendDueReminders): to the group's Google Group, by default
  * 24 hours before; a group can change that, or turn reminders off, in its
@@ -56,11 +57,14 @@
  */
 
 const DOMAIN = 'berkeleymoshav.org';
+// Addresses are put together from a name and a domain, so that none is
+// written out whole in the repo (which is public) for a scraper to pick up.
+const URBAN_MOSHAV_DOMAIN = 'urbanmoshav.org';
 const ALL_EVENTS_CALENDAR_ID =
   'c_301c808f640b3a04f5344b1bbf266955d51fecaabd7835936b7591f9cff09222@group.calendar.google.com';
 // The Technology Circle's address for alerts; it's also asked to move
 // meetings scheduled directly in Zoom.
-const ALERT_EMAIL = 'calendaring-alerts@berkeleymoshav.org';
+const ALERT_EMAIL = `calendaring-alerts@${DOMAIN}`;
 const TECH_CIRCLE_NAME = 'Technology Circle';
 const TIME_ZONE = 'America/Los_Angeles';
 // Linked from every group-calendar event that gets the group's Zoom room.
@@ -68,7 +72,7 @@ const MEETINGS_FAQ_URL =
   'https://docs.google.com/document/d/1rr8WqPnsLKw-tgVea40NkyTxlwLFVVLnXbL3UVFQcZY';
 // Bump when computeEventPatch's rules change, so the next syncAll rechecks
 // every upcoming event, not just changed ones (see recheckIfRulesChanged).
-const RULES_VERSION = 6;
+const RULES_VERSION = 7;
 const OVERLAP_WEEKS = 8;
 // Meetings in rooms of the same Zoom user are flagged if they overlap, or if
 // the second starts less than this many minutes after the first ends (in
@@ -80,9 +84,9 @@ const MIN_GAP_MINUTES = 15;
 // community-zoom-hosts@ (COMMUNITY_ROOMS_USER) owns the community-wide
 // calendars' rooms.
 const ZOOM_USER_NUMBERS = {
-  'circle-zoom-hosts@berkeleymoshav.org': '1',
-  'berkeley@urbanmoshav.org': '2',
-  'community-zoom-hosts@berkeleymoshav.org': '3',
+  [`circle-zoom-hosts@${DOMAIN}`]: '1',
+  [`berkeley@${URBAN_MOSHAV_DOMAIN}`]: '2',
+  [`community-zoom-hosts@${DOMAIN}`]: '3',
 };
 
 // Script Properties keys.
@@ -569,8 +573,9 @@ function refreshGroups() {
 
 /**
  * The calendars the account owns besides the group calendars and the
- * all-events calendar (see otherOwnedCalendars in event_rules.gs). A
- * calendar the account no longer has loses its sync token, so it's
+ * all-events calendar, and not marked "[not on all-events]" (see
+ * otherOwnedCalendars in event_rules.gs). A calendar the account no
+ * longer has, or that's been marked, loses its sync token, so it's
  * rechecked in full if it comes back.
  */
 function refreshOtherCalendars(groups) {

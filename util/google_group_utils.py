@@ -71,8 +71,12 @@ class _AuthUrlFormatter:
         self._stream.flush()
 
 
-def get_credentials(client_secrets_file: str):
+def get_credentials(client_secrets_file: str, scopes: list[str] = SCOPES):
     """Return OAuth2 credentials, refreshing or re-running the flow as needed.
+
+    `scopes` is SCOPES unless a script needs more (add_super_admin.py's
+    ADMIN_SCOPES); the saved sign-in keeps them, and serves the scripts that
+    need fewer.
 
     If the cached token was issued for a narrower scope set than SCOPES
     currently requires (e.g. after adding a new API scope to this file),
@@ -83,13 +87,13 @@ def get_credentials(client_secrets_file: str):
     if TOKEN_PATH.exists():
         with open(TOKEN_PATH, "rb") as f:
             creds = pickle.load(f)
-        if creds and set(SCOPES) - set(creds.scopes or []):
+        if creds and set(scopes) - set(creds.scopes or []):
             creds = None
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
-            flow = InstalledAppFlow.from_client_secrets_file(client_secrets_file, SCOPES)
+            flow = InstalledAppFlow.from_client_secrets_file(client_secrets_file, scopes)
             with contextlib.redirect_stdout(_AuthUrlFormatter(sys.stdout)):
                 creds = flow.run_local_server(port=0, open_browser=False)
         with open(TOKEN_PATH, "wb") as f:
@@ -123,7 +127,7 @@ def also_invite_addresses(values: list[str]) -> list[str]:
     """The addresses given to --also-invite (add_new_group.py and
     update_groups.py), each value one or more separated by commas or
     spaces: lowercase, each once, in order, a bare name getting @DOMAIN
-    ("planning" -> "planning@berkeleymoshav.org"). "none" gives [], to
+    ("planning" -> "planning@DOMAIN"). "none" gives [], to
     remove them. Raises ValueError for one that isn't an address."""
     out: list[str] = []
     for value in values:
@@ -181,6 +185,25 @@ def list_all_groups(dir_service) -> list[dict]:
         if not page_token:
             break
     return groups
+
+
+def find_group(groups: list[dict], query: str) -> dict:
+    """The one group whose address is query (with or without the domain),
+    or else whose name or address starts with query (case-insensitive).
+    Raises ValueError if none or several match."""
+    q = query.casefold()
+    exact = [g for g in groups
+             if g["email"].casefold() == q or g["email"].casefold().split("@")[0] == q]
+    if len(exact) == 1:
+        return exact[0]
+    matches = [g for g in groups
+               if g.get("name", "").casefold().startswith(q) or g["email"].casefold().startswith(q)]
+    if not matches:
+        raise ValueError(f"no Google Group's name or address starts with {query!r}")
+    if len(matches) > 1:
+        names = ", ".join(f"{g.get('name')} <{g['email']}>" for g in matches)
+        raise ValueError(f"{query!r} matches several Google Groups: {names}")
+    return matches[0]
 
 
 def group_exists(dir_service, gemail: str) -> bool:

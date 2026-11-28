@@ -40,6 +40,8 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
+from googleapiclient.errors import HttpError
+
 from util.folder_matching import find_matching_names
 from util.gather_utils import log
 from util.google_group_footer import (
@@ -47,7 +49,7 @@ from util.google_group_footer import (
     parse_footer_calendar_id,
     parse_footer_zoom_url,
 )
-from util.google_group_utils import TOKEN_PATH, list_all_groups
+from util.google_group_utils import DOMAIN, TOKEN_PATH, list_all_groups
 from util.zoom_utils import (
     MEETING_TYPE_NO_FIXED_TIME,
     ROOM_TOPIC_SUFFIX,
@@ -63,7 +65,7 @@ from util.zoom_utils import (
 
 # The Google account that owns every group calendar and the all-events
 # calendar, and runs the Apps Scripts.
-CALENDAR_OWNER = "admin@berkeleymoshav.org"
+CALENDAR_OWNER = f"admin@{DOMAIN}"
 CALENDAR_TIME_ZONE = "America/Los_Angeles"
 
 ALL_EVENTS_CALENDAR_NAME = "All Berkeley Moshav Events"
@@ -79,7 +81,7 @@ ALL_EVENTS_CALENDAR_ID = (
 # on its admin group's footer's "Calendar audience" line when the footer
 # has none. The footer, not this, is what the Apps Script reads, so a
 # calendar for another everybody group is set there.
-COMMUNITY_CALENDAR_AUDIENCE = "all.members@berkeleymoshav.org"
+COMMUNITY_CALENDAR_AUDIENCE = f"all.members@{DOMAIN}"
 
 # The doc holding the host key of the community-wide calendars' rooms (the
 # community-zoom-hosts@ Zoom user's), "Community Events Zoom Host Key" in
@@ -108,8 +110,20 @@ def signed_in_calendar_account(calendar_service) -> str:
 
 
 def check_calendar_owner(calendar_service) -> None:
-    """Exit unless the Google sign-in is CALENDAR_OWNER's."""
-    account = signed_in_calendar_account(calendar_service)
+    """Exit unless the Google sign-in is CALENDAR_OWNER's. An account with
+    no Google Calendar (such as a Cloud Identity Free one) can't read its
+    primary calendar, so it's told the same thing, without its address."""
+    try:
+        account = signed_in_calendar_account(calendar_service)
+    except HttpError as err:
+        if b"notACalendarUser" not in (err.content or b""):
+            raise
+        raise SystemExit(
+            f"Error: the account signed in to Google has no Google Calendar, but group "
+            f"calendars are owned by {CALENDAR_OWNER}.\nDelete {TOKEN_PATH} and run again, "
+            f"opening the sign-in link in a browser signed in as {CALENDAR_OWNER}.\n"
+            f"(client_secret.json doesn't choose the account: the sign-in does.)"
+        ) from None
     if account.lower() != CALENDAR_OWNER:
         raise SystemExit(
             f"Error: signed in to Google as {account}, but group calendars are owned by "
