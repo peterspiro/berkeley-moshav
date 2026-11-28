@@ -253,6 +253,50 @@ yet; `fillAboutForCircleDocs`, `rewriteStructureRowsInCircleDocs`, and
 - Where a circle's own standing agenda items would live is still to
   decide (see below).
 
+**Narrowing the project's Drive access**
+
+The project asks for every Docs document, every spreadsheet, and every
+Drive file. Docs has to stay: `DocumentApp` needs every document, and the
+agenda docs are made by the Python scripts, which the narrower
+`drive.file` (only files this project made) doesn't cover. Spreadsheets
+isn't worth dropping while Drive stays full, since full Drive lets the
+Sheets API edit any spreadsheet anyway. Drive is the one to narrow: it lets
+the script delete, move, and share any file of any kind. With
+`drive.readonly` plus `drive.file` instead, it could still read Drive and
+edit every doc and spreadsheet, but not delete, move, or share files it
+didn't make, or touch files of other kinds.
+
+What needs full Drive now, and what would replace it:
+- **The agenda docs' labels.** `circleAgendaState` and `circleAgendaLayout`
+  are Drive properties on docs the Python scripts made, written by
+  `buildCircleDoc`, `setAgendaState`, and the layout upgrades in
+  `circle_docs.gs`. Keep them in this project's Script Properties instead,
+  keyed by doc ID, leaving Python's `new` label as the only one on the doc.
+- **Finding built docs.** `group_meetings` (`agendaDocsByAddress`), the web
+  app (`web_app.gs`), `structure.gs`, `builtCircleDocs`, and
+  `checkChangedCircleDocs` all search for `circleAgendaState = built`.
+  They'd look for the `circleAgendaGroup` label instead and, in this
+  project, check the state it keeps; `group_meetings` can't read this
+  project's properties, so it would either link a doc as soon as it's
+  labelled (a doc waiting to be built for up to 10 minutes), or this
+  project could keep a small "built docs" file it made, which
+  `group_meetings` reads.
+- **The test copies** (`tryReorderAboutOnCopy` and the two like it):
+  `DriveApp.makeCopy`, then unlabelling the copy. Use `Drive.Files.copy`,
+  whose copy this project made, so `drive.file` covers unlabelling it.
+- **The Circle Structure's files**: moving them into their folder and
+  setting their sharing (`structure.gs`). This project made them, so
+  `drive.file` covers it; `DriveApp.setSharing` becomes
+  `Drive.Permissions.create`.
+- **Reading**: `DriveApp.getRootFolder`, `getFileById(...).isTrashed()`,
+  `Drive.Files.get` and `list`, and `Drive.Permissions.list` need only
+  `drive.readonly`.
+
+Then a one-time function copies every doc's labels into Script
+Properties, and `appsscript.json` swaps `drive` for `drive.readonly` and
+`drive.file`. Do it on its own branch, testing each of build, layout
+upgrades, the web app, the Circle Structure, and `group_meetings`' links.
+
 ## The probes
 
 `archive/circle_agendas/agenda_probe.gs` tested, on a copy of Sociocracy
