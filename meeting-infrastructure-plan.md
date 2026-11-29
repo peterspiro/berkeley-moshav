@@ -365,7 +365,10 @@ downloaded, so Apps Script's size limits don't matter.
     other occurrences are untouched), sending no email. The event is the
     one, on a group calendar or a calendar `admin@` owns, whose location or
     description links the recording's Zoom meeting and whose time covers
-    the recording's start (from 45 minutes before the event to its end).
+    the recording's start (from 45 minutes before the event to its end);
+    or, on the all-events calendar and `admin@`'s own (where older events
+    often lack the link), the only event at that time, if there's just
+    one, reported as "matched by time".
     Since the all-events calendar is a guest of these events, the line shows
     there too; that's fine, as few members subscribe to it.
   - **in a Google Sheet**: a row (date, time, title, link, passcode,
