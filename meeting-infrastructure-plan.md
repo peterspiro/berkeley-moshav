@@ -494,6 +494,11 @@ regularly, or have the hourly Apps Script run send the warning.
 
 ### 5. Recording links in the community meetings' agenda doc
 
+**On hold**: the doc is open to anyone with the link, so its recording
+links would reach further than the community sheet's (`all.members@`).
+Not to be built until that's judged safe enough, or the doc's sharing is
+narrowed.
+
 One Google Doc (not a circle agenda doc) holds the agendas of many, though
 not all, community meetings, newest first or last, one after another. They
 have no fixed format, but each typically begins:
@@ -526,22 +531,27 @@ tab, tables included (`Body.getParagraphs()`):
   after it, if it's a time ("6:30 PM"), is its start; else none.
 - It runs to the next meeting's date line.
 - Its "recorded" is the first "recorded" (any case) in a paragraph holding
-  "will be recorded" within it. A meeting without one is left alone,
-  however many recordings it has.
+  "will be recorded" within it. A meeting without one, but with a
+  recording, gets a "Recording: <link>" paragraph just after its date (and
+  time) lines instead.
 
-**Matching a recording.** The community sheet's rows on the meeting's date
-(in Pacific time), not counting the Unassigned tab:
-- one row: that one;
-- several (a meeting stopped and restarted, or two meetings that day):
-  those starting from 45 minutes before its time to 3 hours after it,
-  then the longest; with no time in the agenda, the longest that day.
-A meeting with none is left alone, and tried again on later runs.
+**Matching its recordings.** The community sheet's rows on the meeting's
+date (in Pacific time), not counting the Unassigned tab: those starting
+from 45 minutes before its time to 3 hours after it (with no time in the
+agenda, all that day), in the order they started. Every one is linked: a
+meeting stopped and restarted has a recording per part. A meeting with
+none is left alone, and tried again on later runs.
 
-**Writing the link.** `Text.setLinkUrl(start, end, url)` on just the
-word, so the text and its formatting stay as typed. A "recorded" already
-linked to a recording (a `zoom.us/rec/` address) is left alone, even if it
-isn't the one the script would pick, so a link put in or fixed by hand
-stays; one linked to anything else is left alone too, and logged.
+**Writing the links.** The first part's link goes on just the word
+"recorded" (`Text.setLinkUrl(start, end, url)`), so the text and its
+formatting stay as typed; each later part gets " (part 2)", " (part 3)",
+... inserted just after the word, linked to its recording. For a meeting
+with no "will be recorded" line, the inserted "Recording:" paragraph links
+"Recording" to the first part, followed by the same "(part 2)" links. A
+"recorded" already linked to a recording (a `zoom.us/rec/` address) is left
+alone, even if it isn't the one the script would pick, so a link put in or
+fixed by hand stays (only missing "(part n)" links are added after it);
+one linked to anything else is left alone too, and logged.
 
 **Runs.**
 - Hourly: the meetings of the last 14 days (a recording appears an hour or
@@ -557,17 +567,25 @@ stays; one linked to anything else is left alone too, and logged.
   recordings) go in `agenda_rules.gs` or a new rules file, tested under
   Node like the others.
 
-**Open questions**
-1. A meeting with no "will be recorded" line but a recording: leave it, or
-   add a "Recording: <link>" line under its date?
-2. Several recordings for one meeting (restarts): link only the longest
-   (as above), or link "recorded" to the first and add the others after it
-   ("recorded (part 2)")?
-3. Who can open the doc: if it's shared more widely than `all.members@`
-   (anyone with the link, say), its links reach further than the
-   community sheet's do.
-4. Should the report email (or a log) list the meetings whose agenda
-   couldn't be matched to a recording, so they can be linked by hand?
+**Meetings with no recording found** are emailed to `calendaring-alerts@`,
+in the same style as `group_meetings`' report (date, time, the first line
+of the agenda, and a link to its place in the doc, its heading or tab), so
+they can be linked by hand: once each, after the meeting's day has passed
+(the hourly run's lookback), and every one in a by-hand run's summary.
+`group_meetings` sends the recordings report but can't edit Docs;
+`circle_agendas` edits Docs but sends no email today, so it sends this
+one itself, which adds `script.send_mail` to its `appsscript.json` (the
+only new permission).
+
+**Decided**
+- A meeting with a recording but no "will be recorded" line gets a
+  "Recording: <link>" paragraph under its date.
+- A meeting recorded in several parts gets every part linked
+  ("recorded", then "(part 2)", ...).
+- Meetings with no recording found go in an email to
+  `calendaring-alerts@`.
+- On hold until the doc's "anyone with the link" sharing is judged safe,
+  or narrowed (see the top of this section).
 
 ## Non-code tasks
 
