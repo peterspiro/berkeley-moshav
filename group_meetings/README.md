@@ -129,8 +129,8 @@ hour.
 
 **Every hour**, each Zoom cloud recording of the last 7 days (in any Zoom
 user's account) whose files have all finished processing, and that's at
-least 2 minutes long (shorter ones are recording started by accident, and
-are skipped), and isn't an information session (any whose Zoom topic or
+least 5 minutes long (shorter ones are recording started by accident, or
+too short to be worth listing, and are skipped), and isn't an information session (any whose Zoom topic or
 event title says "information session" is left out), gets its share
 link and passcode put where members look. (Zoom usually finishes within an
 hour or two of a meeting ending, so a link appears an hour or so after

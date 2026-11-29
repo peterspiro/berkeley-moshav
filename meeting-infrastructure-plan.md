@@ -357,7 +357,7 @@ links to them in Zoom are put where members already look. Built in
 since that project already signs in to Zoom and runs hourly; nothing is
 downloaded, so Apps Script's size limits don't matter.
 
-- **Hourly, for new recordings** (the last 7 days', skipping any under 2
+- **Hourly, for new recordings** (the last 7 days', skipping any under 5
   minutes and any information session, once every file of a recording has finished processing, usually within an hour or two of the
   meeting ending), each Zoom session's share link and passcode go:
   - **on its calendar event**: a "Recording:" line at the top of the

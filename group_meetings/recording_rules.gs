@@ -22,7 +22,7 @@ const COMMUNITY_KEYWORDS = ['listening session', 'ask me anything', 'ask anythin
 const OMITTED_KEYWORDS = ['information session'];
 // Recordings shorter than this (in minutes) are skipped: recording started
 // and stopped by accident.
-const MIN_RECORDING_MINUTES = 2;
+const MIN_RECORDING_MINUTES = 5;
 const RECORDING_TEXT = 'Recording:';
 // A recording belongs to an event that starts at most this long after the
 // recording does (people join early), and hasn't ended when it starts.

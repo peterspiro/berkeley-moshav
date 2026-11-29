@@ -165,8 +165,8 @@ class TestCategorize:
                   "recordingOmitted(undefined)]") == [True, True, False, False, False]
 
     def test_too_short(self):
-        assert js("[recordingTooShort({duration: 0}), recordingTooShort({duration: 1}), "
-                  "recordingTooShort({duration: 2}), recordingTooShort({})]") == \
+        assert js("[recordingTooShort({duration: 0}), recordingTooShort({duration: 4}), "
+                  "recordingTooShort({duration: 5}), recordingTooShort({})]") == \
             [True, True, False, True]
 
     def test_nothing_matches(self):
