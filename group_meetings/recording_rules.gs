@@ -70,6 +70,13 @@ const STRUCTURE_SHEET_NAME = 'Circle Structure (editing)';
 const STRUCTURE_SHEET_PROPERTY = 'circleStructure';
 const STRUCTURE_TAB_NAME = 'Groups';
 const UNASSIGNED_WHY_COLUMN = UNASSIGNED_HEADINGS.indexOf('Why');
+// How to use the Unassigned tab: shown when a Group cell is selected, and
+// as the Group heading's note.
+const UNASSIGNED_HELP =
+  'To list this recording in a group\'s sheet, type the group\'s name or email address ' +
+  'here, or "community" for the community sheet; it\'s moved there within the hour. ' +
+  '(A group that doesn\'t publish its recordings has them held instead, out of sight.) ' +
+  'To keep a recording that shouldn\'t be shared out of every sheet, delete its row.';
 
 /**
  * Which sheet lists a recording: { dest, rule }, dest being a group's

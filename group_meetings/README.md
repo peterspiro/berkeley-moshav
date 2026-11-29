@@ -236,7 +236,10 @@ A recording none of these decide goes on the community sheet's
 row's **Group** column: the next hourly run moves the row to that sheet
 (and so, within the hour, to the group's agenda doc, if it has one), and
 remembers the choice, so the backfill puts it there too. A name it doesn't
-recognize is noted in the row's Why column.
+recognize is noted in the row's Why column. The tab says how: selecting a
+Group cell shows it, and so does the Group heading's note. Deleting a row
+keeps its recording out of the sheets (it's only added again if the
+backfill is rerun).
 
 **Report.** Each run that processed at least one recording (found a new
 one, or added a link or row for one, or moved one off the Unassigned tab)

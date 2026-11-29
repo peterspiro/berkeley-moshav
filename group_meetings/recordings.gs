@@ -214,7 +214,8 @@ function backfillRecordingsDryRun() {
   runBackfill(true);
 }
 
-/** Requests giving a tab's columns their formats, below the headings:
+/** Requests giving a tab's columns their formats, below the headings
+ * (and, on the Unassigned tab, how to fill in Group: see UNASSIGNED_HELP):
  * plain (not bold) text, When as a date and time, Day as its weekday, and
  * lengths and IDs as text (so "1:05" stays as written); and their widths:
  * each shown column fit to its text but Recording, a fixed width with
@@ -231,7 +232,21 @@ function columnFormatRequests(sheetId, headings) {
   const link = headings.indexOf('Recording');
   const fitted = headings.map((h, i) => i)
     .filter(i => i !== link && !HIDDEN_HEADINGS.includes(headings[i]));
+  const unassigned = headings.join('|') === UNASSIGNED_HEADINGS.join('|');
+  const group = headings.indexOf('Group');
   return [
+    // On the Unassigned tab, how to fill in Group: a note on its heading,
+    // and a message on its cells (any text is still taken).
+    ...(unassigned ? [
+      { repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1,
+                               startColumnIndex: group, endColumnIndex: group + 1 },
+                      cell: { note: UNASSIGNED_HELP }, fields: 'note' } },
+      { setDataValidation: { range: { sheetId, startRowIndex: 1, startColumnIndex: group,
+                                      endColumnIndex: group + 1 },
+                             rule: { condition: { type: 'CUSTOM_FORMULA',
+                                                  values: [{ userEnteredValue: '=TRUE' }] },
+                                     inputMessage: UNASSIGNED_HELP, strict: false } } },
+    ] : []),
     // Rows appended below the headings take their formatting: not bold.
     { repeatCell: { range: { sheetId, startRowIndex: 1 },
                     cell: { userEnteredFormat: { textFormat: { bold: false } } },

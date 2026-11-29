@@ -357,6 +357,11 @@ class TestSheets:
         assert js("sheetSerial('2026-11-01T18:00:00')") == 46327.75
         assert js("UNASSIGNED_HEADINGS[UNASSIGNED_WHY_COLUMN]") == "Why"
 
+    def test_unassigned_help(self):
+        text = js("UNASSIGNED_HELP")
+        for words in ('"community"', "delete its row", "within the hour", "held"):
+            assert words in text, words
+
     def test_override(self):
         for typed, dest in [("Finance Circle", "finance@example.org"), (" money@Example.org ", "finance@example.org"),
                             ("Community", "community"), ("community meetings", "community"),
