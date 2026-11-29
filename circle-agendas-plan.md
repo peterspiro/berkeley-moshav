@@ -247,62 +247,88 @@ yet; `fillAboutForCircleDocs`, `rewriteStructureRowsInCircleDocs`, and
   the docs, or have the result page sign the person in with Google and
   check them against the doc's editors (see "How it works" for why the
   web app can't tell who's clicking).
-- `buildNewCircleDocs` and `fillAboutForCircleDocs` read only the first
-  page (100) of Drive's results; fine for the number of circles now, but
-  they should page if there are ever more.
 - Where a circle's own standing agenda items would live is still to
   decide (see below).
 
-**Narrowing the project's Drive access**
+**Narrowing the project's Drive access** (written; to deploy and test)
 
-The project asks for every Docs document, every spreadsheet, and every
+The project asked for every Docs document, every spreadsheet, and every
 Drive file. Docs has to stay: `DocumentApp` needs every document, and the
 agenda docs are made by the Python scripts, which the narrower
 `drive.file` (only files this project made) doesn't cover. Spreadsheets
 isn't worth dropping while Drive stays full, since full Drive lets the
-Sheets API edit any spreadsheet anyway. Drive is the one to narrow: it lets
-the script delete, move, and share any file of any kind. With
-`drive.readonly` plus `drive.file` instead, it could still read Drive and
-edit every doc and spreadsheet, but not delete, move, or share files it
-didn't make, or touch files of other kinds.
+Sheets API edit any spreadsheet anyway. Drive was the one to narrow: it
+let the script delete, move, and share any file of any kind. With
+`drive.readonly` plus `drive.file`, which `appsscript.json` now asks for,
+it can still read Drive and edit every doc and spreadsheet, but not
+delete, move, or share files it didn't make, or touch files of other
+kinds.
 
-What needs full Drive now, and what would replace it:
+What needed full Drive, and what replaced it:
 - **The agenda docs' labels.** `circleAgendaState` and `circleAgendaLayout`
-  are Drive properties on docs the Python scripts made, written by
+  were Drive properties on docs the Python scripts made, written by
   `buildCircleDoc`, `setAgendaState`, and the layout upgrades in
-  `circle_docs.gs`. Keep them in this project's Script Properties instead,
-  keyed by doc ID, leaving Python's `new` label as the only one on the doc.
-- **Finding built docs.** `group_meetings` (`agendaDocsByAddress`), the web
-  app (`web_app.gs`), `structure.gs`, `builtCircleDocs`, and
-  `checkChangedCircleDocs` all search for `circleAgendaState = built`.
-  They'd look for the `circleAgendaGroup` label instead and, in this
-  project, check the state it keeps. `group_meetings` can't read this
-  project's properties, so it checks each labelled doc itself, and links
-  it only if it has a "Circle Info" tab: it already opens every agenda doc
-  hourly for its Remind before meetings row (`reminderSetting`), and
+  `circle_docs.gs`. `setAgendaLabels` keeps them in Script Properties
+  instead (`agendaLabels:<doc ID>`), and `agendaLabels` reads a doc's
+  Drive labels with those in their place. No one-time copy is needed: a
+  doc built before still says "built", and its layout version, in Drive,
+  and that counts until the project writes its own. A doc built from now
+  on keeps Python's "new" in Drive for good.
+- **Finding built docs.** `labelledCircleDocs` lists every doc with any
+  state in Drive (`AGENDA_DRIVE_STATES`) and keeps those whose labels say
+  the state wanted; `builtCircleDocs`, `buildNewCircleDocs`,
+  `checkChangedCircleDocs`, and `structure.gs` use it, and the web app
+  (`isAgendaDoc`) checks `agendaLabels`. It pages through Drive's results
+  (most of the searches it replaced read only the first 100). `group_meetings` can't read this
+  project's properties, so `agendaDocsByAddress` lists every labelled doc,
+  and `readAgendaDoc` links one only if its first tab is "Circle Info"
+  (`builtAgendaTab`), which a doc gets when it's built: it already opened
+  every agenda doc hourly for its Remind before meetings row, and
   `documents.readonly` covers this. So it doesn't link a doc that hasn't
   been built yet, or one someone wrote in before it was built ("not
   empty"). A doc whose build failed partway may still be linked, if it
-  got its tabs. Two other ways were turned down: linking every labelled
-  doc (unbuilt docs would be linked, with nothing to say they're blank),
-  and a "built docs" file this project keeps for `group_meetings` to read
-  (another thing to keep in step, and if it went missing or was edited by
-  hand, every circle's events could lose their agenda links at once).
-- **The test copies** (`tryReorderAboutOnCopy` and the two like it):
-  `DriveApp.makeCopy`, then unlabelling the copy. Use `Drive.Files.copy`,
-  whose copy this project made, so `drive.file` covers unlabelling it.
+  got its tabs. If a doc can't be read, a group keeps the doc it had.
+  Two other ways were turned down: linking every labelled doc (unbuilt
+  docs would be linked, with nothing to say they're blank), and a "built
+  docs" file this project keeps for `group_meetings` to read (another
+  thing to keep in step, and if it went missing or was edited by hand,
+  every circle's events could lose their agenda links at once).
+- **The test copies** (`tryReorderAboutOnCopy` and the two like it) use
+  `trialCopy`: `Drive.Files.copy`, whose copy this project made, so
+  `drive.file` covers unlabelling it.
 - **The Circle Structure's files**: moving them into their folder and
   setting their sharing (`structure.gs`). This project made them, so
-  `drive.file` covers it; `DriveApp.setSharing` becomes
+  `drive.file` covers it; `DriveApp.setSharing` became
   `Drive.Permissions.create`.
+- **"Circle structure placements.json"**, which the Python scripts write
+  and `applyPlacements` used to empty as it gave out each placement (this
+  was missed at first). It now leaves the file alone and notes each
+  placement done in Script Properties (`placementDone:<group ID>`), so it
+  isn't given twice; one written again with another parent is given
+  again. The file keeps every placement ever written; it's small.
 - **Reading**: `DriveApp.getRootFolder`, `getFileById(...).isTrashed()`,
   `Drive.Files.get` and `list`, and `Drive.Permissions.list` need only
   `drive.readonly`.
 
-Then a one-time function copies every doc's labels into Script
-Properties, and `appsscript.json` swaps `drive` for `drive.readonly` and
-`drive.file`. Do it on its own branch, testing each of build, layout
-upgrades, the web app, the Circle Structure, and `group_meetings`' links.
+To deploy (as `admin@`), `clasp push` both projects, run any function in
+the `circle_agendas` editor to allow the new permissions, and deploy a new
+version of the web app (on the existing deployment). Then test:
+- **Build**: make a doc for a test group (`update_groups.py --agenda-docs
+  -g`), and check that `buildNewCircleDocs` builds it once (its Script
+  Property says "built", layout 5) and not again on its next run.
+- **The web app**: its links, in a doc built before and one built after.
+- **Layout upgrades**: a `try...OnCopy` function makes its copy and
+  unlabels it. Whether `drive.file` lets the project copy a file it didn't
+  make (with `drive.readonly` to read it) is the one thing here not
+  confirmed from Google's documentation.
+- **The Circle Structure**: `setupCircleStructure` runs again cleanly
+  (keeping its files, and sharing them), and a placement written by
+  `add_new_group.py` is given, and only once.
+- **`group_meetings`**: after its hourly run, the built docs' events keep
+  their links, and the new test doc's events get one once it's built.
+- That the files the project made before keep counting as its own for
+  `drive.file`. They should, as they were made by the same project; if the
+  project is ever moved to another Google Cloud project, they won't.
 
 ## The probes
 

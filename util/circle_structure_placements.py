@@ -9,8 +9,9 @@ new group's, from add_new_group.py; every group's, from the old wiki page,
 from seed_circle_structure.py) writes it to PLACEMENTS_FILE, a JSON object
 of Gather group ID -> its parent's Gather group ID, in the signed-in
 account's (admin@'s) My Drive. The Apps Script gives each group there whose
-Parent is still empty that parent (if the rules allow it), and removes it
-from the file.
+Parent is still empty that parent (if the rules allow it), and notes it
+as done in its own Script Properties, leaving the file as it is (it can't
+change files it didn't make).
 """
 
 import io

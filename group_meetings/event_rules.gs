@@ -87,6 +87,9 @@ const TO_FOLLOW_ELEMENT_RE = new RegExp(`>(?:\s|&nbsp;)*${TO_FOLLOW}(?:\s|&nbsp;
 // The About this circle row in a group's agenda doc that says when the
 // group's meetings get reminders (see circle_agendas/agenda_rules.gs).
 const REMINDER_ROW_LABEL = 'Remind before meetings';
+// The title of a built agenda doc's first tab (must match MAIN_TAB_TITLE in
+// circle_agendas/build_template.gs).
+const AGENDA_INFO_TAB = 'Circle Info';
 const DEFAULT_REMINDER_LEADS = [24 * 60 * 60 * 1000];
 // Longer lead times aren't read: reminders are looked for this far ahead.
 const MAX_REMINDER_LEAD_MS = 14 * 24 * 60 * 60 * 1000;
@@ -127,6 +130,20 @@ function base64ToString(text) {
     }
   }
   return out;
+}
+
+/**
+ * A circle agenda doc's first tab, in a Docs API document read with its
+ * tabs (Docs.Documents.get with includeTabsContent), in the shape
+ * docRowValue reads ({body}); null unless the doc has been built, which
+ * titles that tab AGENDA_INFO_TAB. (A doc waiting to be built has one tab,
+ * with Docs' default title, and so does one someone wrote in before it was
+ * built, which is never built.)
+ */
+function builtAgendaTab(doc) {
+  const tab = ((doc || {}).tabs || [])[0];
+  if (!tab || (tab.tabProperties || {}).title !== AGENDA_INFO_TAB) return null;
+  return { body: (tab.documentTab || {}).body || {} };
 }
 
 /**

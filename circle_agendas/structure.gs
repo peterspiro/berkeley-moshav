@@ -62,8 +62,12 @@ const STRUCTURE_DOC_HASH_KEY = 'circleStructureDocHash';
 // admin@'s My Drive, written by the Python scripts (seed_circle_structure.py,
 // to bring over the old wiki page's parents, and add_new_group.py, for a new
 // group; see util/circle_structure_placements.py, which must match). Each is
-// given to its group when the group's Parent is empty, and then removed.
+// given to its group when the group's Parent is empty, and then noted as
+// done in a script property (PLACEMENT_DONE_PREFIX + the group's ID: the
+// parent's ID), as this project can't change a file the Python scripts
+// made; a placement already done is passed over.
 const PLACEMENTS_FILE = 'Circle structure placements.json';
+const PLACEMENT_DONE_PREFIX = 'placementDone:';
 // The Shared Drive's folder of clubs' folders.
 const CLUBS_FOLDER_NAME = 'Clubs';
 // The Shared Drive's folder of community-wide calendars' admin groups'
@@ -134,22 +138,6 @@ const STRUCTURE_ITEM_SPACING = 2;
 // structure hasn't.
 const STRUCTURE_DOC_LAYOUT = 4;
 
-function agendaDocFiles() {
-  const state = s => 'properties has { key=\'' + AGENDA_KEYS.state + '\' and value=\'' + s + '\' }';
-  const files = [];
-  let pageToken;
-  do {
-    const resp = Drive.Files.list({
-      q: '(' + state(AGENDA_STATE_BUILT) + ' or ' + state(AGENDA_STATE_NEW) + ') and trashed = false',
-      corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
-      pageSize: 1000, pageToken, fields: 'nextPageToken,files(id,name,parents,properties)',
-    });
-    files.push(...(resp.files || []));
-    pageToken = resp.nextPageToken;
-  } while (pageToken);
-  return files;
-}
-
 // The circle agenda docs (built, or waiting to be), by their groups' Gather
 // group IDs: {id: doc ID}. A doc's group is the one with its labelled
 // address, or else the one whose Drive folder holds it most closely (see
@@ -162,7 +150,7 @@ function agendaDocsByGroup(footers) {
   }
   const folders = Object.values(byEmail).map(f => f.driveItemId);
   const docs = {};
-  for (const file of agendaDocFiles()) {
+  for (const file of labelledCircleDocs([AGENDA_STATE_BUILT, AGENDA_STATE_NEW])) {
     const email = ((file.properties || {})[AGENDA_KEYS.group] || '').toLowerCase();
     let f = byEmail[email];
     if (!f) {
@@ -175,9 +163,9 @@ function agendaDocsByGroup(footers) {
 }
 
 // Gives each group whose Parent is empty the parent PLACEMENTS_FILE has for
-// it (by Gather group ID), and removes from the file each placement given,
-// or whose group already has a parent; the others wait for their groups'
-// rows.
+// it (by Gather group ID), and notes as done each placement given, or whose
+// group already has a parent (see PLACEMENT_DONE_PREFIX), so it's passed
+// over from then on; the others wait for their groups' rows.
 function applyPlacements(sheet, groups) {
   const files = DriveApp.getRootFolder().getFilesByName(PLACEMENTS_FILE);
   if (!files.hasNext()) return;
@@ -191,19 +179,20 @@ function applyPlacements(sheet, groups) {
   }
   const byId = {};
   for (const g of groups) byId[g.id] = g;
-  let changed = false;
+  const props = PropertiesService.getScriptProperties();
+  const done = props.getProperties();
+  const newlyDone = {};
   for (const id of Object.keys(placements)) {
     const g = byId[id];
     const parent = byId[placements[id]];
-    if (!g) continue;
+    if (!g || done[PLACEMENT_DONE_PREFIX + id] === String(placements[id])) continue;
     if (!g.parent && parent && !isRootGroup(g)) {
       sheet.getRange(g.row, SCOL.parent).setValue(parent.name);
       g.parent = parent.name;
     }
-    delete placements[id];
-    changed = true;
+    newlyDone[PLACEMENT_DONE_PREFIX + id] = String(placements[id]);
   }
-  if (changed) file.setContent(JSON.stringify(placements, null, 1));
+  if (Object.keys(newlyDone).length) props.setProperties(newlyDone);
 }
 
 // See the top of this file. Callers hold the script lock.
@@ -788,12 +777,14 @@ function setupCircleStructure() {
   // or move it.
   Drive.Permissions.create({role: 'writer', type: 'group', emailAddress: STRUCTURE_EDITORS + '@' + DOMAIN},
     sheetId, {sendNotificationEmail: false, supportsAllDrives: true});
+  const viewers = who => Drive.Permissions.create(Object.assign({role: 'reader', allowFileDiscovery: false}, who),
+    docId, {sendNotificationEmail: false, supportsAllDrives: true});
   try {
-    DriveApp.getFileById(docId).setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    viewers({type: 'anyone'});
   } catch (e) {
     console.warn('Couldn\'t let anyone with the link view the doc (' + e.message + '); letting ' +
       'anyone in ' + DOMAIN + ' with the link view it instead.');
-    DriveApp.getFileById(docId).setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+    viewers({type: 'domain', domain: DOMAIN});
   }
 
   installTriggers();

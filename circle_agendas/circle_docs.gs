@@ -6,7 +6,10 @@
  * and add_new_group.py) create the doc empty, in the group's Drive item,
  * labelled (Drive file properties, public ones: the Python scripts are a
  * different app, and can't share appProperties) with the group's address
- * and the state "new". buildNewCircleDocs, run every
+ * and the state "new". This project can't change those labels (its Drive
+ * access lets it change only files it made), so it keeps each doc's state
+ * and layout version in its script properties instead (see agendaLabels).
+ * buildNewCircleDocs, run every
  * BUILD_EVERY_MINUTES by the trigger installTriggers makes (or by hand in
  * the editor), builds each doc so labelled, the same way previewTemplate
  * builds the preview, fills in About this circle (its Parent Circle and
@@ -33,6 +36,14 @@ const AGENDA_STATE_BUILT = 'built';
 // empty (someone wrote in it first): it's left as it is, for a person to
 // look at.
 const AGENDA_STATE_NOT_EMPTY = 'not empty';
+// Every state a doc's Drive label can hold: "new", from the Python scripts,
+// or one this project wrote there before it kept docs' states itself. (Must
+// match AGENDA_DOC_STATES in group_meetings/group_meetings.gs.)
+const AGENDA_DRIVE_STATES = [AGENDA_STATE_NEW, AGENDA_STATE_BUILDING, AGENDA_STATE_BUILT,
+  AGENDA_STATE_NOT_EMPTY];
+// The script property (+ the doc's ID) keeping a doc's state and layout
+// version: JSON, with the keys they have in Drive (AGENDA_KEYS).
+const AGENDA_LABELS_PREFIX = 'agendaLabels:';
 // Bump when the layout of what build() makes changes, so scripts updating
 // existing docs can tell which they're looking at.
 // 2: About this circle's rows reordered (ABOUT_LABELS), and its Drive
@@ -109,14 +120,25 @@ function addNewAboutRowsToCircleDocs() {
       const added = addNewAboutRows(file.id);
       const email = props[AGENDA_KEYS.group];
       fillAbout(file.id, null, email, circleOfDoc(file.id, email), false, [CALENDAR_ROW_LABEL]);
-      Drive.Files.update({properties: {[AGENDA_KEYS.layout]: String(NEW_ROWS_LAYOUT)}},
-        file.id, null, {supportsAllDrives: true});
+      setAgendaLabels(file.id, {layout: NEW_ROWS_LAYOUT});
       logLink((added.length ? 'Added ' + added.join(' and ') + ' to ' : 'Relabelled ') +
         file.name + ':', 'https://docs.google.com/document/d/' + file.id + '/edit');
     } catch (e) {
       console.error('Couldn\'t add rows to ' + file.name + ': ' + e.message);
     }
   }
+}
+
+// A doc's labels: its Drive labels (driveProps: the group's address, and
+// the state and layout version written there by the Python scripts, or by
+// this project before it kept them itself), with the state and layout
+// version this project keeps (see setAgendaLabels) in place of those.
+// scriptProps: all the script properties, if they've been read already.
+function agendaLabels(docId, driveProps, scriptProps) {
+  const key = AGENDA_LABELS_PREFIX + docId;
+  const kept = scriptProps ? scriptProps[key]
+    : PropertiesService.getScriptProperties().getProperty(key);
+  return Object.assign({}, driveProps || {}, kept ? JSON.parse(kept) : {});
 }
 
 // What a Docs API table cell says, chips included (a person chip by name, a
@@ -143,11 +165,11 @@ function buildCircleDoc(file) {
   const props = file.properties || {};
   const email = props[AGENDA_KEYS.group];
   if (!isEmptyDoc(file.id)) {
-    setAgendaState(file.id, AGENDA_STATE_NOT_EMPTY);
+    setAgendaLabels(file.id, {state: AGENDA_STATE_NOT_EMPTY});
     throw new Error('it isn\'t empty, so it was left as it is (labelled "' +
       AGENDA_STATE_NOT_EMPTY + '")');
   }
-  setAgendaState(file.id, AGENDA_STATE_BUILDING);
+  setAgendaLabels(file.id, {state: AGENDA_STATE_BUILDING});
   const circle = circleOfDoc(file.id, email);
   let members = [];
   try {
@@ -159,23 +181,16 @@ function buildCircleDoc(file) {
   fillAbout(file.id, file.name.replace(/ Agenda$/, ''), email, circle);
   const ctx = loadStructureContext();
   if (ctx) refreshStructureRowsOf(file, ctx);
-  Drive.Files.update({properties: {
-    [AGENDA_KEYS.state]: AGENDA_STATE_BUILT, [AGENDA_KEYS.layout]: String(LAYOUT_VERSION),
-  }}, file.id, null, {supportsAllDrives: true});
+  setAgendaLabels(file.id, {state: AGENDA_STATE_BUILT, layout: LAYOUT_VERSION});
 }
 
 function buildNewCircleDocs() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   try {
-    const resp = Drive.Files.list({
-      q: 'properties has { key=\'' + AGENDA_KEYS.state + '\' and value=\'' +
-        AGENDA_STATE_NEW + '\' } and trashed = false',
-      corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
-      fields: 'files(id,name,properties)',
-    });
-    if (!(resp.files || []).length) console.log('No circle docs waiting to be built.');
-    for (const file of resp.files || []) {
+    const waiting = labelledCircleDocs([AGENDA_STATE_NEW]);
+    if (!waiting.length) console.log('No circle docs waiting to be built.');
+    for (const file of waiting) {
       try {
         buildCircleDoc(file);
         console.log('Built ' + file.name);
@@ -199,15 +214,10 @@ function buildNewCircleDocs() {
   }
 }
 
-// Every built circle doc ({id, name, properties}).
+// Every built circle doc ({id, name, parents, properties}, properties
+// being its labels: see agendaLabels).
 function builtCircleDocs() {
-  const resp = Drive.Files.list({
-    q: 'properties has { key=\'' + AGENDA_KEYS.state + '\' and value=\'' + AGENDA_STATE_BUILT +
-      '\' } and trashed = false',
-    corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
-    fields: 'files(id,name,properties)',
-  });
-  return resp.files || [];
+  return labelledCircleDocs([AGENDA_STATE_BUILT]);
 }
 
 // Run by buildNewCircleDocs, every BUILD_EVERY_MINUTES: in each built doc
@@ -223,13 +233,7 @@ function checkChangedCircleDocs() {
   const last = Number(props.getProperty(DATES_CHECKED_KEY)) ||
     started - BUILD_EVERY_MINUTES * 60 * 1000;
   const since = new Date(last - DATES_CHECK_OVERLAP_MS).toISOString();
-  const resp = Drive.Files.list({
-    q: 'properties has { key=\'' + AGENDA_KEYS.state + '\' and value=\'' + AGENDA_STATE_BUILT +
-      '\' } and trashed = false and modifiedTime > \'' + since + '\'',
-    corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
-    fields: 'files(id,name,properties)',
-  });
-  const files = resp.files || [];
+  const files = labelledCircleDocs([AGENDA_STATE_BUILT], 'modifiedTime > \'' + since + '\'');
   const ctx = files.length ? loadStructureContext() : null;
   for (const file of files) {
     try {
@@ -383,6 +387,30 @@ function isEmptyDoc(docId) {
   return true;
 }
 
+// Every circle doc in one of states ({id, name, parents, properties},
+// properties being its labels: see agendaLabels), and matching query
+// (Drive search terms), if given.
+function labelledCircleDocs(states, query) {
+  const scriptProps = PropertiesService.getScriptProperties().getProperties();
+  const state = s => 'properties has { key=\'' + AGENDA_KEYS.state + '\' and value=\'' + s + '\' }';
+  const q = '(' + AGENDA_DRIVE_STATES.map(state).join(' or ') + ') and trashed = false' +
+    (query ? ' and ' + query : '');
+  const files = [];
+  let pageToken;
+  do {
+    const resp = Drive.Files.list({
+      q, corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
+      pageSize: 1000, pageToken, fields: 'nextPageToken,files(id,name,parents,properties)',
+    });
+    for (const file of resp.files || []) {
+      file.properties = agendaLabels(file.id, file.properties, scriptProps);
+      if (states.includes(file.properties[AGENDA_KEYS.state])) files.push(file);
+    }
+    pageToken = resp.nextPageToken;
+  } while (pageToken);
+  return files;
+}
+
 // Colors each Term ends date chip in the Roles table red if its date is
 // past, and back to the default once it's changed to one that isn't.
 // Docs can't run a script when a chip is edited, so this runs daily.
@@ -473,8 +501,7 @@ function reorderAboutInCircleDocs() {
     if (Number(props[AGENDA_KEYS.layout] || 1) >= ABOUT_ORDER_LAYOUT) continue;
     try {
       reorderAboutAndFill(file.id, props);
-      Drive.Files.update({properties: {[AGENDA_KEYS.layout]: String(ABOUT_ORDER_LAYOUT)}},
-        file.id, null, {supportsAllDrives: true});
+      setAgendaLabels(file.id, {layout: ABOUT_ORDER_LAYOUT});
       logLink('Reordered About this circle in ' + file.name + ':',
         'https://docs.google.com/document/d/' + file.id + '/edit');
     } catch (e) {
@@ -554,15 +581,39 @@ function rolesColumnElements(content, column, kind) {
   return found;
 }
 
-function setAgendaState(docId, state) {
-  Drive.Files.update({properties: {[AGENDA_KEYS.state]: state}}, docId, null,
-    {supportsAllDrives: true});
+// Keeps a doc's state, or layout version, or both (fields: {state,
+// layout}) in this project's script properties, where agendaLabels reads
+// them, rather than on the doc in Drive: the Python scripts made the doc,
+// so this project can't change it there.
+function setAgendaLabels(docId, fields) {
+  const props = PropertiesService.getScriptProperties();
+  const key = AGENDA_LABELS_PREFIX + docId;
+  const kept = JSON.parse(props.getProperty(key) || '{}');
+  if (fields.state) kept[AGENDA_KEYS.state] = fields.state;
+  if (fields.layout) kept[AGENDA_KEYS.layout] = String(fields.layout);
+  props.setProperty(key, JSON.stringify(kept));
 }
 
 // The Term ends date chips (Docs API paragraph elements) in a tab's
 // content: those in the third column of the Roles table.
 function termEndChips(content) {
   return rolesColumnElements(content, 2, 'dateElement');
+}
+
+// Copies a built doc ({id, name}) into your My Drive, named
+// "<what>: <the doc's name>", and takes the copy's Drive labels off (so no
+// script acts on it), for the try...OnCopy functions. Returns the copy's
+// ID. (The copy is this project's, so its Drive access covers that.)
+function trialCopy(file, what) {
+  const copy = Drive.Files.copy({name: what + ': ' + file.name,
+    parents: [DriveApp.getRootFolder().getId()]}, file.id,
+    {supportsAllDrives: true, fields: 'id,properties'});
+  const unlabel = {};
+  for (const key of Object.keys(copy.properties || {})) unlabel[key] = null;
+  if (Object.keys(unlabel).length) {
+    Drive.Files.update({properties: unlabel}, copy.id, null, {supportsAllDrives: true});
+  }
+  return copy.id;
 }
 
 // Run from the editor: copies the first built doc that reorderAboutInCircleDocs
@@ -573,14 +624,10 @@ function tryReorderAboutOnCopy() {
   const file = builtCircleDocs().find(f =>
     Number((f.properties || {})[AGENDA_KEYS.layout] || 1) < ABOUT_ORDER_LAYOUT);
   if (!file) return Logger.log('No built doc needs reordering.');
-  const copy = DriveApp.getFileById(file.id).makeCopy('Reorder test: ' + file.name,
-    DriveApp.getRootFolder());
-  const unlabel = {};
-  for (const key of Object.keys(file.properties || {})) unlabel[key] = null;
-  Drive.Files.update({properties: unlabel}, copy.getId(), null, {supportsAllDrives: true});
-  reorderAboutAndFill(copy.getId(), file.properties || {});
+  const copy = trialCopy(file, 'Reorder test');
+  reorderAboutAndFill(copy, file.properties || {});
   logLink('Reordered a copy of ' + file.name + ':',
-    'https://docs.google.com/document/d/' + copy.getId() + '/edit');
+    'https://docs.google.com/document/d/' + copy + '/edit');
 }
 
 // Run from the editor: copies the first built doc that
@@ -595,14 +642,10 @@ function tryUpgradeRoleOrderOnCopy() {
     return layout >= ROLES_CHIPS_LAYOUT && layout < ROLE_ORDER_LAYOUT;
   });
   if (!file) return Logger.log('No built doc needs its Roles reordered.');
-  const copy = DriveApp.getFileById(file.id).makeCopy('Roles order test: ' + file.name,
-    DriveApp.getRootFolder());
-  const unlabel = {};
-  for (const key of Object.keys(file.properties || {})) unlabel[key] = null;
-  Drive.Files.update({properties: unlabel}, copy.getId(), null, {supportsAllDrives: true});
-  upgradeRoleOrder(copy.getId());
+  const copy = trialCopy(file, 'Roles order test');
+  upgradeRoleOrder(copy);
   logLink('Reordered the Roles in a copy of ' + file.name + ':',
-    'https://docs.google.com/document/d/' + copy.getId() + '/edit');
+    'https://docs.google.com/document/d/' + copy + '/edit');
 }
 
 // Run from the editor: copies the first built doc that
@@ -616,15 +659,11 @@ function tryUpgradeRolesOnCopy() {
     return layout >= NEW_ROWS_LAYOUT && layout < ROLES_CHIPS_LAYOUT;
   });
   if (!file) return Logger.log('No built doc needs its Roles upgraded.');
-  const copy = DriveApp.getFileById(file.id).makeCopy('Roles test: ' + file.name,
-    DriveApp.getRootFolder());
-  const unlabel = {};
-  for (const key of Object.keys(file.properties || {})) unlabel[key] = null;
-  Drive.Files.update({properties: unlabel}, copy.getId(), null, {supportsAllDrives: true});
+  const copy = trialCopy(file, 'Roles test');
   // The copy isn't in the circle's folder, so its circle is the original's.
-  const notes = upgradeRolesOf(copy.getId(), file.properties || {}, file.id);
+  const notes = upgradeRolesOf(copy, file.properties || {}, file.id);
   logLink('Upgraded the Roles in a copy of ' + file.name + ':',
-    'https://docs.google.com/document/d/' + copy.getId() + '/edit');
+    'https://docs.google.com/document/d/' + copy + '/edit');
   for (const note of notes) Logger.log('  ' + note);
 }
 
@@ -768,8 +807,7 @@ function upgradeRoleOrderInCircleDocs() {
     }
     try {
       upgradeRoleOrder(file.id);
-      Drive.Files.update({properties: {[AGENDA_KEYS.layout]: String(ROLE_ORDER_LAYOUT)}},
-        file.id, null, {supportsAllDrives: true});
+      setAgendaLabels(file.id, {layout: ROLE_ORDER_LAYOUT});
       logLink('Reordered the Roles in ' + file.name + ':',
         'https://docs.google.com/document/d/' + file.id + '/edit');
     } catch (e) {
@@ -857,8 +895,7 @@ function upgradeRolesInCircleDocs() {
     }
     try {
       const notes = upgradeRolesOf(file.id, props);
-      Drive.Files.update({properties: {[AGENDA_KEYS.layout]: String(ROLES_CHIPS_LAYOUT)}},
-        file.id, null, {supportsAllDrives: true});
+      setAgendaLabels(file.id, {layout: ROLES_CHIPS_LAYOUT});
       logLink('Upgraded the Roles in ' + file.name + ':',
         'https://docs.google.com/document/d/' + file.id + '/edit');
       for (const note of notes) Logger.log('  ' + note);

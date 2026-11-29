@@ -26,7 +26,10 @@ Apps Script that looks after every group's Google calendar (the calendars
     relinked to the new one rather than repeated. If the doc is trashed or
     deleted (and the group has no other), the link and its label are removed
     from the line, and the line too if nothing else is on it. The doc is found by the label the Python scripts
-    give it in Drive, which names one of the group's addresses; the groups
+    give it in Drive, which names one of the group's addresses, and is
+    linked only once it's been built (its first tab is "Circle Info"):
+    `circle_agendas` keeps the docs' states where this project can't read
+    them; the groups
     are reread hourly, so a group's new or removed doc reaches its upcoming
     events within the hour.
   - an event that's only a copy of someone's invitation (made on their own

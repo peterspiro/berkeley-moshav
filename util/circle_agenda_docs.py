@@ -7,7 +7,9 @@ circle_agendas Apps Script knows how to build the doc. So a script here
 creates the doc empty, in the group's Drive item, named "<Group> Agenda",
 and labels it (Drive file properties, which users don't see) with the
 group's address and the state "new"; the Apps Script's buildNewCircleDocs,
-run on a timer, builds every doc labelled "new" and relabels it "built".
+run on a timer, builds every doc labelled "new" and marks it "built" (in
+its own Script Properties: its Drive access doesn't let it change files it
+didn't make, so the doc's Drive label stays "new").
 The label is also how a group's doc is found again, so a group never gets
 a second one. (The doc's Parent Circle and Sub-Circles rows come from the
 Circle Structure sheet; see circle_agendas/structure.gs.)
