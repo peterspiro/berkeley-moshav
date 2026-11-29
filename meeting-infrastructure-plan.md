@@ -436,6 +436,85 @@ downloaded, so Apps Script's size limits don't matter.
 
 ## Not built yet
 
+### 0. Publishing circles' recordings only when a circle chooses to
+
+Today every group's recordings are published as soon as they're found:
+a row in the group's sheet (seen by the group), a "Recording:" line on
+the meeting's calendar event (seen by anyone who can see the all-events
+calendar), and a line in the group's agenda doc (seen by anyone who can
+open it). A circle may not want that, so this changes it to publish a
+group's recordings only once the group has said so, and takes back what's
+already out. Community-wide meetings are unchanged: they're always
+published.
+
+**The setting.** A group says "publish" in one place, read hourly:
+- *Recommended:* a **Publish recordings** row in About this circle in its
+  agenda doc (yes/no, empty meaning no), read like the Remind before
+  meetings row (`reminderSetting` in `group_meetings.gs`), and added to
+  existing docs by an update script like `addNewAboutRowsToCircleDocs`.
+  The circle decides for itself, by consent, in its own doc.
+- *Or:* a **Publish recordings** column in the Circle Structure sheet, for
+  groups without an agenda doc (working groups, clubs), which only its
+  editors (the Coordinating Circle) can change.
+- *Or:* a footer line (`Recordings: publish`), set by `update_groups.py`,
+  so only an admin can change it.
+
+**Recordings of a group that hasn't chosen to publish (held).**
+- Listed in a **Held Meeting Recordings** sheet in `admin@`'s own My
+  Drive, which no member can open, with the same columns plus the group,
+  and hidden columns naming the calendar event (its calendar and ID), so
+  it can be found again without searching.
+- No line on its calendar event, and none in its agenda doc.
+- In the report, marked "held (<group> hasn't chosen to publish)", without
+  its link.
+- A row typed into a held group's name on the Unassigned tab goes to the
+  held sheet too.
+
+**When a group chooses to publish**, the next hourly run moves its rows
+from the held sheet into its own sheet (made then), adds the lines to
+their events, and `circle_agendas` adds them to its agenda doc, as it does
+from the sheet now. **When a group stops publishing**, the same in
+reverse: rows back to the held sheet, its sheet trashed, and the lines
+taken off its events and out of its doc. So each run makes what's
+published match the settings, rather than only adding.
+
+**Taking back what's published now** (Coordinating Circle's 5 and Meals
+Circle's 3, if the backfill has run): with every group starting as "no",
+the first run does the "stops publishing" step for both:
+- their rows move to the held sheet, and their sheets go to the trash;
+- their events lose their "Recording:" lines (and the hidden note of the
+  recordings they link: `zoomRecordings`), sending no email;
+- `circle_agendas` removes the lines whose links aren't in a published
+  sheet (it reconciles, where today it only adds);
+- a dry run (`unpublishHeldRecordingsDryRun`) first lists every row,
+  event, and doc line it would change.
+
+**Links already seen.** Taking the lines down doesn't stop a link someone
+has already copied from working: Zoom's share links stay valid. To revoke
+them too, the run would also turn off sharing for a held recording in Zoom
+(`PATCH /meetings/{uuid}/recordings/settings`, `share_recording`), and turn
+it on again when the group chooses to publish; that needs the
+`cloud_recording:update:recording_settings:admin` scope. The report emails
+already sent to `calendaring-alerts@` can't be recalled.
+
+**Decisions needed**
+1. Where a group says "publish": its agenda doc, the Circle Structure
+   sheet, or its footer (or the agenda doc, falling back to the sheet for
+   groups without one).
+2. Whether held recordings also have sharing turned off in Zoom (true
+   revoking), or are only taken off the sheets, events, and docs.
+3. Whether all groups (working groups and clubs too) are held until they
+   choose, or only circles.
+4. Whether the report shows held recordings' links (it goes only to
+   `calendaring-alerts@`).
+
+**Until it's built**, the 8 published circle recordings can be taken down
+by hand: trash the Coordinating Circle and Meals Circle Meeting
+Recordings sheets, delete the "Recording:" lines from their 8 events (the
+report emails link each), and from their agenda docs; and the hourly run
+can be stopped from publishing more by removing the two Zoom recording
+scopes from the app (it then logs an error and does nothing).
+
 ### 1. Recording archive
 Copy Zoom cloud recordings into the matching group's Drive folder, then let
 Zoom delete them. Zapier or Make is the likely way; when it's done, the
