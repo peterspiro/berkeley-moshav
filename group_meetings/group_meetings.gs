@@ -29,6 +29,9 @@
  * 24 hours before; a group can change that, or turn reminders off, in its
  * agenda doc's Remind before meetings row, and one meeting can be changed with a
  * tag in its description (see reminderLeads in event_rules.gs).
+ * Every hour (hourly), new Zoom recordings get links on their calendar
+ * events, in the group's agenda doc, and in a recordings sheet (see
+ * recordings.gs).
  * Then, if anything changed, and every hour regardless (hourly), it looks for
  * meetings in the next OVERLAP_WEEKS weeks in rooms owned by the same Zoom
  * user (a Zoom user can run only one meeting at a time) that overlap or are
@@ -87,9 +90,10 @@ const ZOOM_USER_NUMBERS = {
 };
 
 // Script Properties keys.
-const PROP_GROUPS = 'groups';                // JSON [{ email, name, calendarId, zoomUrl, passcode,
-                                             //         audience, alsoInvite, calendarName?,
-                                             //         agendaUrl?, reminders?, staleAgendaUrl? }]
+const PROP_GROUPS = 'groups';                // JSON [{ email, name, aliases, calendarId, zoomUrl,
+                                             //         passcode, audience, alsoInvite, driveId,
+                                             //         calendarName?, agendaUrl?, reminders?,
+                                             //         staleAgendaUrl? }]
 const PROP_OTHER_CALENDARS = 'otherCalendars'; // JSON [{ id, name }], see refreshOtherCalendars
 const PROP_SYNC_PREFIX = 'syncToken:';       // + calendar ID
 const PROP_COPY_ALERTS = 'copyAlerts';       // JSON { iCalUID: forgetAfterMs }
@@ -103,6 +107,9 @@ const PROP_REMINDERS_SENT = 'remindersSent'; // JSON { reminderKey: forgetAfterM
 const PROP_ZOOM_ACCOUNT_ID = 'ZOOM_ACCOUNT_ID';
 const PROP_ZOOM_CLIENT_ID = 'ZOOM_CLIENT_ID';
 const PROP_ZOOM_CLIENT_SECRET = 'ZOOM_CLIENT_SECRET';
+// How many times a Zoom request is tried, if it fails in passing (see
+// zoomFetch).
+const ZOOM_FETCH_ATTEMPTS = 3;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A reminder is sent at most this long after it was due (runs can be
@@ -398,15 +405,27 @@ function handleOtherEvent(event, cal) {
 /**
  * Every hour: re-read footers, the account's other calendars, and Zoom's
  * meetings (including which user owns each room, since a room can be
- * transferred to another Zoom user), then check overlaps.
+ * transferred to another Zoom user), then check overlaps, and add links to
+ * new recordings (see syncRecordings in recordings.gs). A step that fails
+ * is logged, and the rest still run.
  */
 function hourly() {
   withLock(() => {
     const groups = refreshGroups();
-    refreshOtherCalendars(groups);
-    recheckZoomUsers(groups);
-    refreshZoomMeetings();
-    checkOverlaps(groups);
+    // One step failing (Zoom out of reach, say) doesn't keep the others
+    // from running; each uses what the last run read, if it must.
+    const step = (what, fn) => {
+      try {
+        fn();
+      } catch (err) {
+        console.error(`Couldn't ${what}: ${err}`);
+      }
+    };
+    step('read the other calendars', () => refreshOtherCalendars(groups));
+    step('recheck the rooms\' Zoom users', () => recheckZoomUsers(groups));
+    step('read Zoom\'s scheduled meetings', refreshZoomMeetings);
+    step('check for overlapping meetings', () => checkOverlaps(groups));
+    step('add the recordings\' links', () => syncRecordings(groups));
   });
 }
 
@@ -531,7 +550,8 @@ function refreshGroups() {
         const addresses = [g.email, ...(g.aliases || [])].map(a => a.toLowerCase());
         const docId = addresses.map(a => agendaDocs[a]).find(Boolean);
         const email = g.email.toLowerCase();
-        const group = Object.assign({ email, name: g.name }, links);
+        const aliases = (g.aliases || []).map(a => a.toLowerCase());
+        const group = Object.assign({ email, name: g.name, aliases }, links);
         if (links.audience) group.calendarName = adminCalendarName(g.name);
         if (docId) {
           group.agendaUrl = `https://docs.google.com/document/d/${docId}/edit`;
@@ -846,9 +866,35 @@ function zoomCredentials() {
   return { accountId: values[0], clientId: values[1], clientSecret: values[2] };
 }
 
+/**
+ * UrlFetchApp.fetch, tried again (up to ZOOM_FETCH_ATTEMPTS times, waiting
+ * a little longer each time) when it fails in passing: a network error
+ * such as "Address unavailable", or a 429 or 5xx reply (see
+ * isTemporaryFetchError). Any other failure, or the last, is the caller's.
+ */
+function zoomFetch(url, options) {
+  for (let attempt = 1; ; attempt++) {
+    let resp;
+    try {
+      resp = UrlFetchApp.fetch(url, options);
+    } catch (err) {
+      if (attempt >= ZOOM_FETCH_ATTEMPTS || !isTemporaryFetchError(err.message || err)) throw err;
+      console.warn(`Zoom request failed (${err.message || err}); trying again.`);
+      Utilities.sleep(2000 * attempt);
+      continue;
+    }
+    if (attempt < ZOOM_FETCH_ATTEMPTS && isTemporaryFetchError(resp.getResponseCode())) {
+      console.warn(`Zoom answered ${resp.getResponseCode()}; trying again.`);
+      Utilities.sleep(2000 * attempt);
+      continue;
+    }
+    return resp;
+  }
+}
+
 /** GET a Zoom API path; null on 404. */
 function zoomGet(path) {
-  const resp = UrlFetchApp.fetch('https://api.zoom.us/v2' + path, {
+  const resp = zoomFetch('https://api.zoom.us/v2' + path, {
     headers: { Authorization: 'Bearer ' + zoomToken() },
     muteHttpExceptions: true,
   });
@@ -877,7 +923,7 @@ function zoomToken() {
   const cached = cache.get('zoomToken');
   if (cached) return cached;
   const creds = zoomCredentials();
-  const resp = UrlFetchApp.fetch(
+  const resp = zoomFetch(
     'https://zoom.us/oauth/token?grant_type=account_credentials&account_id=' +
       encodeURIComponent(creds.accountId),
     {

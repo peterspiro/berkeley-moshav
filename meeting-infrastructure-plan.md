@@ -349,11 +349,121 @@ footer's audience line (`group_meetings`) and by their folder being in
 "Meeting Admin" (`circle_agendas`). `add_new_group.py` takes it from
 `-t a`, since admin groups' names carry no type ending.
 
+## Recording links
+
+Until recordings are copied into Drive (the recording archive, below),
+links to them in Zoom are put where members already look. Built in
+`group_meetings` (`recordings.gs`, with its rules in `recording_rules.gs`),
+since that project already signs in to Zoom and runs hourly; nothing is
+downloaded, so Apps Script's size limits don't matter.
+
+- **Hourly, for new recordings** (the last 7 days', skipping any under 5
+  minutes and any information session, once every file of a recording has finished processing, usually within an hour or two of the
+  meeting ending), each Zoom session's share link (which plays without a
+  passcode) goes:
+  - **on its calendar event**: a "Recording:" line at the top of the
+    description of the one occurrence it came from (a recurring series'
+    other occurrences are untouched), sending no email. The event is the
+    one, on a group calendar or a calendar `admin@` owns, whose location or
+    description links the recording's Zoom meeting and whose time covers
+    the recording's start (from 45 minutes before the event to its end).
+    Since the all-events calendar is a guest of these events, the line shows
+    there too; that's fine, as few members subscribe to it.
+  - **in a Google Sheet**: a row (date and time, weekday, title, link, length, and
+    Zoom's ID for the recording, hidden, so no recording is listed twice),
+    its columns fit to their text but the link's. `tidyRecordingSheets`
+    lays out sheets of an earlier layout afresh, leaving out short
+    recordings.
+  - **in the group's agenda doc**, if it has one, from its sheet, by
+    `circle_agendas` (`recordings.gs`), hourly: a "Recording:" line below
+    the "Time …" line of the meeting's tab (the tab titled with its date),
+    for the sheet's rows of the last 14 days, so a tab added a few days
+    later still gets it. A date with more than one tab, or more than one
+    meeting on the group's calendar, is skipped, as the tab can't be told
+    apart. `addAllRecordingLines` does every row, after the backfill.
+- **Permissions**: done in `circle_agendas`, since it already edits the
+  agenda docs, so `group_meetings` keeps read-only Docs access. It makes
+  and writes the sheets with the Drive and Sheets APIs under `drive.file`
+  (only the files it made), rather than `SpreadsheetApp`, which needs
+  every spreadsheet; its Drive access is otherwise read-only.
+- **Backfill** (`backfillRecordings`, run by hand): does the same for
+  older recordings (events and sheets), stepping
+  month by month (Zoom lists at most a month at a time) through every Zoom
+  user's recordings from `BACKFILL_FROM`, saving its place so a run stopped
+  by Apps Script's 6-minute limit carries on when run again. Past events
+  are safe to change: `sendUpdates: none` sends no guest an update, Google
+  account or not (unlike moving a series to another calendar in Google
+  Calendar, which sends one per past occurrence to guests outside Google).
+  `backfillRecordingsDryRun` logs where each recording would go and changes
+  nothing. Recordings made on personal or work Zoom accounts can't be
+  reached.
+- **Sheets**: one per group (circle, working group, club, ...), "<Group>
+  Meeting Recordings", made in the group's Drive item the first time it has
+  a recording, so it's shared with the group like everything else there;
+  and one "Community Meeting Recordings" in the Shared Drive's Meeting Admin
+  folder (which gives `all.members@` view access), holding every
+  community-wide meeting, plus an **Unassigned** tab.
+- **Which sheet** (the first rule that decides; see `categorizeRecording`):
+  1. Held in a group's room: that group; in a community calendar's room:
+     the community sheet.
+  2. Its calendar event invites an audience (`all.members@`): the community
+     sheet; otherwise, if it invites one group (its email list or its
+     calendar): that group.
+  3. Its title (the event's, then the Zoom topic) is, ignoring case and
+     extra spaces, the title of a recurring meeting on a group calendar
+     (that group) or a community calendar (the community sheet). A title on
+     calendars leading to different sheets decides nothing more:
+     uncategorized.
+  4. Its title contains a group's name (for a community calendar's admin
+     group, the calendar's name, meaning the community sheet), as whole
+     words, a plural "s" not counting; the longest name wins.
+  5. Its title is a recurring meeting's on one of `admin@`'s own calendars
+     (where older community meetings are): the community sheet. After
+     rule 4, so a circle's old series there still goes to the circle.
+  6. Its title contains "listening session", "ask me anything", "ask
+     anything", "member + explorer meeting", or "member meetings, with
+     explorers", in any case: the community sheet.
+  7. Otherwise uncategorized: a row on the Unassigned tab. Typing a
+     group's name or address, or "community", in a row's Group column
+     moves it to that sheet (and so its agenda doc) on the next hourly run.
+- **Report**: each run (hourly or backfill) that processed at least one
+  recording emails `calendaring-alerts@` how each was assigned, by which
+  rule, and what happened to its event; unassigned ones first.
+- **Publishing per group**: a group's recordings are published (in its
+  sheet, on its events, and so in its agenda doc) only once its row in the
+  Circle Structure sheet says Yes under **Publish recordings**, a dropdown
+  the Coordinating Circle can edit (the sheet's only other editable
+  column is Parent); empty means No. Until then they're **held**: rows in
+  a **Held Meeting Recordings** sheet in `admin@`'s own My Drive, which no
+  member can open, with no line on their events; the report still lists
+  them, with their links, as it goes only to `calendaring-alerts@`. Groups
+  not in the Circle Structure (clubs and the like) are always held;
+  community-wide meetings are always published. Each row keeps, hidden,
+  which event has its line, so it can be taken off or put back.
+  - When a group's setting changes, the hourly run moves its rows (held
+    sheet to its own, or its own to the held sheet, trashing its own) and
+    adds or takes off its events' lines, sending no email;
+    `circle_agendas` keeps the agenda docs' lines in step with the
+    groups' sheets, taking out lines whose recordings aren't listed.
+  - `syncPublishedRecordings`, run by hand once (after
+    `syncPublishedRecordingsDryRun`), does it for every group, taking back
+    what was published before the column existed (every group starts at
+    No); the hourly run reacts to changes only after that.
+  - Decided: the setting is in the Circle Structure sheet (not the agenda
+    doc or the footer); held recordings' sharing isn't turned off in Zoom,
+    so a link already copied keeps working; all groups are held until
+    they choose, clubs for good.
+- **Zoom scopes**: `cloud_recording:read:list_user_recordings:admin` and
+  `cloud_recording:read:list_recording_files:admin`. Recordings must be
+  shareable (the account's cloud recording sharing setting); older ones
+  may need sharing turned on one by one.
+
 ## Not built yet
 
 ### 1. Recording archive
 Copy Zoom cloud recordings into the matching group's Drive folder, then let
-Zoom delete them.
+Zoom delete them. Zapier or Make is the likely way; when it's done, the
+recording links above should point to the Drive copies.
 - Match recordings to groups by meeting topic ("<Group> Meeting Room"); a
   community-wide calendar's ("<Calendar> Zoom Room") go to its admin
   group's folder.
@@ -381,6 +491,101 @@ a small script.
 Rooms unused for 300 days are only warned about, and expired ones replaced,
 when someone runs `update_groups.py`. Either run it
 regularly, or have the hourly Apps Script run send the warning.
+
+### 5. Recording links in the community meetings' agenda doc
+
+**On hold**: the doc is open to anyone with the link, so its recording
+links would reach further than the community sheet's (`all.members@`).
+Not to be built until that's judged safe enough, or the doc's sharing is
+narrowed.
+
+One Google Doc (not a circle agenda doc) holds the agendas of many, though
+not all, community meetings, newest first or last, one after another. They
+have no fixed format, but each typically begins:
+
+```
+========================================================================
+May 26, 2025	Resources:	Finances  |  Contact list  |  ...
+6:30 PM		...
+ZOOM Meeting Link
+...
+Meeting will be recorded/Note taker? <name>
+```
+
+The goal: make the word "recorded" in each meeting's "Meeting will be
+recorded" line a link to that meeting's recording, once there is one.
+
+**Where.** In `circle_agendas`, which already edits Docs (`group_meetings`
+can only read them), as a new `community_agendas.gs`, run on its own
+hourly trigger like `addRecordingLines`, reading the recordings from
+"Community Meeting Recordings" (found by its Drive property, as
+`recordingRows` finds a circle's). The doc's ID is a Script Property
+(`COMMUNITY_AGENDAS_DOC_ID`), set by hand, not in the code: the repo is
+public. `admin@` needs edit access to the doc.
+
+**Finding the meetings.** Walk the doc's paragraphs in order, in every
+tab, tables included (`Body.getParagraphs()`):
+- A meeting starts at a paragraph whose text begins with a date ("May 26,
+  2025", or "Monday, May 26, 2025"; month written out or abbreviated), its
+  first tab-separated piece, usually after a line of "=". The paragraph
+  after it, if it's a time ("6:30 PM"), is its start; else none.
+- It runs to the next meeting's date line.
+- Its "recorded" is the first "recorded" (any case) in a paragraph holding
+  "will be recorded" within it. A meeting without one, but with a
+  recording, gets a "Recording: <link>" paragraph just after its date (and
+  time) lines instead.
+
+**Matching its recordings.** The community sheet's rows on the meeting's
+date (in Pacific time), not counting the Unassigned tab: those starting
+from 45 minutes before its time to 3 hours after it (with no time in the
+agenda, all that day), in the order they started. Every one is linked: a
+meeting stopped and restarted has a recording per part. A meeting with
+none is left alone, and tried again on later runs.
+
+**Writing the links.** The first part's link goes on just the word
+"recorded" (`Text.setLinkUrl(start, end, url)`), so the text and its
+formatting stay as typed; each later part gets " (part 2)", " (part 3)",
+... inserted just after the word, linked to its recording. For a meeting
+with no "will be recorded" line, the inserted "Recording:" paragraph links
+"Recording" to the first part, followed by the same "(part 2)" links. A
+"recorded" already linked to a recording (a `zoom.us/rec/` address) is left
+alone, even if it isn't the one the script would pick, so a link put in or
+fixed by hand stays (only missing "(part n)" links are added after it);
+one linked to anything else is left alone too, and logged.
+
+**Runs.**
+- Hourly: the meetings of the last 14 days (a recording appears an hour or
+  two after the meeting; an agenda may be written up later).
+- `linkCommunityAgendaRecordings`, by hand: every meeting in the doc.
+- `linkCommunityAgendaRecordingsDryRun` first: logs each meeting found
+  (date, time, whether it has a "recorded", the recording it would link,
+  or why none), changing nothing. Run on the real doc before anything
+  else, since the format has drifted over the years: it shows which
+  meetings the date rule misses or misreads, to adjust before the first
+  real run.
+- Pure parts (finding a date and time in a line, choosing among a day's
+  recordings) go in `agenda_rules.gs` or a new rules file, tested under
+  Node like the others.
+
+**Meetings with no recording found** are emailed to `calendaring-alerts@`,
+in the same style as `group_meetings`' report (date, time, the first line
+of the agenda, and a link to its place in the doc, its heading or tab), so
+they can be linked by hand: once each, after the meeting's day has passed
+(the hourly run's lookback), and every one in a by-hand run's summary.
+`group_meetings` sends the recordings report but can't edit Docs;
+`circle_agendas` edits Docs but sends no email today, so it sends this
+one itself, which adds `script.send_mail` to its `appsscript.json` (the
+only new permission).
+
+**Decided**
+- A meeting with a recording but no "will be recorded" line gets a
+  "Recording: <link>" paragraph under its date.
+- A meeting recorded in several parts gets every part linked
+  ("recorded", then "(part 2)", ...).
+- Meetings with no recording found go in an email to
+  `calendaring-alerts@`.
+- On hold until the doc's "anyone with the link" sharing is judged safe,
+  or narrowed (see the top of this section).
 
 ## Non-code tasks
 

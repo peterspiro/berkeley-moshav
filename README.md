@@ -65,7 +65,10 @@ Python scripts:
   user, and about meetings set up as invitations from someone's own calendar.
   It also invites the all-events calendar to the events created on the admin
   account's other calendars, including the shared community calendar, but
-  not those of a calendar whose description says `[not on all-events]`.
+  not those of a calendar whose description says `[not on all-events]`. And
+  it puts links to Zoom's cloud recordings on their calendar events, in
+  circles' agenda docs, and in a recordings sheet for each group and one
+  for community-wide meetings.
 
 A fourth, **`circle_agendas`**, will run the circle agenda docs (see
 `circle-agendas-plan.md`): it builds each circle's agenda doc from a blank
@@ -299,6 +302,8 @@ Their credential files are what each admin gets in step 4 above.
   | `meeting:delete:meeting:admin` | Delete a meeting | Deleting a meeting that matches a group's name, when you choose to |
   | `meeting:read:list_past_instances:admin` | View a past meeting's instances | Warning about rooms unused for 300 days, before Zoom deletes them at 365 |
   | `user:read:list_users:admin` | View users | Finding every Zoom user's scheduled meetings, to offer ones matching a group's name, and to check for overlaps (`group_meetings`) |
+  | `cloud_recording:read:list_user_recordings:admin` | View a user's recordings | Finding new and older cloud recordings, to link them (`group_meetings`) |
+  | `cloud_recording:read:list_recording_files:admin` | View a meeting's recordings | Reading a recording's share link and passcode (`group_meetings`) |
 
   If its creator's role is later reduced, Zoom removes those scopes, so
   transfer the app to another admin first. Its credentials go in a file
@@ -504,7 +509,7 @@ status line as "calendar (members can view, not edit)".
 | `.` (root) | The scripts used day to day to create and maintain groups, plus setup files and design notes |
 | `groups_drive_sync/` | Apps Script project that syncs each Google Group's membership from its Drive item |
 | `calendar_notifications/` | Apps Script project that announces and gatekeeps events on the shared community calendar |
-| `group_meetings/` | Apps Script project that adds Zoom rooms and guests to group calendar events, and warns about overlapping meetings |
+| `group_meetings/` | Apps Script project that adds Zoom rooms and guests to group calendar events, warns about overlapping meetings, and links Zoom recordings |
 | `circle_agendas/` | Apps Script project for the circle agenda docs (building them, and the web app their links run) and the Circle Structure sheet and doc |
 | `maintenance_tracker/` | The maintenance tracker: its design, the circle's guide to using it, and the parts below |
 | `maintenance_tracker/base/` | The tracker's Airtable base as files: its tables and fields, its starting rows, and the guide to setting a base up (the views, forms, and interfaces made by hand) and to using it |
@@ -837,10 +842,41 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   in `group_meetings/event_rules.gs`, tested under Node. See
   `group_meetings/README.md` for deployment, including the Zoom credentials
   it reads from Script Properties.
+- **`group_meetings/recordings.gs`**, in the same project, links Zoom's
+  cloud recordings, hourly: each new recording gets a "Recording:" line
+  (its share link) on the one calendar event it came from, and a
+  row in a sheet: the group's "<Group> Meeting Recordings", in its Drive item, or
+  "Community Meeting Recordings", in the Shared Drive's Meeting Admin
+  folder, each made when first needed. Which sheet comes from the room it
+  was held in, its event's guests, its title matching a recurring
+  meeting's or holding a group's name, or "listening session" or "ask
+  (me) anything", "member + explorer meeting", or "member meetings, with
+  explorers" in its title
+  (community-wide); recordings under 5 minutes, and information sessions,
+  are skipped; one that matches none goes on
+  the community sheet's Unassigned tab, and a group typed in its Group
+  column moves it. Each run that processed a recording emails
+  `calendaring-alerts@` a report of how each was assigned and what was
+  linked. Events are changed sending no email to their guests. A group's
+  recordings are published only while its Circle Structure row says Yes
+  under Publish recordings; otherwise they're held in an admin-only "Held
+  Meeting Recordings" sheet, with no event lines (clubs, which the Circle
+  Structure doesn't list, always are), and a change of setting moves them
+  either way. Run by hand, `backfillRecordings` does the same for older
+  recordings, a month at a time, and `syncPublishedRecordings` brings
+  every group in step with its setting. Its rules are in
+  `group_meetings/recording_rules.gs`, tested under Node. It can create
+  and edit only the files it made (the sheets), and only read others.
 
 - **`circle_agendas/`** builds each circle's agenda doc (on a timer, and a
   preview by hand from the Apps Script editor), is the web app behind the links in an agenda
   doc, and keeps the Circle Structure. See `circle_agendas/README.md`.
+  - **`circle_agendas/recordings.gs`** keeps, hourly, the "Recording:"
+    lines in each meeting's tab of a circle's agenda doc in step with the
+    circle's recordings sheet that `group_meetings/recordings.gs` fills:
+    adding its rows' lines, and taking out those it doesn't list (as for
+    a group that stops publishing); `addAllRecordingLines`, run by hand,
+    does it for every older row.
   - **`circle_agendas/web_app.gs`** is the web app, deployed to run as
     `admin@` for anyone with a Google account: a link in
     an agenda doc names an action, the doc, and a meeting, and the web app
@@ -1077,5 +1113,6 @@ python -m pytest
 ```
 
 The tests of `group_meetings/event_rules.gs`,
-`circle_agendas/agenda_rules.gs`, and the `maintenance_tracker/apps_script`
-project run them under Node, and are skipped if `node` isn't installed.
+`group_meetings/recording_rules.gs`, `circle_agendas/agenda_rules.gs`,
+and the `maintenance_tracker/apps_script` project run them under Node, and
+are skipped if `node` isn't installed.

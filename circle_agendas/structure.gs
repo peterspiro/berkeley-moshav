@@ -6,7 +6,8 @@
  * Drive, whose rows are the groups: the
  * Coordinating Circle (STRUCTURE_EDITORS) can change only each group's
  * Parent, a dropdown of the groups it may be under (structure_rules.gs has
- * the rules), and the script fills in everything else from the Google
+ * the rules), and Publish recordings (Yes or No, which group_meetings
+ * reads), and the script fills in everything else from the Google
  * Groups' footers. Everyone else sees the structure in the Circle Structure
  * doc, which the script rewrites whenever the structure changes, and in each
  * circle's agenda doc, whose About this circle's Parent Circle and
@@ -47,6 +48,12 @@ const STRUCTURE_TAB_NAME = 'Groups';
 // applied (see resolveParents), and hashes of what was last written to the
 // doc and of each group's place, to tell what's changed.
 const STRUCTURE_SHEET_KEY = 'STRUCTURE_SHEET_ID';
+// The Drive property the sheet is labelled with (as value 'sheet'), so
+// group_meetings, which can't read this project's Script Properties, finds
+// it wherever it is, and whatever it's called (see readPublished there);
+// and the Script Property saying which sheet ID has been labelled.
+const STRUCTURE_SHEET_PROPERTY = 'circleStructure';
+const STRUCTURE_LABELLED_KEY = 'STRUCTURE_SHEET_LABELLED';
 const STRUCTURE_DOC_KEY = 'STRUCTURE_DOC_ID';
 const STRUCTURE_APPLIED_KEY = 'circleStructureApplied';
 const STRUCTURE_PLACES_KEY = 'circleStructurePlaces';
@@ -64,6 +71,14 @@ const CLUBS_FOLDER_NAME = 'Clubs';
 const MEETING_ADMIN_FOLDER_NAME = 'Meeting Admin';
 const SYNC_EVERY_HOURS = 1;
 
+// The column where the Coordinating Circle says whether a group's Zoom
+// recordings are published (group_meetings reads it, by this heading and
+// Address: see publishedAddresses in group_meetings/recording_rules.gs):
+// Yes, or No (or empty, the same). The script keeps what's chosen.
+const PUBLISH_HEADING = 'Publish recordings';
+const PUBLISH_CHOICES = ['Yes', 'No'];
+const PUBLISH_HELP = 'Yes to publish the group\'s Zoom recordings (in its sheet, on its ' +
+  'calendar events, and in its agenda doc); No, or empty, to keep them unpublished.';
 // The roles in an agenda doc's Roles table, each of which has a column
 // showing who holds it (the names in ROLE_LABELS, build_template.gs).
 const STRUCTURE_ROLES = ['Leader', 'Secretary', 'Facilitator', 'Feedback Link'];
@@ -77,6 +92,7 @@ const STRUCTURE_LAYOUT = [
   ['group', 'Group'], ['parent', 'Parent'], ['email', 'Email list'], ['gather', 'Gather group'],
   ['guests', 'Guests'], ['meetings', 'Meeting times'], ['folder', 'Drive folder'], ['agenda', 'Agenda doc'],
   ...STRUCTURE_ROLES.map((role, i) => ['role' + i, role]),
+  ['publish', PUBLISH_HEADING],
   ['type', 'Type'], ['problems', 'Problems'], ['id', 'Gather ID'], ['address', 'Address'],
 ];
 // Each column's number (1-based), by key.
@@ -453,8 +469,8 @@ function groupUrl(g) {
 }
 
 // Lays the sheet out in STRUCTURE_LAYOUT, emptying it first: its rows have
-// to be read (readGroups) before, and written after. Moves the Parent
-// column's heading note and its protection's gap with it.
+// to be read (readGroups) before, and written after. Moves the Parent and
+// Publish recordings columns' heading notes and protection's gaps with them.
 function layOutSheet(sheet) {
   const rows = sheet.getMaxRows();
   const cols = sheet.getMaxColumns();
@@ -465,6 +481,7 @@ function layOutSheet(sheet) {
   writeStructureIntro(sheet);
   sheet.getRange(HEAD_ROW, 1, 1, STRUCTURE_COLUMNS).setValues([STRUCTURE_HEADINGS]);
   sheet.getRange(HEAD_ROW, SCOL.parent).setNote(PARENT_HELP);
+  sheet.getRange(HEAD_ROW, SCOL.publish).setNote(PUBLISH_HELP);
   sheet.setFrozenRows(HEAD_ROW);
   sheet.hideColumns(SCOL.id, 2);
   protectStructureSheet(sheet);
@@ -603,13 +620,13 @@ function placeOf(ctx, g) {
 }
 
 // Protects the sheet: only the script's account (admin@) can edit it, but
-// for its Parent column. (A file in a shared drive has no owner, whom
+// for its Parent and Publish recordings columns. (A file in a shared drive has no owner, whom
 // protection always lets edit, so it names admin@ itself.)
 function protectStructureSheet(sheet) {
   for (const p of sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET)) p.remove();
   const protection = sheet.protect().setDescription('Filled in by the Circle Structure script');
-  protection.setUnprotectedRanges([sheet.getRange(FIRST_ROW, SCOL.parent,
-    sheet.getMaxRows() - HEAD_ROW, 1)]);
+  protection.setUnprotectedRanges([SCOL.parent, SCOL.publish].map(c =>
+    sheet.getRange(FIRST_ROW, c, sheet.getMaxRows() - HEAD_ROW, 1)));
   const me = Session.getEffectiveUser().getEmail();
   protection.addEditor(me);
   protection.removeEditors(protection.getEditors().map(u => u.getEmail())
@@ -656,6 +673,7 @@ function readGroups(sheet) {
       listAddress: value(r, 'email').toLowerCase(),
       gatherUrl: link(r, 'gather'), folderUrl: link(r, 'folder'), agendaUrl: link(r, 'agenda'),
       roles: STRUCTURE_ROLES.map(role => value(r, null, role)),
+      publish: value(r, 'publish'),
       guests: value(r, 'guests').split(/\s+/).filter(Boolean),
       meetingsRich: at('meetings') ? rich[r][at('meetings') - 1] : null,
     });
@@ -879,8 +897,18 @@ function structureFolderId() {
 
 // The sheet's Groups tab, or null if setupCircleStructure hasn't been run.
 function structureSheet() {
-  const id = PropertiesService.getScriptProperties().getProperty(STRUCTURE_SHEET_KEY);
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(STRUCTURE_SHEET_KEY);
   if (!id) return null;
+  if (props.getProperty(STRUCTURE_LABELLED_KEY) !== id) {
+    try {
+      Drive.Files.update({properties: {[STRUCTURE_SHEET_PROPERTY]: 'sheet'}}, id, null,
+        {supportsAllDrives: true});
+      props.setProperty(STRUCTURE_LABELLED_KEY, id);
+    } catch (e) {
+      console.warn('Couldn\'t label the Circle Structure sheet in Drive: ' + e.message);
+    }
+  }
   const ss = SpreadsheetApp.openById(id);
   let sheet = ss.getSheetByName(STRUCTURE_TAB_NAME);
   if (!sheet) sheet = ss.getSheets()[0].setName(STRUCTURE_TAB_NAME);
@@ -953,6 +981,7 @@ function syncGroups() {
       agendaUrl: doc ? 'https://docs.google.com/document/d/' + doc + '/edit' : '',
       roles: doc ? roleHolders(doc, old) : STRUCTURE_ROLES.map(() => ''),
       guests: old ? old.guests : [],
+      publish: old ? old.publish : '',
       ...meetingTimesCell(f.calendarId, old),
     });
   }
@@ -1015,7 +1044,13 @@ function syncGroups() {
       const cell = sheet.getRange(i + FIRST_ROW, SCOL.parent);
       cell.setDataValidation(null).setValue(r.parent);
     }
+    // Likewise Publish recordings, which only the Coordinating Circle sets.
+    if (!before || before.id !== r.id || before.publish !== r.publish) {
+      sheet.getRange(i + FIRST_ROW, SCOL.publish).setValue(r.publish || '');
+    }
   });
+  sheet.getRange(FIRST_ROW, SCOL.publish, n, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(PUBLISH_CHOICES, true).setAllowInvalid(false).setHelpText(PUBLISH_HELP).build());
   fitColumns(sheet);
   const added = rows.filter(r => r.isNew).map(r => r.name);
   if (added.length) console.log('Circle Structure: added ' + added.join(', ') + '.');

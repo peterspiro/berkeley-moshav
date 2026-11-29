@@ -341,20 +341,24 @@ function fillAboutForCircleDocs() {
 
 // Run once, in the editor (setupCircleStructure runs it too): builds new
 // circle docs every BUILD_EVERY_MINUTES, updates their Roles and structure
-// rows every day, brings the Circle Structure sheet's groups up to date
+// rows every day, adds recordings' links to them every
+// RECORDING_LINES_EVERY_HOURS (see recordings.gs), brings the Circle Structure sheet's groups up to date
 // every SYNC_EVERY_HOURS, and applies each edit of the sheet (once
 // setupCircleStructure has made it).
 function installTriggers() {
   const handlers = ['buildNewCircleDocs', 'updateRolesInCircleDocs', 'syncCircleStructureGroups',
-    'onCircleStructureEdit'];
+    'onCircleStructureEdit', 'addRecordingLines'];
   for (const t of ScriptApp.getProjectTriggers()) {
     if (handlers.includes(t.getHandlerFunction())) ScriptApp.deleteTrigger(t);
   }
   ScriptApp.newTrigger('buildNewCircleDocs').timeBased().everyMinutes(BUILD_EVERY_MINUTES).create();
   ScriptApp.newTrigger('updateRolesInCircleDocs').timeBased().everyDays(1)
     .atHour(ROLES_UPDATE_HOUR).create();
-  Logger.log('buildNewCircleDocs will run every ' + BUILD_EVERY_MINUTES + ' minutes, and ' +
-    'updateRolesInCircleDocs every day at ' + ROLES_UPDATE_HOUR + ':00.');
+  ScriptApp.newTrigger('addRecordingLines').timeBased()
+    .everyHours(RECORDING_LINES_EVERY_HOURS).create();
+  Logger.log('buildNewCircleDocs will run every ' + BUILD_EVERY_MINUTES + ' minutes, ' +
+    'updateRolesInCircleDocs every day at ' + ROLES_UPDATE_HOUR + ':00, and ' +
+    'addRecordingLines every ' + RECORDING_LINES_EVERY_HOURS + ' hour(s).');
   const sheetId = PropertiesService.getScriptProperties().getProperty(STRUCTURE_SHEET_KEY);
   if (sheetId) {
     ScriptApp.newTrigger('syncCircleStructureGroups').timeBased().everyHours(SYNC_EVERY_HOURS).create();
