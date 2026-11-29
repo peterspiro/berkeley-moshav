@@ -857,19 +857,26 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   the community sheet's Unassigned tab, and a group typed in its Group
   column moves it. Each run that processed a recording emails
   `calendaring-alerts@` a report of how each was assigned and what was
-  linked. Events are changed sending no email to their guests. Run by
-  hand, `backfillRecordings` does the same for older recordings, a month
-  at a time. Its rules are in
+  linked. Events are changed sending no email to their guests. A group's
+  recordings are published only while its Circle Structure row says Yes
+  under Publish recordings; otherwise they're held in an admin-only "Held
+  Meeting Recordings" sheet, with no event lines (clubs, which the Circle
+  Structure doesn't list, always are), and a change of setting moves them
+  either way. Run by hand, `backfillRecordings` does the same for older
+  recordings, a month at a time, and `syncPublishedRecordings` brings
+  every group in step with its setting. Its rules are in
   `group_meetings/recording_rules.gs`, tested under Node. It can create
   and edit only the files it made (the sheets), and only read others.
 
 - **`circle_agendas/`** builds each circle's agenda doc (on a timer, and a
   preview by hand from the Apps Script editor), is the web app behind the links in an agenda
   doc, and keeps the Circle Structure. See `circle_agendas/README.md`.
-  - **`circle_agendas/recordings.gs`** adds, hourly, a "Recording:" line
-    to each meeting's tab in a circle's agenda doc, from the circle's
-    recordings sheet that `group_meetings/recordings.gs` fills;
-    `addAllRecordingLines`, run by hand, does it for every older row.
+  - **`circle_agendas/recordings.gs`** keeps, hourly, the "Recording:"
+    lines in each meeting's tab of a circle's agenda doc in step with the
+    circle's recordings sheet that `group_meetings/recordings.gs` fills:
+    adding its rows' lines, and taking out those it doesn't list (as for
+    a group that stops publishing); `addAllRecordingLines`, run by hand,
+    does it for every older row.
   - **`circle_agendas/web_app.gs`** is the web app, deployed to run as
     `admin@` for anyone with a Google account: a link in
     an agenda doc names an action, the doc, and a meeting, and the web app

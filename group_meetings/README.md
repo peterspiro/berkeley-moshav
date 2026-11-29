@@ -132,7 +132,8 @@ user's account) whose files have all finished processing, and that's at
 least 5 minutes long (shorter ones are recording started by accident, or
 too short to be worth listing, and are skipped), and isn't an information session (any whose Zoom topic or
 event title says "information session" is left out), gets its share
-link and passcode put where members look. (Zoom usually finishes within an
+link put where members look (for a group's meeting, only if the group
+publishes its recordings: see "Publishing" below). (Zoom usually finishes within an
 hour or two of a meeting ending, so a link appears an hour or so after
 that.) Each is handled once:
 
@@ -150,7 +151,8 @@ that.) Each is handled once:
   one of the account's calendars organizes can be changed. The all-events
   calendar shows the line too.
 - **A sheet**: a row (when, its day of the week, title, link, length,
-  and, hidden, Zoom's ID for the recording, so none is listed twice), in
+  and, hidden, which event has its line, and Zoom's ID for the recording,
+  so none is listed twice), in
   - the group's **"<Group> Meeting Recordings"**, made in its Drive item
     (from its footer) when it first has a recording, so it's shared like
     the rest of the group's files; or
@@ -172,6 +174,32 @@ that.) Each is handled once:
 A circle's **agenda doc** gets the same line from its sheet, within the
 hour, added by `circle_agendas` (see `../circle_agendas/recordings.gs`),
 which already edits the agenda docs.
+
+**Publishing.** A group's recordings are published (its sheet, its
+events' lines, its agenda doc's lines) only while its row in the Circle
+Structure sheet says **Yes** under **Publish recordings** (a dropdown the
+Coordinating Circle can edit; empty means No; see
+`../circle_agendas/README.md`). Otherwise they're **held**:
+- listed in **"Held Meeting Recordings"**, a sheet in `admin@`'s own My
+  Drive that no member can open, with the group's address;
+- with no line on their calendar events, nor in their agenda docs;
+- in the report as HELD, with their links (it goes only to
+  `calendaring-alerts@`).
+
+Groups the Circle Structure doesn't list (clubs and the like) are always
+held. Community-wide meetings are always published. Held recordings stay
+shareable in Zoom, so a link someone already copied keeps working.
+
+When a group's setting changes, the next hourly run moves its rows (from
+the held sheet into its own sheet, made then; or from its sheet into the
+held sheet, trashing its sheet), and puts its events' lines back or takes
+them off, sending no email; `circle_agendas` then does the same to its
+agenda doc. The hourly run does this only once **`syncPublishedRecordings`**
+has been run by hand: that first run brings every group in step at once,
+taking back what was published before the column existed (every group
+starts at No). Run **`syncPublishedRecordingsDryRun`** before it to see
+what it would move, and from which events it would take lines. Rows from
+before the hidden event columns had their events found again from Zoom.
 
 **Permissions.** This project reads Drive and Docs, and can create and
 edit only the files it made itself (`drive.file`): it makes the sheets with
@@ -253,7 +281,8 @@ link is logged, and listed without one.
 - `event_rules.gs` — the rules themselves, with no Apps Script calls, tested
   under Node by `tests/test_group_meetings_rules.py`
 - `recordings.gs` — the recording links: Zoom's recordings, the events
-  and sheets they're added to, the report, and the backfill
+  and sheets they're added to, holding and publishing them, the report,
+  and the backfill
 - `recording_rules.gs` — the recording links' rules, with no Apps Script
   calls, tested under Node by `tests/test_recording_rules.py`
 - `appsscript.json` — advanced services and OAuth scopes

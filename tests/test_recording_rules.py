@@ -269,23 +269,44 @@ class TestFromZoom:
 
 class TestSheets:
     def test_row(self):
-        assert js("recordingRow(r, 'Title', 46000.5)", r=rec(minutes=65)) == [
-            46000.5, 46000.5, "Title", "https://zoom.us/rec/share/abc?pwd=p", "1:05", "uuid1"]
+        assert js("recordingRow(r, 'Title', 46000.5, null)", r=rec(minutes=65)) == [
+            46000.5, 46000.5, "Title", "https://zoom.us/rec/share/abc?pwd=p", "1:05", "", "",
+            "uuid1"]
         assert js("recordingRow(r, '', 1)[2]", r=rec()) == "Some meeting"
+        # The event with its line, in the hidden columns.
+        ref = {"calendarId": "c_fin@group.calendar.google.com", "eventId": "e1_20261101"}
+        assert js("recordingRow(r, 't', 1, ref).slice(5)", r=rec(), ref=ref) == [
+            "c_fin@group.calendar.google.com", "e1_20261101", "uuid1"]
 
     def test_unassigned_row(self):
-        assert js("unassignedRow(r, 'Potluck', 46000.5, 'no rule')", r=rec(minutes=65)) == [
+        assert js("unassignedRow(r, 'Potluck', 46000.5, 'no rule', null)", r=rec(minutes=65)) == [
             "", 46000.5, 46000.5, "Potluck", "https://zoom.us/rec/share/abc?pwd=p", "1:05",
-            "z@example.org", "no rule", "uuid1"]
+            "z@example.org", "no rule", "", "", "uuid1"]
+
+    def test_held_row(self):
+        ref = {"calendarId": "c_fin@group.calendar.google.com", "eventId": "e1"}
+        assert js("heldRow(r, 'Budget', 46000.5, 'finance@example.org', 'room', ref)",
+                  r=rec(minutes=65), ref=ref) == [
+            "finance@example.org", 46000.5, 46000.5, "Budget",
+            "https://zoom.us/rec/share/abc?pwd=p", "1:05", "z@example.org", "room",
+            "c_fin@group.calendar.google.com", "e1", "uuid1"]
+
+    def test_id_last_and_event_columns_hidden(self):
+        for headings in ("RECORDINGS_HEADINGS", "UNASSIGNED_HEADINGS", "HELD_HEADINGS"):
+            h = js(headings)
+            assert h[-1] == "Recording ID", headings
+            assert h[-3:] == js("HIDDEN_HEADINGS"), headings
 
     def test_headings_match_rows(self):
         assert js("RECORDINGS_HEADINGS.length") == len(js("recordingRow(r, 't', 1)", r=rec()))
         assert js("UNASSIGNED_HEADINGS.length") == \
             len(js("unassignedRow(r, 't', 1, 'why')", r=rec()))
+        assert js("HELD_HEADINGS.length") == \
+            len(js("heldRow(r, 't', 1, 'g@example.org', 'why')", r=rec()))
         assert "Passcode" not in js("RECORDINGS_HEADINGS.concat(UNASSIGNED_HEADINGS)")
 
     def test_day_follows_when(self):
-        for headings in ("RECORDINGS_HEADINGS", "UNASSIGNED_HEADINGS"):
+        for headings in ("RECORDINGS_HEADINGS", "UNASSIGNED_HEADINGS", "HELD_HEADINGS"):
             h = js(headings)
             assert h.index("Day") == h.index("When") + 1, headings
 
@@ -301,8 +322,9 @@ class TestSheets:
                 [46000.7, "Odd", "https://o", "", "", "T", "u3"]]
         out = js("relayOutRows(o, r, RECORDINGS_HEADINGS, MIN_RECORDING_MINUTES)", o=old, r=rows)
         # Day, which the old layout lacked, is taken from When.
-        assert out == {"rows": [[46000.5, 46000.5, "Long", "https://l", "1:05", "u1"],
-                                [46000.7, 46000.7, "Odd", "https://o", "", "u3"]], "dropped": 1}
+        assert out == {"rows": [[46000.5, 46000.5, "Long", "https://l", "1:05", "", "", "u1"],
+                                [46000.7, 46000.7, "Odd", "https://o", "", "", "", "u3"]],
+                       "dropped": 1}
 
     def test_relay_out_unassigned_and_short_rows(self):
         old = ["Group", "When", "Title", "Recording", "Passcode", "Length", "Zoom topic",
@@ -311,11 +333,24 @@ class TestSheets:
                 ["", 2, "B", "https://b", "2", "0:02", "T", "z@example.org", "w", "u2"]]
         out = js("relayOutRows(o, r, UNASSIGNED_HEADINGS, 5)", o=old, r=rows)
         assert out == {"rows": [["community", 1, 1, "A", "https://a", "0:30", "z@example.org",
-                                 "w", "u1"]], "dropped": 1}
+                                 "w", "", "", "u1"]], "dropped": 1}
         # A tab already up to date is unchanged.
         current = js("relayOutRows(UNASSIGNED_HEADINGS, r, UNASSIGNED_HEADINGS, 5)",
                      r=out["rows"])
         assert current == {"rows": out["rows"], "dropped": 0}
+
+    def test_published_addresses(self):
+        values = [["View the Circle Structure. Coordinating Circle: ..."],
+                  ["Group", "Parent", "Publish recordings", "Type", "Gather ID", "Address"],
+                  ["Finance Circle", "", "Yes", "circle", "1", "Finance@Example.org"],
+                  ["Garden Club", "", "No", "club", "2", "garden@example.org"],
+                  ["Audit", "", "", "working group", "3", "audit@example.org"],
+                  ["Tech", "", "yes", "circle", "4"],
+                  ["Meals Circle", "", " YES ", "circle", "5", "meals@example.org"]]
+        assert js("publishedAddresses(v)", v=values) == ["finance@example.org",
+                                                         "meals@example.org"]
+        assert js("publishedAddresses(v)", v=[["Group", "Address"], ["A", "a@example.org"]]) == []
+        assert js("publishedAddresses(undefined)") == []
 
     def test_sheet_serial(self):
         assert js("sheetSerial('1899-12-31T00:00:00')") == 1
@@ -373,6 +408,24 @@ class TestReport:
         assert "(already listed) (moved off the Unassigned tab)" in body
         assert "- Garden Club Meeting Recordings: https://s/fin" in body
 
+    def test_held_recordings(self):
+        held = {**self.ITEM, "title": "Budget", "held": True, "group": "Finance Circle",
+                "sheet": "Held Meeting Recordings", "sheetUrl": "https://s/held",
+                "event": "not linked, as it's held"}
+        r = self.report([self.ITEM, held, self.LOST])
+        assert r["subject"] == "3 Zoom recordings linked, 1 unassigned, 1 held"
+        body = r["body"]
+        # Unassigned, then held, then the rest.
+        assert body.index("Potluck") < body.index('"Budget"') < body.index('"Finance Circle"')
+        assert ("HELD: Held Meeting Recordings, as Finance Circle hasn't chosen to publish its "
+                "recordings (held in its Zoom room)") in body
+        # Its link is shown, as the report goes only to the alert address.
+        assert body.count("Recording: https://zoom.us/rec/share/abc") == 3
+        assert "until its group's Publish recordings is Yes" in body
+        plain = self.report([self.ITEM])
+        assert "HELD:" not in plain["body"] and "Held Meeting Recordings" not in plain["body"]
+        assert "held" not in plain["subject"]
+
     def test_describe_rule(self):
         assert js("describeRule('keyword')") == \
             ('its title says "listening session" or "ask me anything" or "ask anything" or '
@@ -428,6 +481,15 @@ def test_circle_agendas_finds_the_sheets_group_meetings_makes():
     assert f"const RECORDINGS_SHEET_TAB = '{tab}';" in theirs
     for heading in ("When", "Recording"):
         assert f"'{heading}'" in ours and f"col('{heading}')" in theirs
+
+
+def test_both_projects_name_the_publish_column_alike():
+    ours = (DIR / "recording_rules.gs").read_text()
+    theirs = (DIR.parent / "circle_agendas" / "structure.gs").read_text()
+    for name in ("PUBLISH_HEADING", "STRUCTURE_SHEET_NAME", "STRUCTURE_TAB_NAME"):
+        value = re.search(rf"const {name} = '([^']+)';", ours).group(1)
+        assert f"const {name} = '{value}';" in theirs, name
+    assert "['address', 'Address']" in theirs
 
 
 def test_shared_drive_matches_python():

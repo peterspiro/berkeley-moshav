@@ -44,9 +44,29 @@ const UNASSIGNED_TAB = 'Unassigned';
 // The link plays without a passcode, so there's no Passcode column.
 // When and Day hold the same date and time, shown as the date and time
 // and as the day of the week, so the dates line up.
-const RECORDINGS_HEADINGS = ['When', 'Day', 'Title', 'Recording', 'Length', 'Recording ID'];
+// The last three, hidden, say which calendar event (its organizer's
+// calendar and its ID) has the recording's line, so it can be taken off
+// or put back, and which recording the row is (Zoom's ID), so none is
+// listed twice; the ID is always last.
+const RECORDINGS_HEADINGS = ['When', 'Day', 'Title', 'Recording', 'Length', 'Event calendar',
+                             'Event ID', 'Recording ID'];
 const UNASSIGNED_HEADINGS = ['Group', 'When', 'Day', 'Title', 'Recording', 'Length', 'Zoom user',
-                             'Why', 'Recording ID'];
+                             'Why', 'Event calendar', 'Event ID', 'Recording ID'];
+// The admin account's own sheet of the recordings of groups that haven't
+// chosen to publish them (see publishedAddresses): Group is the group's
+// address.
+const HELD_SHEET_NAME = 'Held Meeting Recordings';
+const HELD_TAB = 'Held';
+const HELD_HEADINGS = ['Group', 'When', 'Day', 'Title', 'Recording', 'Length', 'Zoom user', 'Why',
+                       'Event calendar', 'Event ID', 'Recording ID'];
+const HIDDEN_HEADINGS = ['Event calendar', 'Event ID', 'Recording ID'];
+// In the Circle Structure sheet (circle_agendas/structure.gs): the column
+// saying whether a group's recordings are published, and the one with the
+// group's address, and the sheet's name.
+const PUBLISH_HEADING = 'Publish recordings';
+const STRUCTURE_ADDRESS_HEADING = 'Address';
+const STRUCTURE_SHEET_NAME = 'Circle Structure (editing)';
+const STRUCTURE_TAB_NAME = 'Groups';
 const UNASSIGNED_WHY_COLUMN = UNASSIGNED_HEADINGS.indexOf('Why');
 
 /**
@@ -155,6 +175,13 @@ function formatLength(minutes) {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }
 
+/** A Held tab's row (HELD_HEADINGS; see rowValues): the group's address,
+ * and why it's held. */
+function heldRow(rec, title, when, groupEmail, why, ref) {
+  return rowFor(HELD_HEADINGS, Object.assign(rowValues(rec, title, when, ref),
+                                             { Group: groupEmail, Why: why }));
+}
+
 /** The minutes in a Length cell's "h:mm" ("1:05" -> 65), or null if it
  * isn't one. */
 function lengthMinutes(text) {
@@ -211,6 +238,25 @@ function overrideDestination(text, groups) {
     if (names.some(n => normalizeTitle(n) === t)) return g.audience ? COMMUNITY : g.email;
   }
   return null;
+}
+
+/**
+ * The addresses of the groups whose recordings are published: those whose
+ * Circle Structure sheet row (values: the sheet's rows, from the Sheets
+ * API) says Yes (in any case) under PUBLISH_HEADING, by the address under
+ * STRUCTURE_ADDRESS_HEADING; the heading row is found by those two
+ * headings, wherever it is. [] if there's none.
+ */
+function publishedAddresses(values) {
+  const rows = values || [];
+  const head = rows.findIndex(r => (r || []).includes(PUBLISH_HEADING) &&
+                                   (r || []).includes(STRUCTURE_ADDRESS_HEADING));
+  if (head < 0) return [];
+  const publish = rows[head].indexOf(PUBLISH_HEADING);
+  const address = rows[head].indexOf(STRUCTURE_ADDRESS_HEADING);
+  return rows.slice(head + 1)
+    .filter(r => /^\s*y/i.test(String((r || [])[publish] || '')) && (r || [])[address])
+    .map(r => lower(String(r[address]).trim()));
 }
 
 /**
@@ -274,18 +320,17 @@ function recordingReady(m) {
   return files.length > 0 && files.every(f => !f.status || lower(f.status) === 'completed');
 }
 
-/** A Recordings tab's row (RECORDINGS_HEADINGS): when (a sheet's date
- * serial number, see sheetSerial) twice, for When and Day, then title,
- * link, length, ID. */
-function recordingRow(rec, title, when) {
-  return [when, when, title || rec.topic || '(untitled)', rec.url, formatLength(rec.minutes),
-          rec.id];
+/** A Recordings tab's row (RECORDINGS_HEADINGS; see rowValues). */
+function recordingRow(rec, title, when, ref) {
+  return rowFor(RECORDINGS_HEADINGS, rowValues(rec, title, when, ref));
 }
 
 /**
  * The email about a run's recordings: { to, subject, body }. items: [{
  * title, when, topic, host, url, rule (categorizeRecording's), sheet (its
- * name), sheetUrl, unassigned, moved (moved off the Unassigned tab),
+ * name), sheetUrl, unassigned, held (its group hasn't chosen to publish:
+ * group names it), moved (true: moved off the Unassigned tab; or a
+ * sentence saying why it moved),
  * event (what happened to its calendar event, or null), eventUrl (the
  * event's link in Google Calendar, or null) }]. Agenda docs
  * get their lines from circle_agendas, which the email says.
@@ -293,17 +338,22 @@ function recordingRow(rec, title, when) {
  * recordings come first, with how to assign them.
  */
 function recordingsReport(items, opts) {
-  const sorted = items.filter(i => i.unassigned).concat(items.filter(i => !i.unassigned));
+  const sorted = items.filter(i => i.unassigned)
+    .concat(items.filter(i => i.held && !i.unassigned), items.filter(i => !i.unassigned && !i.held));
   const unassigned = items.filter(i => i.unassigned).length;
+  const held = items.filter(i => i.held).length;
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const lines = sorted.map(i => {
     const out = [`- "${i.title}", ${i.when}`];
     if (i.unassigned) {
       out.push(`  UNASSIGNED: ${i.sheet} (${describeRule(i.rule)})`,
                `  Zoom topic: ${i.topic || '(none)'}; Zoom user: ${i.host}`);
+    } else if (i.held) {
+      out.push(`  HELD: ${i.sheet}, as ${i.group} hasn't chosen to publish its recordings ` +
+               `(${i.moved ? i.moved : describeRule(i.rule)})`);
     } else {
-      out.push(`  Sheet: ${i.sheet} (${i.moved ? 'moved off the Unassigned tab'
-                                               : describeRule(i.rule)})`);
+      out.push(`  Sheet: ${i.sheet} (${i.moved === true ? 'moved off the Unassigned tab'
+                                               : i.moved || describeRule(i.rule)})`);
     }
     if (i.event) out.push(`  Calendar event: ${i.event}`);
     if (i.eventUrl) out.push(`  Event: ${i.eventUrl}`);
@@ -323,11 +373,14 @@ function recordingsReport(items, opts) {
   return {
     to: opts.alertEmail,
     subject: `${opts.backfill ? 'Recordings backfill: ' : ''}${plural(items.length, 'Zoom recording')} ` +
-      `linked` + (unassigned ? `, ${unassigned} unassigned` : ''),
+      `linked` + (unassigned ? `, ${unassigned} unassigned` : '') + (held ? `, ${held} held` : ''),
     body:
       `Hi,\n\n` +
       `${opts.backfill ? 'This run of the recordings backfill' : 'This hour\'s run'} ` +
-      `processed ${plural(items.length, 'recording')}:\n\n${lines.join('\n')}${how}\n\n` +
+      `processed ${plural(items.length, 'recording')}:\n\n${lines.join('\n')}${how}` +
+      (held ? `\n\nA held recording is in the admin account's ${HELD_SHEET_NAME} sheet, with no ` +
+              `line on its event or in its agenda doc, until its group's ${PUBLISH_HEADING} is ` +
+              `Yes in the Circle Structure sheet.` : '') + `\n\n` +
       `The sheets:\n${sheets.map(s => `- ${s.name}: ${s.url}`).join('\n')}\n\n` +
       `A circle's agenda doc gets the links in its sheet within the hour, in the tab of ` +
       `each meeting's date.\n\n` +
@@ -389,6 +442,24 @@ function relayOutRows(oldHeadings, rows, headings, minMinutes) {
   return { rows: out, dropped };
 }
 
+/** A row under headings, from values by heading ('' for any missing). */
+function rowFor(headings, values) {
+  return headings.map(h => (values[h] === undefined || values[h] === null ? '' : values[h]));
+}
+
+/** A recording's values by heading, for a row: When and Day (when, a
+ * sheet's date serial number, see sheetSerial), Title (the event's, else
+ * the Zoom topic), Recording, Length, Zoom user, Recording ID, and ref's
+ * (the calendar event with its line: { calendarId, eventId }, or null)
+ * Event calendar and Event ID. */
+function rowValues(rec, title, when, ref) {
+  return {
+    When: when, Day: when, Title: title || rec.topic || '(untitled)', Recording: rec.url,
+    Length: formatLength(rec.minutes), 'Zoom user': rec.host, 'Recording ID': rec.id,
+    'Event calendar': ref ? ref.calendarId : '', 'Event ID': ref ? ref.eventId : '',
+  };
+}
+
 /** A local date and time ('yyyy-MM-ddTHH:mm:ss', in the sheet's time
  * zone) as a sheet's serial number: days since 1899-12-30. */
 function sheetSerial(localIso) {
@@ -400,11 +471,11 @@ function titleWords(title) {
   return lower(plainText(title || '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
-/** An Unassigned tab's row (UNASSIGNED_HEADINGS): an empty Group, then
- * when twice (When and Day), title, link, length, Zoom user, why, ID. */
-function unassignedRow(rec, title, when, why) {
-  const [, , , url, length, id] = recordingRow(rec, title, when);
-  return ['', when, when, title || rec.topic || '(untitled)', url, length, rec.host, why, id];
+/** An Unassigned tab's row (UNASSIGNED_HEADINGS; see rowValues): an
+ * empty Group, and why no rule placed it. */
+function unassignedRow(rec, title, when, why, ref) {
+  return rowFor(UNASSIGNED_HEADINGS, Object.assign(rowValues(rec, title, when, ref),
+                                                   { Group: '', Why: why }));
 }
 
 /** A Zoom recording UUID as a path segment: one starting with "/" or

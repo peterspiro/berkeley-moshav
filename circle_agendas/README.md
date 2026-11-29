@@ -342,20 +342,25 @@ already made (see the plan).
 ## Recording lines
 
 `group_meetings` lists each Zoom recording of a group's meetings in the
-group's "<Group> Meeting Recordings" sheet, in its Drive folder (see
-`../group_meetings/README.md`). Every hour, **`addRecordingLines`**
-(`recordings.gs`) gives each built circle doc the sheet's rows of the last
-14 days: a `Recording: <link>` line, linked, below the "Time"
-line of the meeting's tab, the one titled with the recording's date. Looking
-back 14 days means a tab added a few days after the meeting still gets its
-line. A tab that already links the recording is left alone, and a date is
-skipped if the doc has more than one tab with that title, or the circle's
-calendar more than one meeting that day, since the recording could be
-either's.
+group's "<Group> Meeting Recordings" sheet, in its Drive folder, while the
+group publishes its recordings (its **Publish recordings** is Yes in the
+Circle Structure sheet); otherwise it holds them in a sheet of its own,
+and the group has no sheet (see `../group_meetings/README.md`). Every hour,
+**`addRecordingLines`** (`recordings.gs`) keeps each built circle doc's
+lines in step with its circle's sheet:
+- the sheet's rows of the last 14 days get a `Recording: <link>` line,
+  linked, below the "Time" line of the meeting's tab, the one titled with
+  the recording's date (looking back 14 days means a tab added a few days
+  after the meeting still gets its line); a tab that already links the
+  recording is left alone, and a date is skipped if the doc has more than
+  one tab with that title, or the circle's calendar more than one meeting
+  that day, since the recording could be either's;
+- in a doc with recording lines, a line whose recording the sheet doesn't
+  list (or that has no sheet, as the group doesn't publish) is taken out.
 
-After `group_meetings`' backfill has listed older recordings, run
-**`addAllRecordingLines`** in the editor to add every row's line, however
-old. It can be run again: rows already linked are skipped.
+After `group_meetings`' backfill, or its `syncPublishedRecordings`, run
+**`addAllRecordingLines`** in the editor to do it for every row and every
+doc, however old. It can be run again: lines already right are left alone.
 
 The sheet is found by the Drive property `group_meetings` gives it (the
 group's address); `tests/test_recording_rules.py` checks the two projects
@@ -379,10 +384,11 @@ the sheet's editors, which in a shared drive can't. It has three parts:
   group’s Parent here to move it within the structure.", "View the Circle
   Structure" linking the doc. The Coordinating Circle
   (`coordinating-circle@`, `STRUCTURE_EDITORS`) can edit
-  only its **Parent** column: everything else is protected, editable only by
+  only its **Parent** and **Publish recordings** columns: everything else is
+  protected, editable only by
   `admin@`, which the script runs as. (So can anyone with edit access to the
   whole Shared Drive, its members with a Contributor role or above, as only
-  the Parent column isn't protected.) Each Parent cell is a dropdown of the groups the
+  those two columns aren't protected.) Each Parent cell is a dropdown of the groups the
   row may be under: a circle under a circle, a working group under a circle
   or working group, leaving out the group itself and the groups beneath it.
   Full Community (`ROOT_GROUP_NAME`) is always at the top. The columns, in
@@ -393,7 +399,11 @@ the sheet's editors, which in a shared drive can't. It has three parts:
   folder** and **Agenda doc** (links), one column for
   each role in the agenda doc's Roles table (**Leader**, **Secretary**,
   **Facilitator**, **Feedback Link**: who its Name dropdown shows, read
-  hourly), **Type** (Circle or Working Group, from the name of the group's
+  hourly), **Publish recordings** (a Yes/No dropdown, empty meaning No:
+  whether `group_meetings` publishes the group's Zoom recordings, in its
+  sheet, on its calendar events, and in its agenda doc; the script keeps
+  what's chosen, and the column is added to a sheet laid out before it),
+  **Type** (Circle or Working Group, from the name of the group's
   Drive folder, or else of the group: one ending in "Circle" is a circle's,
   and one ending in "Working Group", "Work Group", "Team", or "Pod" a
   working group's, perhaps followed by something in brackets, such as the
