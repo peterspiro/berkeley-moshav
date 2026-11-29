@@ -32,6 +32,10 @@ const ALSO_INVITE_RE = /^Also invite:(.*)$/m;
 const ADMIN_NAME_RE = /\s+Admins\s*$/i;
 const MEETING_ID_IN_URL_RE = /\/j\/(\d+)/;
 const ANY_ZOOM_ID_RE = /zoom\.us\/j\/(\d+)/g;
+// A request that failed in passing (Apps Script's own words for a network
+// failure, or a server's), worth trying again.
+const TEMPORARY_FETCH_ERROR_RE =
+  /address unavailable|dns error|timed out|timeout|service (is currently )?unavailable|try again|connection (reset|refused|closed)|bad gateway|empty response/i;
 const OTHER_MEETING_LINK_RE = /(?:[\w.-]*zoom\.us\/j\/\d+|meet\.google\.com\/[a-z-]+)/gi;
 
 const BASE64_ALPHABET =
@@ -364,6 +368,15 @@ function isInvitationCopy(event, calendarId, managedCalendarIds) {
   const organizer = lower((event.organizer || {}).email);
   if (!organizer || organizer === lower(calendarId)) return false;
   return !managedCalendarIds.some(id => lower(id) === organizer);
+}
+
+/** True if a request's failure (the exception's message, or the HTTP
+ * status it got) is worth trying again: a network failure in passing
+ * (TEMPORARY_FETCH_ERROR_RE), too many requests (429), or a server error
+ * (5xx). */
+function isTemporaryFetchError(messageOrStatus) {
+  if (typeof messageOrStatus === 'number') return messageOrStatus === 429 || messageOrStatus >= 500;
+  return TEMPORARY_FETCH_ERROR_RE.test(String(messageOrStatus || ''));
 }
 
 /** "A", "A and B", "A, B and C". */

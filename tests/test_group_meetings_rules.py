@@ -1151,3 +1151,14 @@ class TestAlsoInvite:
         change = patch({"summary": "Town hall [no invite]"}, self.CTX)
         assert change["patch"]["attendees"] == [{"email": ALL_EVENTS}]
         assert change["sendUpdates"] == "none"
+
+
+def test_temporary_fetch_errors():
+    assert js("""[isTemporaryFetchError('Exception: Address unavailable: https://api.zoom.us/v2/users'),
+                isTemporaryFetchError('DNS error: api.zoom.us'),
+                isTemporaryFetchError('Timeout: https://zoom.us/oauth/token'),
+                isTemporaryFetchError(429), isTemporaryFetchError(503),
+                isTemporaryFetchError('Zoom GET /users failed (401): invalid token'),
+                isTemporaryFetchError(401), isTemporaryFetchError(404),
+                isTemporaryFetchError(undefined)]""") == [
+        True, True, True, True, True, False, False, False, False]
