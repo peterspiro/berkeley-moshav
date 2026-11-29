@@ -149,8 +149,8 @@ that.) Each is handled once:
   the all-events calendar or another calendar `admin@` owns. Only an event
   one of the account's calendars organizes can be changed. The all-events
   calendar shows the line too.
-- **A sheet**: a row (when, title, link, length, and, hidden, Zoom's ID
-  for the recording, so none is listed twice), in
+- **A sheet**: a row (when, its day of the week, title, link, length,
+  and, hidden, Zoom's ID for the recording, so none is listed twice), in
   - the group's **"<Group> Meeting Recordings"**, made in its Drive item
     (from its footer) when it first has a recording, so it's shared like
     the rest of the group's files; or
@@ -164,8 +164,8 @@ that.) Each is handled once:
   write fits every column to its text but Recording, which has a fixed
   width (long links are cut off at its edge).
 
-  A sheet laid out before (with Passcode and Zoom topic columns) is laid
-  out afresh the next time a run writes to it, also leaving out recordings
+  A sheet laid out before (with Passcode and Zoom topic columns, or
+  without Day) is laid out afresh the next time a run writes to it, also leaving out recordings
   under 5 minutes. To do every sheet at once, run
   **`tidyRecordingSheets`** from the editor.
 

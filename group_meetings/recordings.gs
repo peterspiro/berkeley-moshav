@@ -187,7 +187,7 @@ function backfillRecordingsDryRun() {
 }
 
 /** Requests giving a tab's columns their formats, below the headings:
- * plain (not bold) text, When as a date and time, and lengths and IDs as text (so "1:05" stays as
+ * plain (not bold) text, When as a date and time, Day as its weekday, and lengths and IDs as text (so "1:05" stays as
  * written); and their widths: each fit to its text but Recording, a fixed
  * width with long links cut off at its edge. Made again after rows are
  * added, which may be past the formatted ones, or longer. */
@@ -206,7 +206,8 @@ function columnFormatRequests(sheetId, headings) {
     { repeatCell: { range: { sheetId, startRowIndex: 1 },
                     cell: { userEnteredFormat: { textFormat: { bold: false } } },
                     fields: 'userEnteredFormat.textFormat.bold' } },
-    format('When', { type: 'DATE_TIME', pattern: 'ddd yyyy-mm-dd h:mm am/pm' }),
+    format('When', { type: 'DATE_TIME', pattern: 'yyyy-mm-dd h:mm am/pm' }),
+    format('Day', { type: 'DATE', pattern: 'ddd' }),
     ...['Length', 'Recording ID'].map(h => format(h, { type: 'TEXT' })),
     { repeatCell: { range: range('Recording'), cell: { userEnteredFormat: { wrapStrategy: 'CLIP' } },
                     fields: 'userEnteredFormat.wrapStrategy' } },

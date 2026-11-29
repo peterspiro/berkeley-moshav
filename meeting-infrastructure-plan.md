@@ -369,7 +369,7 @@ downloaded, so Apps Script's size limits don't matter.
     the recording's start (from 45 minutes before the event to its end).
     Since the all-events calendar is a guest of these events, the line shows
     there too; that's fine, as few members subscribe to it.
-  - **in a Google Sheet**: a row (date and time, title, link, length, and
+  - **in a Google Sheet**: a row (date and time, weekday, title, link, length, and
     Zoom's ID for the recording, hidden, so no recording is listed twice),
     its columns fit to their text but the link's. `tidyRecordingSheets`
     lays out sheets of an earlier layout afresh, leaving out short

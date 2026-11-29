@@ -42,9 +42,11 @@ const UNASSIGNED_TAB = 'Unassigned';
 // Each tab's columns; the last, Zoom's ID for the recording, is hidden.
 // Title is the calendar event's, if one was found, else the Zoom topic.
 // The link plays without a passcode, so there's no Passcode column.
-const RECORDINGS_HEADINGS = ['When', 'Title', 'Recording', 'Length', 'Recording ID'];
-const UNASSIGNED_HEADINGS = ['Group', 'When', 'Title', 'Recording', 'Length', 'Zoom user', 'Why',
-                             'Recording ID'];
+// When and Day hold the same date and time, shown as the date and time
+// and as the day of the week, so the dates line up.
+const RECORDINGS_HEADINGS = ['When', 'Day', 'Title', 'Recording', 'Length', 'Recording ID'];
+const UNASSIGNED_HEADINGS = ['Group', 'When', 'Day', 'Title', 'Recording', 'Length', 'Zoom user',
+                             'Why', 'Recording ID'];
 const UNASSIGNED_WHY_COLUMN = UNASSIGNED_HEADINGS.indexOf('Why');
 
 /**
@@ -273,9 +275,11 @@ function recordingReady(m) {
 }
 
 /** A Recordings tab's row (RECORDINGS_HEADINGS): when (a sheet's date
- * serial number, see sheetSerial), title, link, length, ID. */
+ * serial number, see sheetSerial) twice, for When and Day, then title,
+ * link, length, ID. */
 function recordingRow(rec, title, when) {
-  return [when, title || rec.topic || '(untitled)', rec.url, formatLength(rec.minutes), rec.id];
+  return [when, when, title || rec.topic || '(untitled)', rec.url, formatLength(rec.minutes),
+          rec.id];
 }
 
 /**
@@ -362,12 +366,15 @@ function recurringTitleIndex(entries) {
 /**
  * A tab's rows, read under oldHeadings, rewritten under headings: each
  * column taken from the old one of the same heading ('' if there's none,
- * so Passcode and Zoom topic columns are dropped), and rows whose Length is
+ * so Passcode and Zoom topic columns are dropped; Day, if the old layout
+ * had none, from When), and rows whose Length is
  * under minMinutes left out. Returns { rows, dropped (how many were left
  * out) }.
  */
 function relayOutRows(oldHeadings, rows, headings, minMinutes) {
-  const from = headings.map(h => oldHeadings.indexOf(h));
+  // A layout without Day takes it from When.
+  const from = headings.map(h => (h === 'Day' && !oldHeadings.includes('Day')
+    ? oldHeadings.indexOf('When') : oldHeadings.indexOf(h)));
   const length = oldHeadings.indexOf('Length');
   const out = [];
   let dropped = 0;
@@ -394,10 +401,10 @@ function titleWords(title) {
 }
 
 /** An Unassigned tab's row (UNASSIGNED_HEADINGS): an empty Group, then
- * when, title, link, length, Zoom user, why, ID. */
+ * when twice (When and Day), title, link, length, Zoom user, why, ID. */
 function unassignedRow(rec, title, when, why) {
-  const [, , url, length, id] = recordingRow(rec, title, when);
-  return ['', when, title || rec.topic || '(untitled)', url, length, rec.host, why, id];
+  const [, , , url, length, id] = recordingRow(rec, title, when);
+  return ['', when, when, title || rec.topic || '(untitled)', url, length, rec.host, why, id];
 }
 
 /** A Zoom recording UUID as a path segment: one starting with "/" or
