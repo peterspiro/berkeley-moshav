@@ -289,7 +289,8 @@ function recordingRow(rec, title, when) {
  * The email about a run's recordings: { to, subject, body }. items: [{
  * title, when, topic, host, url, rule (categorizeRecording's), sheet (its
  * name), sheetUrl, unassigned, moved (moved off the Unassigned tab),
- * event (what happened to its calendar event, or null) }]. Agenda docs
+ * event (what happened to its calendar event, or null), eventUrl (the
+ * event's link in Google Calendar, or null) }]. Agenda docs
  * get their lines from circle_agendas, which the email says.
  * opts: { alertEmail, backfill (true for a backfill run's) }. Unassigned
  * recordings come first, with how to assign them.
@@ -308,6 +309,7 @@ function recordingsReport(items, opts) {
                                                : describeRule(i.rule)})`);
     }
     if (i.event) out.push(`  Calendar event: ${i.event}`);
+    if (i.eventUrl) out.push(`  Event: ${i.eventUrl}`);
     out.push(`  Recording: ${i.url || '(no share link: is sharing on in Zoom?)'}`);
     return out.join('\n');
   });

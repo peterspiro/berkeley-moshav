@@ -212,8 +212,8 @@ emails `calendaring-alerts@` one report: for each recording, the sheet it
 went to and why (held in its room, its event invites the group, its title
 matches a recurring meeting's or holds the group's name, a keyword, or why
 it's unassigned), and what happened to its calendar event (link added,
-already linked, no event found, ...), with the unassigned ones first, and
-links to the sheets.
+already linked, no event found, ...), with a link to the event, the
+unassigned ones first, and links to the sheets.
 
 **No emails to guests.** Every change to an event is made with the
 Calendar API's `sendUpdates: none`, which sends no update to any guest,

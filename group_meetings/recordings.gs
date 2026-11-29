@@ -448,6 +448,7 @@ function processRecording(m, host, ctx, opts) {
     title, when, topic: rec.topic, host: rec.host, url: rec.url, rule: listed.rule,
     sheet: listed.sheet + (listed.added ? '' : ' (already listed)'), sheetUrl: listed.sheetUrl,
     unassigned: listed.key === UNASSIGNED, event: eventResult,
+    eventUrl: (event && event.htmlLink) || null,
   };
 }
 

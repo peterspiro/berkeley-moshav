@@ -312,10 +312,11 @@ class TestReport:
     ITEM = {"title": "Finance Circle", "when": "Sat Oct 31, 7:05 PM\u20138:05 PM", "topic": "F",
             "host": "z@example.org", "url": "https://zoom.us/rec/share/abc", "rule": "room",
             "sheet": "Finance Circle Meeting Recordings", "sheetUrl": "https://s/fin",
-            "unassigned": False, "event": "link added"}
+            "unassigned": False, "event": "link added",
+            "eventUrl": "https://calendar.example/e"}
     LOST = {**ITEM, "title": "Potluck", "rule": "no rule matched its title", "unassigned": True,
             "sheet": "Community Meeting Recordings, Unassigned tab", "sheetUrl": "https://s/com",
-            "event": "no event found"}
+            "event": "no event found", "eventUrl": None}
 
     def report(self, items, backfill=False):
         return js("recordingsReport(items, {alertEmail: 'a@example.org', backfill: b})",
@@ -327,7 +328,7 @@ class TestReport:
         assert r["subject"] == "1 Zoom recording linked"
         body = r["body"]
         assert "Sheet: Finance Circle Meeting Recordings (held in its Zoom room)" in body
-        assert "Calendar event: link added" in body
+        assert "Calendar event: link added\n  Event: https://calendar.example/e" in body
         assert "agenda doc gets the links" in body
         assert "- Finance Circle Meeting Recordings: https://s/fin" in body
         assert "Group column" not in body
