@@ -809,7 +809,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   any "Zoom link to follow" line, and the group and the all-events calendar as guests, unless it's marked `[no zoom]`
   or has another meeting link typed in (then it gets only the guests).
   An event of a group with a circle agenda doc also gets a link to the doc,
-  removed again if the doc is trashed or deleted. An event marked
+  once the doc has been built (it has a "Circle Info" tab), removed again
+  if the doc is trashed or deleted. An event marked
   `[no invite]` doesn't get the group as a guest, nor a reminder unless it
   has a reminder tag.
   A community calendar (one whose admin group's footer names an audience)
@@ -870,7 +871,10 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
 
 - **`circle_agendas/`** builds each circle's agenda doc (on a timer, and a
   preview by hand from the Apps Script editor), is the web app behind the links in an agenda
-  doc, and keeps the Circle Structure. See `circle_agendas/README.md`.
+  doc, and keeps the Circle Structure. See `circle_agendas/README.md`. It
+  can read Drive and edit any doc or spreadsheet, but can delete, move, or
+  share only the files it made, so it keeps each agenda doc's state and
+  layout version in its Script Properties rather than on the doc.
   - **`circle_agendas/recordings.gs`** keeps, hourly, the "Recording:"
     lines in each meeting's tab of a circle's agenda doc in step with the
     circle's recordings sheet that `group_meetings/recordings.gs` fills:
@@ -903,7 +907,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     created empty and labelled "new" is built, gets its group's name,
     calendar, email address, Drive folder, and place in the Circle
     Structure in About this circle, and is
-    relabelled "built", with its layout version. On the same timer, it
+    marked "built", with its layout version (in Script Properties, not on
+    the doc). On the same timer, it
     applies any change to the Circle Structure (see `structure.gs`), and puts
     back the Parent Circle and Sub-Circles rows of each doc changed since
     if they no longer say what they should. Below

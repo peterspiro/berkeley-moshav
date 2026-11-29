@@ -122,24 +122,33 @@ const REMINDER_EXPLAIN_DAYS = 3;
 // across "<key>#0", "<key>#1", ..., with the number of parts in "<key>#n".
 const PROPERTY_CHUNK = 8000;
 
+// Every state a circle agenda doc's Drive label (circleAgendaState) can
+// hold: "new", from util/circle_agenda_docs.py, or one that
+// circle_agendas/circle_docs.gs wrote there before it kept docs' states
+// itself (AGENDA_DRIVE_STATES there).
+const AGENDA_DOC_STATES = ['new', 'building', 'built', 'not empty'];
+
 /**
- * Each built circle agenda doc's ID, by the group address it's labelled
- * with (see circle_agendas/circle_docs.gs and util/circle_agenda_docs.py;
- * the label may hold an alias of the group's address). Its events get a
- * link to it.
+ * The IDs of the circle agenda docs labelled with each group address (see
+ * circle_agendas/circle_docs.gs and util/circle_agenda_docs.py; the label
+ * may hold an alias of the group's address): {address: [doc ID]}. Those
+ * docs include ones not built yet, or never to be: their state is kept by
+ * the circle_agendas project, where this one can't read it, so
+ * refreshGroups links only a doc that readAgendaDoc finds built.
  */
 function agendaDocsByAddress() {
   const docs = {};
+  const state = s => `properties has { key='circleAgendaState' and value='${s}' }`;
+  const q = '(' + AGENDA_DOC_STATES.map(state).join(' or ') + ') and trashed = false';
   let pageToken;
   do {
     const resp = Drive.Files.list({
-      q: "properties has { key='circleAgendaState' and value='built' } and trashed = false",
-      corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
+      q, corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
       fields: 'nextPageToken,files(id,properties)', pageToken,
     });
     for (const f of resp.files || []) {
       const address = ((f.properties || {}).circleAgendaGroup || '').toLowerCase();
-      if (address) docs[address] = f.id;
+      if (address) (docs[address] = docs[address] || []).push(f.id);
     }
     pageToken = resp.nextPageToken;
   } while (pageToken);
@@ -468,6 +477,26 @@ function managedCalendarIds(groups) {
 }
 
 /**
+ * A group's agenda doc, if it's been built (see builtAgendaTab):
+ * { agendaUrl, reminders }, reminders being the text of the Remind before
+ * meetings row in About this circle (null if the doc has no such row, as
+ * docs built before it don't). Null if it hasn't been built. If the doc
+ * can't be read, what the group (previous) had before is kept: the doc, if
+ * it was the group's doc then, and its reminder setting.
+ */
+function readAgendaDoc(docId, previous) {
+  const agendaUrl = `https://docs.google.com/document/d/${docId}/edit`;
+  try {
+    const tab = builtAgendaTab(Docs.Documents.get(docId, { includeTabsContent: true }));
+    return tab ? { agendaUrl, reminders: docRowValue(tab, REMINDER_ROW_LABEL) } : null;
+  } catch (err) {
+    console.error(`Couldn't read agenda doc ${docId}: ${err}`);
+    if (!previous || previous.agendaUrl !== agendaUrl) return null;
+    return { agendaUrl, reminders: previous.reminders !== undefined ? previous.reminders : null };
+  }
+}
+
+/**
  * If RULES_VERSION changed since the last run, drop every calendar's sync
  * token, so this run handles every upcoming event (adding whatever the new
  * rules add) rather than only changed ones. Those changes send no email:
@@ -548,14 +577,17 @@ function refreshGroups() {
       const links = parseFooter(footer);
       if (links.calendarId) {
         const addresses = [g.email, ...(g.aliases || [])].map(a => a.toLowerCase());
-        const docId = addresses.map(a => agendaDocs[a]).find(Boolean);
         const email = g.email.toLowerCase();
         const aliases = (g.aliases || []).map(a => a.toLowerCase());
         const group = Object.assign({ email, name: g.name, aliases }, links);
         if (links.audience) group.calendarName = adminCalendarName(g.name);
-        if (docId) {
-          group.agendaUrl = `https://docs.google.com/document/d/${docId}/edit`;
-          group.reminders = reminderSetting(docId, previous.get(email));
+        let agenda = null;
+        for (const docId of addresses.flatMap(a => agendaDocs[a] || [])) {
+          agenda = readAgendaDoc(docId, previous.get(email));
+          if (agenda) break;
+        }
+        if (agenda) {
+          Object.assign(group, agenda);
         } else {
           Object.assign(group, staleAgendaDoc(previous.get(email)));
         }
@@ -646,20 +678,6 @@ function refreshZoomUserNames() {
   }
   setJson(PROP_ZOOM_USER_NAMES, names);
   return names;
-}
-
-/**
- * The text of the Remind before meetings row in About this circle in a group's
- * agenda doc (null if the doc has no such row, as docs built before it
- * don't). If the doc can't be read, what the group had before is kept.
- */
-function reminderSetting(docId, previous) {
-  try {
-    return docRowValue(Docs.Documents.get(docId), REMINDER_ROW_LABEL);
-  } catch (err) {
-    console.error(`Couldn't read the reminder setting in agenda doc ${docId}: ${err}`);
-    return previous && previous.reminders !== undefined ? previous.reminders : null;
-  }
 }
 
 /** { owner, type } for a meeting in our Zoom account, or null; cached. */

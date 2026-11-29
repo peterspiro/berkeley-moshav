@@ -842,6 +842,25 @@ class TestDocRowValue:
         assert js("docRowValue({}, 'Nope')") is None
 
 
+class TestBuiltAgendaTab:
+    def tabbed(self, *titles):
+        """A Docs API document read with its tabs, the first holding a
+        Remind before meetings row."""
+        body = docs_api_doc([("Remind before meetings", "2 hours")])["body"]
+        return {"tabs": [{"tabProperties": {"title": t}, "documentTab": {"body": body}}
+                         for t in titles]}
+
+    def test_built_doc_gives_its_first_tab(self):
+        doc = self.tabbed("Circle Info", "Backlog", "Mar 3")
+        assert js("docRowValue(builtAgendaTab(d), 'Remind before meetings')", d=doc) == "2 hours"
+
+    def test_unbuilt_doc_gives_null(self):
+        assert js("builtAgendaTab(d)", d=self.tabbed("Tab 1")) is None
+        assert js("builtAgendaTab(d)", d=self.tabbed("Backlog", "Circle Info")) is None
+        assert js("builtAgendaTab({tabs: []})") is None
+        assert js("builtAgendaTab({})") is None
+
+
 class TestReminderLeads:
     def test_default(self):
         assert js("reminderLeads({}, null)") == {"leads": [DAY], "source": "default"}

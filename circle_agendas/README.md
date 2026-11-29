@@ -29,7 +29,10 @@ The probes that were run before any of this was built, to see what Apps
 Script can do to an agenda doc, are in `../archive/circle_agendas/`.
 - `appsscript.json` — the advanced services (Docs, Drive, Calendar, Admin
   Directory, Groups Settings), OAuth scopes (Sheets too, for the Circle
-  Structure), and web app settings
+  Structure), and web app settings. Its Drive access is read-only, but for
+  the files it made (`drive.file`: the Circle Structure's folder, sheet,
+  and doc, and the trial copies): it can't delete, move, or share any
+  other file. It still edits every agenda doc, through Docs.
 
 All of them are one Apps Script project, so they share their functions and
 constants.
@@ -217,8 +220,12 @@ address and "new" (`util/circle_agenda_docs.py`).
 **`buildNewCircleDocs`** builds every doc so labelled, as
 `previewTemplate` builds the preview, puts the group's name, email
 address, Drive folder, and place in the Circle Structure (see below) in
-About this circle, and relabels it "built", with the layout version
-(`LAYOUT_VERSION`).
+About this circle, and marks it "built", with the layout version
+(`LAYOUT_VERSION`). The project can't change a doc the Python scripts made
+in Drive, so it keeps each doc's state and layout version in Script
+Properties (`agendaLabels:<doc ID>`), which take the place of the doc's
+Drive labels; docs it built before it kept them there still say "built",
+and their layout version, in Drive, which counts until it writes its own.
 
 Docs built before About this circle's Zoom room and Drive folder were
 filled in can get them with **`fillAboutForCircleDocs`**,
@@ -497,7 +504,10 @@ How it stays up to date:
   writes a new group's, and `seed_circle_structure.py` every group's from
   the old wiki page (see `util/circle_structure_placements.py`). Each is
   given to its group when the group has a row whose Parent is empty (and
-  the rules allow it), and then removed from the file.
+  the rules allow it), and then noted as done in Script Properties
+  (`placementDone:<group ID>`), so it isn't given again; the file is left
+  as it is, since the project can't change a file it didn't make. A
+  placement written again with another parent is given again.
 - Daily, `updateRolesInCircleDocs` rewrites every doc's rows that are out of
   date (any the other runs missed).
 

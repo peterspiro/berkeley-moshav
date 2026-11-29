@@ -69,13 +69,14 @@ function finishNewMeetingPage(key) {
 }
 
 // Whether the app may change a doc: a circle agenda doc (labelled built;
-// see circle_docs.gs) or the latest preview. The app runs as admin, who can
+// see agendaLabels, circle_docs.gs) or the latest preview. The app runs as admin, who can
 // edit many other docs, and a link's doc ID can be edited by hand.
 function isAgendaDoc(docId) {
   if (docId === PropertiesService.getScriptProperties().getProperty('previewDocId')) return true;
   try {
     const file = Drive.Files.get(docId, {fields: 'properties,trashed', supportsAllDrives: true});
-    return !file.trashed && (file.properties || {})[AGENDA_KEYS.state] === AGENDA_STATE_BUILT;
+    return !file.trashed &&
+      agendaLabels(docId, file.properties)[AGENDA_KEYS.state] === AGENDA_STATE_BUILT;
   } catch (e) {
     return false;  // no such doc, or admin can't see it
   }
