@@ -368,9 +368,11 @@ downloaded, so Apps Script's size limits don't matter.
     the recording's start (from 45 minutes before the event to its end).
     Since the all-events calendar is a guest of these events, the line shows
     there too; that's fine, as few members subscribe to it.
-  - **in a Google Sheet**: a row (date, time, title, link, passcode,
-    length, Zoom topic, and Zoom's ID for the recording, hidden, so no
-    recording is listed twice).
+  - **in a Google Sheet**: a row (date and time, title, link, length, and
+    Zoom's ID for the recording, hidden, so no recording is listed twice),
+    its columns fit to their text but the link's. `tidyRecordingSheets`
+    lays out sheets of an earlier layout afresh, leaving out short
+    recordings.
   - **in the group's agenda doc**, if it has one, from its sheet, by
     `circle_agendas` (`recordings.gs`), hourly: a "Recording:" line below
     the "Time …" line of the meeting's tab (the tab titled with its date),

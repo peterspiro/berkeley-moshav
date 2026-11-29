@@ -345,7 +345,7 @@ already made (see the plan).
 group's "<Group> Meeting Recordings" sheet, in its Drive folder (see
 `../group_meetings/README.md`). Every hour, **`addRecordingLines`**
 (`recordings.gs`) gives each built circle doc the sheet's rows of the last
-14 days: a `Recording: <link> (passcode …)` line, linked, below the "Time"
+14 days: a `Recording: <link>` line, linked, below the "Time"
 line of the meeting's tab, the one titled with the recording's date. Looking
 back 14 days means a tab added a few days after the meeting still gets its
 line. A tab that already links the recording is left alone, and a date is

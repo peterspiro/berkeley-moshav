@@ -145,8 +145,8 @@ that.) Each is handled once:
   the all-events calendar or another calendar `admin@` owns. Only an event
   one of the account's calendars organizes can be changed. The all-events
   calendar shows the line too.
-- **A sheet**: a row (when, title, link, passcode, length, Zoom topic, and,
-  hidden, Zoom's ID for the recording, so none is listed twice), in
+- **A sheet**: a row (when, title, link, length, and, hidden, Zoom's ID
+  for the recording, so none is listed twice), in
   - the group's **"<Group> Meeting Recordings"**, made in its Drive item
     (from its footer) when it first has a recording, so it's shared like
     the rest of the group's files; or
@@ -155,7 +155,15 @@ that.) Each is handled once:
     meetings.
 
   The sheets are found by a Drive property, so they can be renamed or
-  moved.
+  moved. The title is the calendar event's, if one was found, else the
+  Zoom topic. There's no passcode column: the link plays without one. Each
+  write fits every column to its text but Recording, which has a fixed
+  width (long links are cut off at its edge).
+
+  A sheet laid out before (with Passcode and Zoom topic columns) is laid
+  out afresh the next time a run writes to it, also leaving out recordings
+  under 5 minutes. To do every sheet at once, run
+  **`tidyRecordingSheets`** from the editor.
 
 A circle's **agenda doc** gets the same line from its sheet, within the
 hour, added by `circle_agendas` (see `../circle_agendas/recordings.gs`),

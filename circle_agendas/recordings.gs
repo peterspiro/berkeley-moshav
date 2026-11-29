@@ -1,7 +1,8 @@
 /**
  * Recording lines
  *
- * Adds a "Recording:" line, linking a Zoom recording (and its passcode), to
+ * Adds a "Recording:" line, linking a Zoom recording (which plays without a
+ * passcode), to
  * each meeting's tab in a circle's agenda doc, from the circle's
  * "<Group> Meeting Recordings" sheet, which group_meetings fills (see
  * group_meetings/recordings.gs). It's done here, rather than there, since
@@ -112,7 +113,6 @@ function insertRecordingLine(body, row) {
   }
   const para = body.insertParagraph(index, RECORDING_LINE_TEXT + ' ');
   para.appendText(row.url).setLinkUrl(row.url);
-  if (row.passcode) para.appendText(' (passcode ' + row.passcode + ')').setLinkUrl(null);
 }
 
 // How many timed meetings a calendar organizes on a day ('yyyy-MM-dd').
@@ -126,7 +126,7 @@ function meetingsOnCalendarDay(calendarId, date) {
     ((e.organizer || {}).email || '').toLowerCase() === calendarId.toLowerCase()).length;
 }
 
-// The rows of a circle's recordings sheet ([{start (ms), url, passcode}],
+// The rows of a circle's recordings sheet ([{start (ms), url}],
 // those with a link), found by its Drive property (the circle's address);
 // [] if it has none yet.
 function recordingRows(circle) {
@@ -144,10 +144,10 @@ function recordingRows(circle) {
     if (!sheet || sheet.getLastRow() < 2) return [];
     const [headings, ...rows] = sheet.getDataRange().getValues();
     const col = name => headings.indexOf(name);
-    const [when, url, passcode] = [col('When'), col('Recording'), col('Passcode')];
+    const [when, url] = [col('When'), col('Recording')];
     return rows
       .filter(r => r[when] instanceof Date && String(r[url]).startsWith('http'))
-      .map(r => ({start: r[when].getTime(), url: String(r[url]), passcode: String(r[passcode] || '')}));
+      .map(r => ({start: r[when].getTime(), url: String(r[url])}));
   }
   return [];
 }

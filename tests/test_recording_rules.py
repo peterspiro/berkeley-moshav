@@ -253,11 +253,46 @@ class TestFromZoom:
 class TestSheets:
     def test_row(self):
         assert js("recordingRow(r, 'Title', 46000.5)", r=rec(minutes=65)) == [
-            46000.5, "Title", "https://zoom.us/rec/share/abc?pwd=p", "x1", "1:05",
-            "Some meeting", "uuid1"]
+            46000.5, "Title", "https://zoom.us/rec/share/abc?pwd=p", "1:05", "uuid1"]
+        assert js("recordingRow(r, '', 1)[1]", r=rec()) == "Some meeting"
+
+    def test_unassigned_row(self):
+        assert js("unassignedRow(r, 'Potluck', 46000.5, 'no rule')", r=rec(minutes=65)) == [
+            "", 46000.5, "Potluck", "https://zoom.us/rec/share/abc?pwd=p", "1:05",
+            "z@example.org", "no rule", "uuid1"]
 
     def test_headings_match_rows(self):
         assert js("RECORDINGS_HEADINGS.length") == len(js("recordingRow(r, 't', 1)", r=rec()))
+        assert js("UNASSIGNED_HEADINGS.length") == \
+            len(js("unassignedRow(r, 't', 1, 'why')", r=rec()))
+        assert "Passcode" not in js("RECORDINGS_HEADINGS.concat(UNASSIGNED_HEADINGS)")
+
+    def test_length_minutes(self):
+        assert js("[lengthMinutes('1:05'), lengthMinutes('0:04'), lengthMinutes(' 12:00 '), "
+                  "lengthMinutes(''), lengthMinutes('5'), lengthMinutes(undefined)]") == [
+            65, 4, 720, None, None, None]
+
+    def test_relay_out_old_rows(self):
+        old = ["When", "Title", "Recording", "Passcode", "Length", "Zoom topic", "Recording ID"]
+        rows = [[46000.5, "Long", "https://l", "123", "1:05", "T", "u1"],
+                [46000.6, "Short", "https://s", "456", "0:04", "T", "u2"],
+                [46000.7, "Odd", "https://o", "", "", "T", "u3"]]
+        out = js("relayOutRows(o, r, RECORDINGS_HEADINGS, MIN_RECORDING_MINUTES)", o=old, r=rows)
+        assert out == {"rows": [[46000.5, "Long", "https://l", "1:05", "u1"],
+                                [46000.7, "Odd", "https://o", "", "u3"]], "dropped": 1}
+
+    def test_relay_out_unassigned_and_short_rows(self):
+        old = ["Group", "When", "Title", "Recording", "Passcode", "Length", "Zoom topic",
+               "Zoom user", "Why", "Recording ID"]
+        rows = [["community", 1, "A", "https://a", "1", "0:30", "T", "z@example.org", "w", "u1"],
+                ["", 2, "B", "https://b", "2", "0:02", "T", "z@example.org", "w", "u2"]]
+        out = js("relayOutRows(o, r, UNASSIGNED_HEADINGS, 5)", o=old, r=rows)
+        assert out == {"rows": [["community", 1, "A", "https://a", "0:30", "z@example.org", "w",
+                                 "u1"]], "dropped": 1}
+        # A tab already up to date is unchanged.
+        current = js("relayOutRows(UNASSIGNED_HEADINGS, r, UNASSIGNED_HEADINGS, 5)",
+                     r=out["rows"])
+        assert current == {"rows": out["rows"], "dropped": 0}
 
     def test_sheet_serial(self):
         assert js("sheetSerial('1899-12-31T00:00:00')") == 1
@@ -367,7 +402,7 @@ def test_circle_agendas_finds_the_sheets_group_meetings_makes():
     tab = re.search(r"const RECORDINGS_TAB = '([^']+)';", ours).group(1)
     assert f"const RECORDINGS_SHEET_PROPERTY = '{prop}';" in theirs
     assert f"const RECORDINGS_SHEET_TAB = '{tab}';" in theirs
-    for heading in ("When", "Recording", "Passcode"):
+    for heading in ("When", "Recording"):
         assert f"'{heading}'" in ours and f"col('{heading}')" in theirs
 
 

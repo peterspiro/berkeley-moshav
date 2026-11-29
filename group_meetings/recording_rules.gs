@@ -31,10 +31,11 @@ const COMMUNITY_SHEET_NAME = 'Community Meeting Recordings';
 const RECORDINGS_TAB = 'Recordings';
 const UNASSIGNED_TAB = 'Unassigned';
 // Each tab's columns; the last, Zoom's ID for the recording, is hidden.
-const RECORDINGS_HEADINGS = ['When', 'Title', 'Recording', 'Passcode', 'Length', 'Zoom topic',
+// Title is the calendar event's, if one was found, else the Zoom topic.
+// The link plays without a passcode, so there's no Passcode column.
+const RECORDINGS_HEADINGS = ['When', 'Title', 'Recording', 'Length', 'Recording ID'];
+const UNASSIGNED_HEADINGS = ['Group', 'When', 'Title', 'Recording', 'Length', 'Zoom user', 'Why',
                              'Recording ID'];
-const UNASSIGNED_HEADINGS = ['Group', 'When', 'Title', 'Recording', 'Passcode', 'Length',
-                             'Zoom topic', 'Zoom user', 'Why', 'Recording ID'];
 const UNASSIGNED_WHY_COLUMN = UNASSIGNED_HEADINGS.indexOf('Why');
 
 /**
@@ -159,6 +160,13 @@ function formatLength(minutes) {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }
 
+/** The minutes in a Length cell's "h:mm" ("1:05" -> 65), or null if it
+ * isn't one. */
+function lengthMinutes(text) {
+  const m = String(text === undefined || text === null ? '' : text).trim().match(/^(\d+):(\d\d)$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
 /**
  * The months from fromDate ('yyyy-mm-dd') to the month holding nowMs, as
  * [{ month: 'yyyy-mm', from, to }] with from and to the first and last
@@ -271,11 +279,10 @@ function recordingReady(m) {
   return files.length > 0 && files.every(f => !f.status || lower(f.status) === 'completed');
 }
 
-/** A Recordings tab's row: when (a sheet's date serial number, see
- * sheetSerial), title, link, passcode, length, Zoom topic, ID. */
+/** A Recordings tab's row (RECORDINGS_HEADINGS): when (a sheet's date
+ * serial number, see sheetSerial), title, link, length, ID. */
 function recordingRow(rec, title, when) {
-  return [when, title || rec.topic || '(untitled)', rec.url, rec.passcode,
-          formatLength(rec.minutes), rec.topic, rec.id];
+  return [when, title || rec.topic || '(untitled)', rec.url, formatLength(rec.minutes), rec.id];
 }
 
 /**
@@ -357,6 +364,29 @@ function recurringTitleIndex(entries) {
   return index;
 }
 
+/**
+ * A tab's rows, read under oldHeadings, rewritten under headings: each
+ * column taken from the old one of the same heading ('' if there's none,
+ * so Passcode and Zoom topic columns are dropped), and rows whose Length is
+ * under minMinutes left out. Returns { rows, dropped (how many were left
+ * out) }.
+ */
+function relayOutRows(oldHeadings, rows, headings, minMinutes) {
+  const from = headings.map(h => oldHeadings.indexOf(h));
+  const length = oldHeadings.indexOf('Length');
+  const out = [];
+  let dropped = 0;
+  for (const row of rows) {
+    const minutes = length >= 0 ? lengthMinutes(row[length]) : null;
+    if (minutes !== null && minutes < minMinutes) {
+      dropped++;
+      continue;
+    }
+    out.push(from.map(i => (i >= 0 && row[i] !== undefined ? row[i] : '')));
+  }
+  return { rows: out, dropped };
+}
+
 /** A link without its query, which is how it's found in text that may
  * have its "&"s written as "&amp;". */
 function shareBase(url) {
@@ -372,6 +402,13 @@ function sheetSerial(localIso) {
 /** A title's words, in lower case, separated by single spaces. */
 function titleWords(title) {
   return lower(plainText(title || '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** An Unassigned tab's row (UNASSIGNED_HEADINGS): an empty Group, then
+ * when, title, link, length, Zoom user, why, ID. */
+function unassignedRow(rec, title, when, why) {
+  const [, , url, length, id] = recordingRow(rec, title, when);
+  return ['', when, title || rec.topic || '(untitled)', url, length, rec.host, why, id];
 }
 
 /** A Zoom recording UUID as a path segment: one starting with "/" or

@@ -42,6 +42,8 @@ const MEETING_ADMIN_FOLDER_NAME = 'Meeting Admin';
 // or COMMUNITY.
 const SHEET_PROPERTY = 'meetingRecordingsFor';
 const SPREADSHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+// The Recording column's width; the others fit their text.
+const RECORDING_COLUMN_PIXELS = 280;
 // The rows of a sheet's Unassigned tab are kept under this key.
 const UNASSIGNED = ':unassigned';
 const RECORDINGS_LOOKBACK_DAYS = 7;
@@ -97,11 +99,11 @@ function adminTitlesFor(ctx) {
  * it was first handled; circle_agendas adds it to the group's agenda doc.)
  */
 function applyUnassignedChoices(ctx) {
-  const found = findRecordingsBook(COMMUNITY);
-  const book = found && openRecordingsBook(found.id);
-  const sheetId = book && book.tabs[UNASSIGNED_TAB];
-  if (sheetId === undefined || sheetId === null) return;
+  if (!findRecordingsBook(COMMUNITY)) return;
+  const book = recordingsTab(UNASSIGNED, ctx).book;  // laid out afresh if need be
+  const sheetId = book.tabs[UNASSIGNED_TAB];
   const n = UNASSIGNED_HEADINGS.length;
+  const at = heading => UNASSIGNED_HEADINGS.indexOf(heading);
   const values = readTab(book.id, UNASSIGNED_TAB, n);
   const moved = [];
   values.forEach((row, i) => {
@@ -129,15 +131,15 @@ function applyUnassignedChoices(ctx) {
     }
     if (!tab.ids.has(id)) {
       tab.ids.add(id);
-      // When, Title, Recording, Passcode, Length, Zoom topic, Recording ID.
-      (ctx.rows[dest] = ctx.rows[dest] || []).push(row.slice(1, 7).concat([id]));
+      (ctx.rows[dest] = ctx.rows[dest] || []).push(
+        RECORDINGS_HEADINGS.map(h => (h === 'Recording ID' ? id : row[at(h)])));
     }
     ctx.choices[id] = dest;
     moved.push(i + 1);  // its row's index, counting the headings' as 0
-    const [, when, title, url, , , topic, host] = row;
+    const [when, title, url, host] = ['When', 'Title', 'Recording', 'Zoom user'].map(h => row[at(h)]);
     const group = ctx.byEmail.get(dest);
     ctx.report.push({
-      title: String(title), topic: String(topic), host: String(host), url: String(url),
+      title: String(title), topic: '', host: String(host), url: String(url),
       when: typeof when === 'number' ? formatSerial(when) : String(when),
       rule: 'chosen on the Unassigned tab', moved: true, unassigned: false,
       sheet: group ? recordingsSheetName(group.name) : COMMUNITY_SHEET_NAME,
@@ -164,18 +166,32 @@ function backfillRecordingsDryRun() {
   runBackfill(true);
 }
 
-/** Requests giving a tab's columns, below its headings, their formats:
- * When as a date and time, and passcodes, lengths, and IDs as text (so
- * "012345" and "1:05" stay as written). Made again after rows are added,
- * which may be past the formatted ones. */
+/** Requests giving a tab's columns their formats, below the headings:
+ * When as a date and time, and lengths and IDs as text (so "1:05" stays as
+ * written); and their widths: each fit to its text but Recording, a fixed
+ * width with long links cut off at its edge. Made again after rows are
+ * added, which may be past the formatted ones, or longer. */
 function columnFormatRequests(sheetId, headings) {
-  const column = (heading, numberFormat) => ({ repeatCell: {
-    range: { sheetId, startRowIndex: 1, startColumnIndex: headings.indexOf(heading),
-             endColumnIndex: headings.indexOf(heading) + 1 },
-    cell: { userEnteredFormat: { numberFormat } }, fields: 'userEnteredFormat.numberFormat',
+  const range = heading => ({ sheetId, startRowIndex: 1, startColumnIndex: headings.indexOf(heading),
+                              endColumnIndex: headings.indexOf(heading) + 1 });
+  const format = (heading, numberFormat) => ({ repeatCell: {
+    range: range(heading), cell: { userEnteredFormat: { numberFormat } },
+    fields: 'userEnteredFormat.numberFormat',
   } });
-  return [column('When', { type: 'DATE_TIME', pattern: 'ddd yyyy-mm-dd h:mm am/pm' })]
-    .concat(['Passcode', 'Length', 'Recording ID'].map(h => column(h, { type: 'TEXT' })));
+  const columns = (i, j) => ({ sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: j });
+  const link = headings.indexOf('Recording');
+  const shown = headings.length - 1;  // the last, the ID, is hidden
+  return [
+    format('When', { type: 'DATE_TIME', pattern: 'ddd yyyy-mm-dd h:mm am/pm' }),
+    ...['Length', 'Recording ID'].map(h => format(h, { type: 'TEXT' })),
+    { repeatCell: { range: range('Recording'), cell: { userEnteredFormat: { wrapStrategy: 'CLIP' } },
+                    fields: 'userEnteredFormat.wrapStrategy' } },
+    { autoResizeDimensions: { dimensions: columns(0, link) } },
+    ...(link + 1 < shown ? [{ autoResizeDimensions: { dimensions: columns(link + 1, shown) } }] : []),
+    { updateDimensionProperties: { range: columns(link, link + 1),
+                                   properties: { pixelSize: RECORDING_COLUMN_PIXELS },
+                                   fields: 'pixelSize' } },
+  ];
 }
 
 /** A1 notation's letter for a 0-based column (up to Z). */
@@ -286,7 +302,7 @@ function isoDay(ms) {
   return Utilities.formatDate(new Date(ms), 'UTC', 'yyyy-MM-dd');
 }
 
-/** Headings, bold and frozen; the column formats (see
+/** Headings, bold and frozen; the column formats and widths (see
  * columnFormatRequests); the ID column hidden. */
 function layOutRecordingsTab(book, name, headings) {
   const sheetId = book.tabs[name];
@@ -298,6 +314,11 @@ function layOutRecordingsTab(book, name, headings) {
     { repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
                     cell: { userEnteredFormat: { textFormat: { bold: true } } },
                     fields: 'userEnteredFormat.textFormat.bold' } },
+    // Shown, then the last (the ID) hidden: a tab laid out before may have
+    // had its ID elsewhere.
+    { updateDimensionProperties: {
+      range: { sheetId, dimension: 'COLUMNS', startIndex: 0 },
+      properties: { hiddenByUser: false }, fields: 'hiddenByUser' } },
     { updateDimensionProperties: {
       range: { sheetId, dimension: 'COLUMNS', startIndex: headings.length - 1,
                endIndex: headings.length },
@@ -331,11 +352,10 @@ function listRecording(rec, title, where, ctx) {
   };
   if (!result.added) return result;
   tab.ids.add(rec.id);
-  const row = recordingRow(rec, title, sheetSerial(Utilities.formatDate(
-    new Date(rec.start), TIME_ZONE, "yyyy-MM-dd'T'HH:mm:ss")));
-  // Group, When, Title, Recording, Passcode, Length, Zoom topic, Zoom user, Why, Recording ID.
+  const when = sheetSerial(Utilities.formatDate(new Date(rec.start), TIME_ZONE,
+                                                "yyyy-MM-dd'T'HH:mm:ss"));
   (ctx.rows[key] = ctx.rows[key] || []).push(key === UNASSIGNED
-    ? [''].concat(row.slice(0, 6), [rec.host, where.rule, rec.id]) : row);
+    ? unassignedRow(rec, title, when, where.rule) : recordingRow(rec, title, when));
   return result;
 }
 
@@ -455,7 +475,8 @@ function recordingDetails(m) {
 /**
  * The tab rows go to, for a destination (a group's address, or COMMUNITY)
  * or UNASSIGNED: { book, name, headings, ids (the recording IDs it lists) },
- * making the sheet (and tab) if there's none.
+ * making the sheet (and tab) if there's none, and laying out afresh one
+ * whose headings are an earlier layout's (see tidyRecordingsTab).
  */
 function recordingsTab(key, ctx) {
   if (ctx.sheets[key]) return ctx.sheets[key];
@@ -469,6 +490,9 @@ function recordingsTab(key, ctx) {
       { requests: [{ addSheet: { properties: { title: name } } }] }, book.id);
     book.tabs[name] = reply.replies[0].addSheet.properties.sheetId;
     layOutRecordingsTab(book, name, headings);
+  } else {
+    const first = (Sheets.Spreadsheets.Values.get(book.id, `'${name}'!1:1`).values || [[]])[0];
+    if (first.join('|') !== headings.join('|')) tidyRecordingsTab(book, name, headings);
   }
   const ids = new Set(readTab(book.id, name, headings.length)
     .map(r => String(r[headings.length - 1])).filter(Boolean));
@@ -649,6 +673,57 @@ function syncRecordings(groups) {
   setJson(PROP_RECORDINGS_SEEN, seen);
   applyUnassignedChoices(ctx);
   sendRecordingsReport(ctx, false);
+}
+
+/**
+ * Run by hand: brings every recordings sheet (each group's, and the
+ * community one with its Unassigned tab) up to date (see
+ * tidyRecordingsTab), logging what changed. The hourly run does the same
+ * to a sheet it writes to, but only if its headings are out of date.
+ */
+function tidyRecordingSheets() {
+  withLock(() => {
+    const groups = loadGroups();
+    const owners = [COMMUNITY].concat(groups.filter(g => !g.audience).map(g => g.email));
+    let sheets = 0, dropped = 0;
+    for (const owner of owners) {
+      const found = findRecordingsBook(owner);
+      if (!found) continue;
+      const book = openRecordingsBook(found.id);
+      for (const [name, headings] of [[RECORDINGS_TAB, RECORDINGS_HEADINGS],
+                                      [UNASSIGNED_TAB, UNASSIGNED_HEADINGS]]) {
+        if (book.tabs[name] === undefined) continue;
+        dropped += tidyRecordingsTab(book, name, headings);
+        sheets++;
+      }
+    }
+    console.log(`Tidied ${sheets} tab(s); left out ${dropped} recording(s) under ` +
+                `${MIN_RECORDING_MINUTES} minutes.`);
+  });
+}
+
+/**
+ * Lays out a recordings tab afresh under headings (see relayOutRows):
+ * columns of an earlier layout (Passcode, Zoom topic) are dropped, rows of
+ * recordings under MIN_RECORDING_MINUTES left out, and the formats and
+ * widths set (see layOutRecordingsTab). A tab already up to date is only
+ * reformatted. Returns how many rows were left out.
+ */
+function tidyRecordingsTab(book, name, headings) {
+  const values = Sheets.Spreadsheets.Values.get(book.id, `'${name}'`, {
+    valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER',
+  }).values || [];
+  const [old = [], ...rows] = values;
+  const out = relayOutRows(old.map(String), rows, headings, MIN_RECORDING_MINUTES);
+  if (old.join('|') !== headings.join('|') || out.dropped) {
+    Sheets.Spreadsheets.Values.clear({}, book.id, `'${name}'`);
+    Sheets.Spreadsheets.Values.update({ values: [headings].concat(out.rows) }, book.id,
+                                      `'${name}'!A1`, { valueInputOption: 'RAW' });
+    console.log(`${book.url} ${name}: laid out afresh` +
+                (out.dropped ? `, leaving out ${out.dropped} short recording(s).` : '.'));
+  }
+  layOutRecordingsTab(book, name, headings);
+  return out.dropped;
 }
 
 /** A Zoom user's recordings from one day to another ('yyyy-MM-dd', at most
