@@ -218,9 +218,7 @@ function createRecordingsBook(owner, ctx) {
  * group's room, on the group's calendar; otherwise (or if it isn't there,
  * as for a meeting from before the group had a calendar) on the all-events
  * calendar (which every managed calendar's events invite) or another
- * calendar this account owns (where older meetings are), where an event
- * that doesn't link the Zoom meeting can be matched by its time alone, if
- * it's the only one then (marked byTime). null if none.
+ * calendar this account owns (where older meetings are). null if none.
  */
 function findRecordingEvent(rec, ctx) {
   const room = ctx.groups.find(g => g.zoomUrl && meetingIdFromUrl(g.zoomUrl) === rec.meetingId);
@@ -238,13 +236,10 @@ function findRecordingEvent(rec, ctx) {
         console.error(`Couldn't read calendar ${id}, to find "${rec.topic}": ${err}`);
       }
     }
-    return recordingEvent(rec, events, { byTime });
+    return recordingEvent(rec, events);
   };
-  let byTime = false;
-  const found = room && search([room.calendarId]);
-  if (found) return found;
-  byTime = true;
-  return search([ALL_EVENTS_CALENDAR_ID, ...ctx.otherCalendarIds]);
+  return (room && search([room.calendarId])) ||
+    search([ALL_EVENTS_CALENDAR_ID, ...ctx.otherCalendarIds]);
 }
 
 /** The recordings sheet for a group (by address) or COMMUNITY, as { id },
@@ -417,7 +412,7 @@ function processRecording(m, host, ctx, opts) {
       : group ? recordingsSheetName(group.name) : UNASSIGNED_TAB;
     ctx.counts[name] = (ctx.counts[name] || 0) + 1;
     console.log(`${when} "${title}" (${rec.host}) -> ${name} (${describeRule(where.rule)}); ` +
-                (!event ? 'no event found' : event.byTime ? 'event found by time' : 'event found'));
+                (event ? 'event found' : 'no event found'));
     return null;
   }
 
@@ -425,10 +420,10 @@ function processRecording(m, host, ctx, opts) {
     console.warn(`The recording of "${title}" (${when}) has no share link; is cloud recording ` +
                  'sharing on in Zoom?');
   }
-  const eventResult = (!event ? 'no event found' : !rec.url ? 'no share link'
-    : addRecordingToEvent(event, rec, ctx)) + (event && event.byTime ? ' (matched by time)' : '');
+  const eventResult = !event ? 'no event found' : !rec.url ? 'no share link'
+    : addRecordingToEvent(event, rec, ctx);
   const listed = listRecording(rec, title, where, ctx);
-  if (!listed.added && !eventResult.startsWith('link added')) return null;
+  if (!listed.added && eventResult !== 'link added') return null;
   return {
     title, when, topic: rec.topic, host: rec.host, url: rec.url, rule: listed.rule,
     sheet: listed.sheet + (listed.added ? '' : ' (already listed)'), sheetUrl: listed.sheetUrl,

@@ -201,23 +201,6 @@ class TestRecordingEvent:
         e["description"] = '<a href="https://us02web.zoom.us/j/87777777777">Join</a>'
         assert js("recordingEvent(r, [e])", r=rec(start=start), e=e) == e
 
-    def test_by_time_only_when_asked_and_alone(self):
-        start = js("Date.parse(s)", s=START)
-        a = self.event("2026-11-01T02:00:00Z", "2026-11-01T03:00:00Z", location="Room 1",
-                       id="a", iCalUID="a@google.com")
-        assert js("recordingEvent(r, [a])", r=rec(start=start), a=a) is None
-        found = js("recordingEvent(r, [a], {byTime: true})", r=rec(start=start), a=a)
-        assert found["id"] == "a" and found["byTime"] is True
-        # The same event seen on two calendars counts once.
-        assert js("recordingEvent(r, [a, a], {byTime: true}).id", r=rec(start=start), a=a) == "a"
-        # Two events at that time decide nothing.
-        b = {**a, "id": "b", "iCalUID": "b@google.com"}
-        assert js("recordingEvent(r, [a, b], {byTime: true})", r=rec(start=start), a=a, b=b) is None
-        # One linking its Zoom meeting still wins, unmarked.
-        z = self.event("2026-11-01T02:00:00Z", "2026-11-01T03:00:00Z", id="z")
-        won = js("recordingEvent(r, [a, z], {byTime: true})", r=rec(start=start), a=a, z=z)
-        assert won["id"] == "z" and "byTime" not in won
-
     def test_closest_start_wins(self):
         start = js("Date.parse(s)", s=START)
         a = self.event("2026-11-01T01:30:00Z", "2026-11-01T03:00:00Z", id="a")

@@ -212,29 +212,21 @@ function overrideDestination(text, groups) {
 
 /**
  * The calendar event a recording came from, among events (Calendar API
- * events, from any calendars): a timed event that starts at most
- * EARLY_START_MS after the recording does and hasn't ended by then. One
- * linking its Zoom meeting wins (the one starting closest to it). With
- * opts.byTime, failing that, the only event at that time, if there's just
- * one (the same event seen on several calendars counting once), marked
- * byTime; two or more there decide nothing. null if none.
+ * events, from any calendars): a timed event linking its Zoom meeting, that
+ * starts at most EARLY_START_MS after the recording does and hasn't ended
+ * by then; the one starting closest to it. null if none.
  */
-function recordingEvent(rec, events, opts) {
+function recordingEvent(rec, events) {
   let best = null, bestGap = Infinity;
-  const atTime = new Map();
   for (const e of events || []) {
     if (e.status === 'cancelled' || !(e.start || {}).dateTime || !(e.end || {}).dateTime) continue;
     const start = Date.parse(e.start.dateTime), end = Date.parse(e.end.dateTime);
     if (rec.start < start - EARLY_START_MS || rec.start >= end) continue;
-    const key = `${e.iCalUID || e.id}@${start}`;
-    if (!atTime.has(key)) atTime.set(key, e);
     if (!zoomIdsInEvent(e).includes(rec.meetingId)) continue;
     const gap = Math.abs(start - rec.start);
     if (gap < bestGap) { best = e; bestGap = gap; }
   }
-  if (best) return best;
-  if (!(opts || {}).byTime || atTime.size !== 1) return null;
-  return Object.assign({}, [...atTime.values()][0], { byTime: true });
+  return best;
 }
 
 /**

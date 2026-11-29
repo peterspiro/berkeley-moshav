@@ -142,11 +142,7 @@ that.) Each is handled once:
   location or description links the recording's Zoom meeting, and which
   starts at most 45 minutes after the recording does and hadn't ended by
   then: on the group's calendar, for a recording in a group's room; else on
-  the all-events calendar or another calendar `admin@` owns. There, if no
-  event links the Zoom meeting (as older events often don't), the only
-  event at that time is taken, if there's just one; the dry run and the
-  report say "found by time" / "matched by time" for those, so they can be
-  checked. Two events at that time match neither. Only an event
+  the all-events calendar or another calendar `admin@` owns. Only an event
   one of the account's calendars organizes can be changed. The all-events
   calendar shows the line too.
 - **A sheet**: a row (when, title, link, passcode, length, Zoom topic, and,
