@@ -276,11 +276,18 @@ What needs full Drive now, and what would replace it:
   app (`web_app.gs`), `structure.gs`, `builtCircleDocs`, and
   `checkChangedCircleDocs` all search for `circleAgendaState = built`.
   They'd look for the `circleAgendaGroup` label instead and, in this
-  project, check the state it keeps; `group_meetings` can't read this
-  project's properties, so it would either link a doc as soon as it's
-  labelled (a doc waiting to be built for up to 10 minutes), or this
-  project could keep a small "built docs" file it made, which
-  `group_meetings` reads.
+  project, check the state it keeps. `group_meetings` can't read this
+  project's properties, so it checks each labelled doc itself, and links
+  it only if it has a "Circle Info" tab: it already opens every agenda doc
+  hourly for its Remind before meetings row (`reminderSetting`), and
+  `documents.readonly` covers this. So it doesn't link a doc that hasn't
+  been built yet, or one someone wrote in before it was built ("not
+  empty"). A doc whose build failed partway may still be linked, if it
+  got its tabs. Two other ways were turned down: linking every labelled
+  doc (unbuilt docs would be linked, with nothing to say they're blank),
+  and a "built docs" file this project keeps for `group_meetings` to read
+  (another thing to keep in step, and if it went missing or was edited by
+  hand, every circle's events could lose their agenda links at once).
 - **The test copies** (`tryReorderAboutOnCopy` and the two like it):
   `DriveApp.makeCopy`, then unlabelling the copy. Use `Drive.Files.copy`,
   whose copy this project made, so `drive.file` covers unlabelling it.
