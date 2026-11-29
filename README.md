@@ -844,7 +844,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   it reads from Script Properties.
 - **`group_meetings/recordings.gs`**, in the same project, links Zoom's
   cloud recordings, hourly: each new recording gets a "Recording:" line
-  (share link and passcode) on the one calendar event it came from, and a
+  (its share link) on the one calendar event it came from, and a
   row in a sheet: the group's "<Group> Meeting Recordings", in its Drive item, or
   "Community Meeting Recordings", in the Shared Drive's Meeting Admin
   folder, each made when first needed. Which sheet comes from the room it

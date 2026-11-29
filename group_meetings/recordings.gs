@@ -60,18 +60,38 @@ const PROP_BACKFILL_DRY_RUN = 'recordingsBackfillDryRun';
 
 /**
  * Add a recording's line to its calendar event, if the event's organizer
- * is a calendar this account owns. sendUpdates 'none' sends no email to
- * any guest, Google or not, past occurrence or not. Returns what happened,
- * for the report.
+ * is a calendar this account owns. The organizer's copy's private property
+ * RECORDINGS_PROPERTY says which recordings it links, so a recording is
+ * linked once however often it's handled, and the lines at the top of the
+ * description are written afresh from it (see withRecordingLines), which
+ * also clears duplicates an earlier version wrote. sendUpdates 'none'
+ * sends no email to any guest, Google or not, past occurrence or not.
+ * Returns what happened, for the report.
  */
 function addRecordingToEvent(event, rec, ctx) {
   const organizer = (event.organizer || {}).email || '';
   if (!ctx.ownedCalendarIds.has(lower(organizer))) {
     return `organized by ${organizer || 'someone else'}, so not changed`;
   }
-  const description = addRecordingLine(event.description, rec);
-  if (description === null) return 'already linked';
-  Calendar.Events.patch({ description }, organizer, event.id, { sendUpdates: 'none' });
+  const current = Calendar.Events.get(organizer, event.id);
+  const own = (current.extendedProperties || {}).private || {};
+  let linked = {};
+  try {
+    linked = JSON.parse(own[RECORDINGS_PROPERTY] || '{}') || {};
+  } catch (err) {
+    linked = {};
+  }
+  if (linked[rec.id]) return 'already linked';
+  linked[rec.id] = rec.url;
+  // A property's value holds at most 1024 characters: keep the newest.
+  let ids = Object.keys(linked);
+  while (ids.length > 1 && JSON.stringify(linked).length > 1000) delete linked[ids.shift()];
+  const description = withRecordingLines(current.description, Object.values(linked));
+  Calendar.Events.patch({
+    description,
+    extendedProperties: { private: Object.assign({}, own,
+                                                 { [RECORDINGS_PROPERTY]: JSON.stringify(linked) }) },
+  }, organizer, event.id, { sendUpdates: 'none' });
   console.log(`"${event.summary}": added its recording's link.`);
   return 'link added';
 }
@@ -167,7 +187,7 @@ function backfillRecordingsDryRun() {
 }
 
 /** Requests giving a tab's columns their formats, below the headings:
- * When as a date and time, and lengths and IDs as text (so "1:05" stays as
+ * plain (not bold) text, When as a date and time, and lengths and IDs as text (so "1:05" stays as
  * written); and their widths: each fit to its text but Recording, a fixed
  * width with long links cut off at its edge. Made again after rows are
  * added, which may be past the formatted ones, or longer. */
@@ -182,6 +202,10 @@ function columnFormatRequests(sheetId, headings) {
   const link = headings.indexOf('Recording');
   const shown = headings.length - 1;  // the last, the ID, is hidden
   return [
+    // Rows appended below the headings take their formatting: not bold.
+    { repeatCell: { range: { sheetId, startRowIndex: 1 },
+                    cell: { userEnteredFormat: { textFormat: { bold: false } } },
+                    fields: 'userEnteredFormat.textFormat.bold' } },
     format('When', { type: 'DATE_TIME', pattern: 'ddd yyyy-mm-dd h:mm am/pm' }),
     ...['Length', 'Recording ID'].map(h => format(h, { type: 'TEXT' })),
     { repeatCell: { range: range('Recording'), cell: { userEnteredFormat: { wrapStrategy: 'CLIP' } },

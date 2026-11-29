@@ -24,6 +24,15 @@ const OMITTED_KEYWORDS = ['information session'];
 // and stopped by accident.
 const MIN_RECORDING_MINUTES = 5;
 const RECORDING_TEXT = 'Recording:';
+// The "Recording:" lines at the top of an event's description (plain text
+// or HTML, as Calendar's editor leaves them, with their line breaks).
+const RECORDING_LINES_RE = new RegExp(
+  String.raw`^(?:(?:\s|&nbsp;|<br\s*\/?>|<\/?(?:p|div|span|b|i|u)\b[^>]*>)*` +
+  String.raw`Recording:(?:(?!\n|<br\s*\/?>|<\/(?:p|div)>).)*(?:<\/(?:p|div)>)?)+`, 'i');
+// The private extended property holding, as JSON { recording ID: link },
+// the recordings an event's lines are for (Zoom's share link for one
+// recording isn't the same each time it's read, so it can't tell them).
+const RECORDINGS_PROPERTY = 'zoomRecordings';
 // A recording belongs to an event that starts at most this long after the
 // recording does (people join early), and hasn't ended when it starts.
 const EARLY_START_MS = 45 * 60 * 1000;
@@ -37,22 +46,6 @@ const RECORDINGS_HEADINGS = ['When', 'Title', 'Recording', 'Length', 'Recording 
 const UNASSIGNED_HEADINGS = ['Group', 'When', 'Title', 'Recording', 'Length', 'Zoom user', 'Why',
                              'Recording ID'];
 const UNASSIGNED_WHY_COLUMN = UNASSIGNED_HEADINGS.indexOf('Why');
-
-/**
- * The line an event's description gets for a recording, written at its top
- * (below any other recordings' lines), with the description's kind of line
- * break; null if the description already links the recording.
- */
-function addRecordingLine(description, rec) {
-  const text = description || '';
-  if (!rec.url || text.includes(shareBase(rec.url))) return null;
-  const br = /<[a-z][^>]*>/i.test(text) ? '<br>' : '\n';
-  const line = recordingLine(rec);
-  if (!text) return line;
-  // Another recording's line is already at the top: this one goes with it.
-  if (text.startsWith(RECORDING_TEXT)) return `${line}${br}${text}`;
-  return `${line}${br}${br}${text}`;
-}
 
 /**
  * Which sheet lists a recording: { dest, rule }, dest being a group's
@@ -257,9 +250,9 @@ function recordingFromZoom(m, host) {
   };
 }
 
-/** "Recording: <link> (passcode …)". */
-function recordingLine(rec) {
-  return `${RECORDING_TEXT} ${rec.url}` + (rec.passcode ? ` (passcode ${rec.passcode})` : '');
+/** "Recording: <link>" (the link plays without a passcode). */
+function recordingLine(url) {
+  return `${RECORDING_TEXT} ${url}`;
 }
 
 /** True if a recording with this title (its Zoom topic, or its event's)
@@ -389,12 +382,6 @@ function relayOutRows(oldHeadings, rows, headings, minMinutes) {
   return { rows: out, dropped };
 }
 
-/** A link without its query, which is how it's found in text that may
- * have its "&"s written as "&amp;". */
-function shareBase(url) {
-  return url.split('?')[0];
-}
-
 /** A local date and time ('yyyy-MM-ddTHH:mm:ss', in the sheet's time
  * zone) as a sheet's serial number: days since 1899-12-30. */
 function sheetSerial(localIso) {
@@ -418,4 +405,18 @@ function unassignedRow(rec, title, when, why) {
 function uuidPath(uuid) {
   const once = encodeURIComponent(uuid);
   return uuid.startsWith('/') || uuid.includes('//') ? encodeURIComponent(once) : once;
+}
+
+/**
+ * An event's description with its "Recording:" lines at the top (any
+ * there before, such as duplicates an earlier version wrote, replaced) for
+ * the links in urls, one line each, then a blank line, with the
+ * description's kind of line break.
+ */
+function withRecordingLines(description, urls) {
+  const text = (description || '').replace(RECORDING_LINES_RE, '').replace(LEADING_BREAKS_RE, '');
+  const br = /<[a-z][^>]*>/i.test(text) ? '<br>' : '\n';
+  const lines = urls.map(recordingLine).join(br);
+  if (!lines) return text;
+  return text ? `${lines}${br}${br}${text}` : lines;
 }

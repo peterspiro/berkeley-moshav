@@ -136,9 +136,13 @@ link and passcode put where members look. (Zoom usually finishes within an
 hour or two of a meeting ending, so a link appears an hour or so after
 that.) Each is handled once:
 
-- **Its calendar event**: a `Recording: <link> (passcode …)` line at the
-  top of the description of the one occurrence it came from (the series'
-  others are untouched), sending no email. The event is the one whose
+- **Its calendar event**: a `Recording: <link>` line at the top of the
+  description of the one occurrence it came from (the series' others are
+  untouched), sending no email. The link plays without a passcode. The
+  event keeps a hidden note of the recordings it links, so running again
+  never adds a second line for the same recording (Zoom's share link isn't
+  the same each time it's read), and the lines at the top are rewritten
+  from that note, clearing any duplicates an earlier version added. The event is the one whose
   location or description links the recording's Zoom meeting, and which
   starts at most 45 minutes after the recording does and hadn't ended by
   then: on the group's calendar, for a recording in a group's room; else on

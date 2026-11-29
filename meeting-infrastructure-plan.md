@@ -359,7 +359,8 @@ downloaded, so Apps Script's size limits don't matter.
 
 - **Hourly, for new recordings** (the last 7 days', skipping any under 5
   minutes and any information session, once every file of a recording has finished processing, usually within an hour or two of the
-  meeting ending), each Zoom session's share link and passcode go:
+  meeting ending), each Zoom session's share link (which plays without a
+  passcode) goes:
   - **on its calendar event**: a "Recording:" line at the top of the
     description of the one occurrence it came from (a recurring series'
     other occurrences are untouched), sending no email. The event is the

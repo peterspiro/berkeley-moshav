@@ -208,24 +208,41 @@ class TestRecordingEvent:
         assert js("recordingEvent(r, [a, b]).id", r=rec(start=start), a=a, b=b) == "b"
 
 
-class TestRecordingLine:
-    def test_plain_description(self):
-        assert js("addRecordingLine('Agenda', r)", r=rec()) == (
-            "Recording: https://zoom.us/rec/share/abc?pwd=p (passcode x1)\n\nAgenda")
+class TestRecordingLines:
+    URL = "https://zoom.us/rec/share/abc?pwd=p"
+
+    def lines(self, description, urls):
+        return js("withRecordingLines(d, u)", d=description, u=urls)
+
+    def test_plain_description_no_passcode(self):
+        assert self.lines("Agenda", [self.URL]) == f"Recording: {self.URL}\n\nAgenda"
+        assert "passcode" not in self.lines("Agenda", [self.URL])
 
     def test_html_and_empty_descriptions(self):
-        assert js("addRecordingLine('<b>Hi</b>', r)", r=rec()).endswith("<br><br><b>Hi</b>")
-        assert js("addRecordingLine('', r)", r=rec()).startswith("Recording: ")
+        assert self.lines("<b>Hi</b>", [self.URL]).endswith("<br><br><b>Hi</b>")
+        assert self.lines("", [self.URL]) == f"Recording: {self.URL}"
+        assert self.lines("Agenda", []) == "Agenda"
 
-    def test_second_recording_joins_the_first(self):
-        first = js("addRecordingLine('Agenda', r)", r=rec())
-        second = js("addRecordingLine(d, r)", d=first,
-                    r=rec(url="https://zoom.us/rec/share/def", passcode=""))
-        assert second == "Recording: https://zoom.us/rec/share/def\n" + first
+    def test_several_recordings_one_line_each(self):
+        assert self.lines("Agenda", [self.URL, "https://zoom.us/rec/share/def"]) == (
+            f"Recording: {self.URL}\nRecording: https://zoom.us/rec/share/def\n\nAgenda")
 
-    def test_already_linked(self):
-        d = '<a href="https://zoom.us/rec/share/abc?pwd=p&amp;x=1">rec</a>'
-        assert js("addRecordingLine(d, r)", d=d, r=rec()) is None
+    def test_replaces_earlier_lines_and_duplicates(self):
+        old = ("Recording: https://zoom.us/rec/share/OLD1 (passcode x1)\n"
+               "Recording: https://zoom.us/rec/share/OLD2 (passcode x1)\n\nAgenda")
+        assert self.lines(old, [self.URL]) == f"Recording: {self.URL}\n\nAgenda"
+
+    def test_replaces_lines_calendar_rewrote_as_html(self):
+        old = ('Recording: <a href="https://zoom.us/rec/share/OLD1?pwd=a&amp;b=1">'
+               'https://zoom.us/rec/share/OLD1?pwd=a&amp;b=1</a> (passcode x1)<br>'
+               'Recording: <a href="https://zoom.us/rec/share/OLD2">x</a><br><br>'
+               '<b>Agenda</b><br>Join Zoom meeting: https://zoom.us/j/1')
+        assert self.lines(old, [self.URL]) == (
+            f"Recording: {self.URL}<br><br><b>Agenda</b><br>Join Zoom meeting: https://zoom.us/j/1")
+
+    def test_leaves_a_later_recording_mention_alone(self):
+        d = "Agenda\nRecording: ask the host first"
+        assert self.lines(d, [self.URL]) == f"Recording: {self.URL}\n\n{d}"
 
 
 class TestFromZoom:
