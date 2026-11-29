@@ -486,7 +486,8 @@ def test_circle_agendas_finds_the_sheets_group_meetings_makes():
 def test_both_projects_name_the_publish_column_alike():
     ours = (DIR / "recording_rules.gs").read_text()
     theirs = (DIR.parent / "circle_agendas" / "structure.gs").read_text()
-    for name in ("PUBLISH_HEADING", "STRUCTURE_SHEET_NAME", "STRUCTURE_TAB_NAME"):
+    for name in ("PUBLISH_HEADING", "STRUCTURE_SHEET_NAME", "STRUCTURE_TAB_NAME",
+                 "STRUCTURE_SHEET_PROPERTY"):
         value = re.search(rf"const {name} = '([^']+)';", ours).group(1)
         assert f"const {name} = '{value}';" in theirs, name
     assert "['address', 'Address']" in theirs

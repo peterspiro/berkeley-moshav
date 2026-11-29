@@ -641,17 +641,23 @@ function publishHeldRecordings(g, ctx, opts) {
  * The addresses of the groups whose recordings are published, from the
  * Circle Structure sheet's Publish recordings column (see
  * publishedAddresses), kept for when the sheet can't be read; if it never
- * could be, none.
+ * could be, none. The sheet is found by the Drive label circle_agendas
+ * gives it (STRUCTURE_SHEET_PROPERTY), or else by its name.
  */
 function readPublished() {
   try {
-    const resp = Drive.Files.list({
-      q: `name = '${STRUCTURE_SHEET_NAME}' and mimeType = '${SPREADSHEET_MIME}' and trashed = false`,
-      corpora: 'drive', driveId: SHARED_DRIVE_ID, includeItemsFromAllDrives: true,
-      supportsAllDrives: true, fields: 'files(id)',
-    });
-    const file = (resp.files || [])[0];
-    if (!file) throw new Error(`no "${STRUCTURE_SHEET_NAME}" sheet in the Shared Drive`);
+    // By the label circle_agendas gives it, wherever it is; else by its name.
+    const find = q => (Drive.Files.list({
+      q: `${q} and mimeType = '${SPREADSHEET_MIME}' and trashed = false`,
+      corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true,
+      fields: 'files(id)',
+    }).files || [])[0];
+    const file = find(`properties has { key='${STRUCTURE_SHEET_PROPERTY}' and value='sheet' }`) ||
+      find(`name = '${STRUCTURE_SHEET_NAME}'`);
+    if (!file) {
+      throw new Error(`no Circle Structure sheet found (labelled by circle_agendas, or named ` +
+                      `"${STRUCTURE_SHEET_NAME}")`);
+    }
     const values = Sheets.Spreadsheets.Values.get(file.id, `'${STRUCTURE_TAB_NAME}'!A1:Z`).values;
     const published = publishedAddresses(values);
     setJson(PROP_PUBLISHED, published);

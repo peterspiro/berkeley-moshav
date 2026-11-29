@@ -48,6 +48,12 @@ const STRUCTURE_TAB_NAME = 'Groups';
 // applied (see resolveParents), and hashes of what was last written to the
 // doc and of each group's place, to tell what's changed.
 const STRUCTURE_SHEET_KEY = 'STRUCTURE_SHEET_ID';
+// The Drive property the sheet is labelled with (as value 'sheet'), so
+// group_meetings, which can't read this project's Script Properties, finds
+// it wherever it is, and whatever it's called (see readPublished there);
+// and the Script Property saying which sheet ID has been labelled.
+const STRUCTURE_SHEET_PROPERTY = 'circleStructure';
+const STRUCTURE_LABELLED_KEY = 'STRUCTURE_SHEET_LABELLED';
 const STRUCTURE_DOC_KEY = 'STRUCTURE_DOC_ID';
 const STRUCTURE_APPLIED_KEY = 'circleStructureApplied';
 const STRUCTURE_PLACES_KEY = 'circleStructurePlaces';
@@ -891,8 +897,18 @@ function structureFolderId() {
 
 // The sheet's Groups tab, or null if setupCircleStructure hasn't been run.
 function structureSheet() {
-  const id = PropertiesService.getScriptProperties().getProperty(STRUCTURE_SHEET_KEY);
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(STRUCTURE_SHEET_KEY);
   if (!id) return null;
+  if (props.getProperty(STRUCTURE_LABELLED_KEY) !== id) {
+    try {
+      Drive.Files.update({properties: {[STRUCTURE_SHEET_PROPERTY]: 'sheet'}}, id, null,
+        {supportsAllDrives: true});
+      props.setProperty(STRUCTURE_LABELLED_KEY, id);
+    } catch (e) {
+      console.warn('Couldn\'t label the Circle Structure sheet in Drive: ' + e.message);
+    }
+  }
   const ss = SpreadsheetApp.openById(id);
   let sheet = ss.getSheetByName(STRUCTURE_TAB_NAME);
   if (!sheet) sheet = ss.getSheets()[0].setName(STRUCTURE_TAB_NAME);

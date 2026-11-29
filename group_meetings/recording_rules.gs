@@ -66,6 +66,8 @@ const HIDDEN_HEADINGS = ['Event calendar', 'Event ID', 'Recording ID'];
 const PUBLISH_HEADING = 'Publish recordings';
 const STRUCTURE_ADDRESS_HEADING = 'Address';
 const STRUCTURE_SHEET_NAME = 'Circle Structure (editing)';
+// The Drive property circle_agendas labels the sheet with (value 'sheet').
+const STRUCTURE_SHEET_PROPERTY = 'circleStructure';
 const STRUCTURE_TAB_NAME = 'Groups';
 const UNASSIGNED_WHY_COLUMN = UNASSIGNED_HEADINGS.indexOf('Why');
 
