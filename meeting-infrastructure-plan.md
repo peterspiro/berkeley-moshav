@@ -492,6 +492,83 @@ Rooms unused for 300 days are only warned about, and expired ones replaced,
 when someone runs `update_groups.py`. Either run it
 regularly, or have the hourly Apps Script run send the warning.
 
+### 5. Recording links in the community meetings' agenda doc
+
+One Google Doc (not a circle agenda doc) holds the agendas of many, though
+not all, community meetings, newest first or last, one after another. They
+have no fixed format, but each typically begins:
+
+```
+========================================================================
+May 26, 2025	Resources:	Finances  |  Contact list  |  ...
+6:30 PM		...
+ZOOM Meeting Link
+...
+Meeting will be recorded/Note taker? <name>
+```
+
+The goal: make the word "recorded" in each meeting's "Meeting will be
+recorded" line a link to that meeting's recording, once there is one.
+
+**Where.** In `circle_agendas`, which already edits Docs (`group_meetings`
+can only read them), as a new `community_agendas.gs`, run on its own
+hourly trigger like `addRecordingLines`, reading the recordings from
+"Community Meeting Recordings" (found by its Drive property, as
+`recordingRows` finds a circle's). The doc's ID is a Script Property
+(`COMMUNITY_AGENDAS_DOC_ID`), set by hand, not in the code: the repo is
+public. `admin@` needs edit access to the doc.
+
+**Finding the meetings.** Walk the doc's paragraphs in order, in every
+tab, tables included (`Body.getParagraphs()`):
+- A meeting starts at a paragraph whose text begins with a date ("May 26,
+  2025", or "Monday, May 26, 2025"; month written out or abbreviated), its
+  first tab-separated piece, usually after a line of "=". The paragraph
+  after it, if it's a time ("6:30 PM"), is its start; else none.
+- It runs to the next meeting's date line.
+- Its "recorded" is the first "recorded" (any case) in a paragraph holding
+  "will be recorded" within it. A meeting without one is left alone,
+  however many recordings it has.
+
+**Matching a recording.** The community sheet's rows on the meeting's date
+(in Pacific time), not counting the Unassigned tab:
+- one row: that one;
+- several (a meeting stopped and restarted, or two meetings that day):
+  those starting from 45 minutes before its time to 3 hours after it,
+  then the longest; with no time in the agenda, the longest that day.
+A meeting with none is left alone, and tried again on later runs.
+
+**Writing the link.** `Text.setLinkUrl(start, end, url)` on just the
+word, so the text and its formatting stay as typed. A "recorded" already
+linked to a recording (a `zoom.us/rec/` address) is left alone, even if it
+isn't the one the script would pick, so a link put in or fixed by hand
+stays; one linked to anything else is left alone too, and logged.
+
+**Runs.**
+- Hourly: the meetings of the last 14 days (a recording appears an hour or
+  two after the meeting; an agenda may be written up later).
+- `linkCommunityAgendaRecordings`, by hand: every meeting in the doc.
+- `linkCommunityAgendaRecordingsDryRun` first: logs each meeting found
+  (date, time, whether it has a "recorded", the recording it would link,
+  or why none), changing nothing. Run on the real doc before anything
+  else, since the format has drifted over the years: it shows which
+  meetings the date rule misses or misreads, to adjust before the first
+  real run.
+- Pure parts (finding a date and time in a line, choosing among a day's
+  recordings) go in `agenda_rules.gs` or a new rules file, tested under
+  Node like the others.
+
+**Open questions**
+1. A meeting with no "will be recorded" line but a recording: leave it, or
+   add a "Recording: <link>" line under its date?
+2. Several recordings for one meeting (restarts): link only the longest
+   (as above), or link "recorded" to the first and add the others after it
+   ("recorded (part 2)")?
+3. Who can open the doc: if it's shared more widely than `all.members@`
+   (anyone with the link, say), its links reach further than the
+   community sheet's do.
+4. Should the report email (or a log) list the meetings whose agenda
+   couldn't be matched to a recording, so they can be linked by hand?
+
 ## Non-code tasks
 
 - Before the first community calendar: make the "Meeting Admin" folder at
