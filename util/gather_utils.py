@@ -720,10 +720,24 @@ def fetch_all_gather_users(page: Page, base_url: str) -> list[GatherUser]:
 def find_users_by_prefix(users: list[GatherUser], prefix: str) -> list[GatherUser]:
     """Return the users whose first name, last name, or email starts with
     `prefix` (case-insensitive). Useful for uniquely identifying a member
-    from a short prefix (the caller decides how to handle 0 / >1 matches)."""
-    p = prefix.strip().casefold()
+    from a short prefix (the caller decides how to handle 0 / >1 matches).
+
+    A prefix of more than one word ("alex g", "Alex G.", "alex gre") is
+    instead a first name and the start of a last name: it matches the users
+    whose first name is, or starts with, all but its last word, and whose
+    last name starts with its last word (less any trailing period)."""
+    p = " ".join(prefix.casefold().split())
     if not p:
         return []
+    words = p.split(" ")
+    if len(words) > 1:
+        first = " ".join(words[:-1])
+        last = words[-1].rstrip(".")
+        return [
+            u for u in users
+            if " ".join(u.first_name.casefold().split()).startswith(first)
+            and u.last_name.casefold().strip().startswith(last)
+        ]
     return [
         u for u in users
         if u.first_name.casefold().startswith(p)

@@ -530,7 +530,8 @@ status line as "calendar (members can view, not edit)".
 
 - **`add_new_group.py`** creates a complete new group in one step: the Drive
   folder, the Google Group (optionally with a shorter address), the Gather
-  group with its manager, and the group's calendar and Zoom room; links them
+  group with its manager (`-m`: a prefix of their first name, last name, or
+  email, or their first name and last initial, as in `-m alex g`), and the group's calendar and Zoom room; links them
   all together; unless it's a club or an admin group, has the group put under its parent
   (`-p`, a circle, or for a working group a circle or working group) in the
   Circle Structure, by writing the parent to "Circle structure
