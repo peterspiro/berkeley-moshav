@@ -192,6 +192,27 @@ for the Circle Structure sheet: each circle and working group whose footer
 links a Gather group and a Drive item gets a row, keyed by its Gather group
 ID, so a rename keeps its place.
 
+### Group types
+
+The scripts tell what a group is from the option chosen in Gather's Group
+Type selector. The community uses four of Gather's options, each for one of
+its own kinds of group (circles and working groups are sociocracy's names);
+a group of any other type is left alone. The suffix ends the group's full
+name, and its Drive folder's, email list's, and calendar's names (an admin
+group's calendar and Zoom room are named without it):
+
+| Our name | Gather Group Type | Name suffix | Drive folder goes in |
+|---|---|---|---|
+| Circle | `circle` | "Circle" | top level of the Shared Drive |
+| Working group | `committee` | "Working Group" | top level of the Shared Drive |
+| Club | `club` | "Club" | the **Clubs** folder |
+| Admin group (a community calendar's admins) | `squad` (`ADMIN_GROUP_KIND`) | "Admins" | the **Meeting Admin** folder |
+
+These are `FOLDER_TYPE_SUFFIXES` and `PARENT_FOLDER_NAMES` in
+`util/gdrive_config.py`. Only circles and working groups are in the Circle
+Structure and get agenda docs. A group's Availability is separate from its
+type: one open to everybody gets no calendar or Zoom room, whatever its type.
+
 ## Setup
 
 Setting up has two parts: what each admin does to run the scripts on
