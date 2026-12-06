@@ -113,7 +113,9 @@ message.
 Usage:
     python add_new_group.py -N Landscape Circle -p Property -m jsmith
     python add_new_group.py -N Tech Support -t w -p Operations -m Dana
+    python add_new_group.py -N Welcome Circle -p clc -m Dana
     python add_new_group.py -N Book Club -m alice@example.org
+    python add_new_group.py -N Book Club -m alex g
     python add_new_group.py -N Landscape Circle -p Property -m jsmith --alias landscape
     python add_new_group.py -N Community Meetings -t a -m Dana
 """
@@ -555,15 +557,16 @@ def main(
         if not matches:
             close_log()
             browser.close()
-            sys.exit(f"Error: no community member's first name, last name, or email "
-                     f"starts with {manager_prefix!r}.")
+            sys.exit(f"Error: no community member matches {manager_prefix!r} (a prefix "
+                     "of a first name, last name, or email, or a first name and the "
+                     "start of a last name).")
         if len(matches) > 1:
             names = ", ".join(f"{u.full_name} <{u.email}>" for u in matches[:10])
             more = "" if len(matches) <= 10 else f", … ({len(matches)} total)"
             close_log()
             browser.close()
             sys.exit(f"Error: {manager_prefix!r} matches multiple members: {names}{more}. "
-                     "Use a longer, unique prefix.")
+                     "Use a longer, unique prefix, or a first name and last initial.")
         manager = matches[0]
 
         # ── Welcome message ──────────────────────────────────────────────────
@@ -810,9 +813,10 @@ def cli():
              "with spaces, so quotes aren't needed)",
     )
     required.add_argument(
-        "-m", "--manager", required=True,
-        help="A prefix of a community member's first name, last name, or email "
-             "that uniquely identifies them. They're added to the new Gather "
+        "-m", "--manager", nargs="+", required=True,
+        help="A prefix of a community member's first name, last name, or email, "
+             "or their first name and last initial or the start of their last "
+             "name ('-m alex g'), that uniquely identifies them. They're added to the new Gather "
              "group as a manager (and thus given Content-manager access to the "
              "Drive folder when it's linked).",
     )
@@ -825,7 +829,8 @@ def cli():
     )
     sometimes.add_argument(
         "-p", "--parent-circle", default=None,
-        help="A prefix uniquely identifying the parent's Gather group: a circle, or, "
+        help="A prefix uniquely identifying the parent's Gather group, or its acronym "
+             "('clc' for Community Life Circle): a circle, or, "
              "for a working group, a circle or working group (required unless --type=club "
              "or admin)",
     )
@@ -931,7 +936,7 @@ def cli():
 
     email, password = load_credentials()
     main(
-        group_type, name, args.parent_circle, args.manager, GATHER_BASE_URL, email,
+        group_type, name, args.parent_circle, " ".join(args.manager), GATHER_BASE_URL, email,
         password, args.dry_run, str(DEFAULT_CLIENT_SECRETS_PATH), DEFAULT_DRIVE_ID,
         alias=args.alias,
         short_address=args.short_address, idempotent=args.idempotent, send_email=not args.no_email,

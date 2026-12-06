@@ -2,7 +2,8 @@
 """
 Creates a wiki page for a single Gather group.
 
-The group is identified by a unique prefix of its name (case-insensitive).
+The group is identified by a unique prefix of its name, or its acronym
+("clc" for Community Life Circle; case-insensitive).
 The script:
 
   1. Resolves the group from the prefix (errors if the prefix matches zero
@@ -94,12 +95,13 @@ def main(prefix: str, base_url: str, dry_run: bool) -> None:
 def cli():
     parser = argparse.ArgumentParser(
         description="Create a Gather group's wiki page, identifying the group by a "
-                    "unique prefix of its name.",
+                    "unique prefix of its name or its acronym.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
         "prefix",
-        help="A unique prefix of the target group's name (case-insensitive)",
+        help="A unique prefix of the target group's name, or its acronym "
+             "('clc' for Community Life Circle; case-insensitive)",
     )
     parser.add_argument(
         "-n", "--dry-run", action="store_true",

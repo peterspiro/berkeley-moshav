@@ -582,8 +582,9 @@ def cli():
     )
     parser.add_argument(
         "-g", "--group", metavar="PREFIX", default=None,
-        help="Audit only the Gather group whose name starts with this prefix "
-             "(case-insensitive; must match exactly one group)",
+        help="Audit only the Gather group whose name starts with this prefix, "
+             "or whose acronym it is ('clc' for Community Life Circle; "
+             "case-insensitive; must match exactly one group)",
     )
     parser.add_argument(
         "--ignore", metavar="EMAIL", action="append", default=[],

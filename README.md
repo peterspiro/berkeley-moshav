@@ -530,9 +530,11 @@ status line as "calendar (members can view, not edit)".
 
 - **`add_new_group.py`** creates a complete new group in one step: the Drive
   folder, the Google Group (optionally with a shorter address), the Gather
-  group with its manager, and the group's calendar and Zoom room; links them
+  group with its manager (`-m`: a prefix of their first name, last name, or
+  email, or their first name and last initial, as in `-m alex g`), and the group's calendar and Zoom room; links them
   all together; unless it's a club or an admin group, has the group put under its parent
-  (`-p`, a circle, or for a working group a circle or working group) in the
+  (`-p`, a circle, or for a working group a circle or working group, given by a
+  prefix of its name or its acronym, such as `-p clc`) in the
   Circle Structure, by writing the parent to "Circle structure
   placements.json" in `admin@`'s My Drive for the `circle_agendas` Apps
   Script, which adds the group to the sheet from its footer within the hour;
@@ -554,7 +556,7 @@ status line as "calendar (members can view, not edit)".
   Zoom room, for a calendar of in-person events (see "How the group linking
   fits together").
 - **`update_groups.py`** brings every group (or one,
-  with `-g`) into line: offers to find or create a missing Drive folder or
+  with `-g`, given like `add_new_group.py`'s `-p`) into line: offers to find or create a missing Drive folder or
   email list, enforces the Google Group settings, gives each group a calendar
   and Zoom room, and writes the footer links. (It was
   `update_groups_in_google_and_hierarchy` while it also kept the Circle
@@ -693,8 +695,10 @@ status line as "calendar (members can view, not edit)".
   `community-zoom-hosts@`.
 - **`audit_group_memberships.py`** is a read-only report of where a group's
   Gather membership, Drive permissions, and Google Group membership disagree,
-  plus setup problems and anyone else with access to its Drive item.
-- **`add_group_wiki_page.py`** creates a wiki page for one group.
+  plus setup problems and anyone else with access to its Drive item
+  (for every group, or one given with `-g`, like `add_new_group.py`'s `-p`).
+- **`add_group_wiki_page.py`** creates a wiki page for one group, given
+  by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old
   Circle Structure wiki page in Gather into the Circle Structure sheet, once,
   before `setupCircleStructure` makes the sheet (see
