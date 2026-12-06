@@ -542,8 +542,7 @@ def main(
                 sys.exit("Error: --parent-circle is required unless --type=club or admin.")
             try:
                 parent_group = resolve_group_by_prefix(
-                    fetch_all_gather_groups(page, base_url), parent_circle_prefix,
-                    acronyms=True)
+                    fetch_all_gather_groups(page, base_url), parent_circle_prefix)
                 parent_kind = (_fetch_group_detail(page, base_url, parent_group).kind
                                or "").strip().lower()
                 check_parent_kind(kind, parent_group.name, parent_kind)

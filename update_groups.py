@@ -85,8 +85,8 @@ doc.
 
 Hidden and deactivated/inactive groups are skipped entirely.
 
-With -g/--group PREFIX, only the one group whose name starts with PREFIX
-(case-insensitive; it must match exactly one Gather group, which mustn't be
+With -g/--group PREFIX, only the one group whose name starts with PREFIX,
+or whose acronym it is ("clc" for Community Life Circle) (case-insensitive; it must match exactly one Gather group, which mustn't be
 hidden or deactivated) is processed: steps 0a-0g run for just that group. To keep the run fast, only that group's detail
 page and footer are read, and the Shared Drive folder tree is only walked
 if it's actually needed (the group has no folder yet, or its linked folder
@@ -389,7 +389,8 @@ def fetch_group_info(page, base_url: str) -> tuple[dict[str, dict], set[str], se
 
 def fetch_single_group_info(page, base_url: str, prefix: str) -> dict[str, dict]:
     """Return {group_id: info} (same shape as fetch_group_info()) for just
-    the one group whose name uniquely starts with `prefix`, fetching only
+    the one group whose name uniquely starts with `prefix` (or whose acronym
+    it is), fetching only
     that group's detail page. Raises ValueError if the prefix matches zero
     or several groups, or the group is hidden or deactivated (a full run
     skips those too)."""
@@ -1492,8 +1493,9 @@ def cli():
     )
     optional.add_argument(
         "-g", "--group", metavar="PREFIX",
-        help="Process only the Gather group whose name starts with this prefix "
-             "(case-insensitive; must match exactly one group)",
+        help="Process only the Gather group whose name starts with this prefix, "
+             "or whose acronym it is ('clc' for Community Life Circle; "
+             "case-insensitive; must match exactly one group)",
     )
     optional.add_argument(
         "-m", "--move-events", action="store_true",

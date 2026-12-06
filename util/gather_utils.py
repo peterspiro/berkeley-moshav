@@ -758,26 +758,22 @@ def group_acronyms(name: str) -> set[str]:
     } - {""}
 
 
-def resolve_group_by_prefix(
-    groups: list[GatherGroup], prefix: str, acronyms: bool = False,
-) -> GatherGroup:
+def resolve_group_by_prefix(groups: list[GatherGroup], prefix: str) -> GatherGroup:
     """Return the single group whose name starts with `prefix`
-    (case-insensitive), or, with `acronyms`, whose acronym (as
-    `group_acronyms` gives it) is `prefix` ("clc" for "Community Life
-    Circle"). Raises ValueError if zero or more than one match."""
+    (case-insensitive), or whose acronym (as `group_acronyms` gives it) is
+    `prefix` ("clc" for "Community Life Circle"). Raises ValueError if zero
+    or more than one match."""
     p = prefix.strip().casefold()
     matches = [
         g for g in groups
         if g.name.casefold().startswith(p)
-        or (acronyms and p in group_acronyms(g.name))
+        or p in group_acronyms(g.name)
     ]
     if len(matches) == 1:
         return matches[0]
     if not matches:
-        if acronyms:
-            raise ValueError(
-                f"No Gather group name starts with {prefix!r}, or has it as its acronym.")
-        raise ValueError(f"No Gather group name starts with {prefix!r}.")
+        raise ValueError(
+            f"No Gather group name starts with {prefix!r}, or has it as its acronym.")
     names = ", ".join(repr(g.name) for g in matches)
     raise ValueError(f"Prefix {prefix!r} matches multiple groups: {names}")
 

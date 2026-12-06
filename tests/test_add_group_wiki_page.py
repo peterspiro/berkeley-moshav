@@ -1,7 +1,6 @@
 """
 Unit tests for resolving a group from a unique name prefix, as
-add_group_wiki_page.py does, or from its acronym, as add_new_group.py's -p
-also does.
+add_group_wiki_page.py does, or from its acronym.
 
 All names and links are fictional.
 """
@@ -52,24 +51,20 @@ class TestResolveGroupByAcronym:
             _group("4", "Clc Book Club"),
         ]
 
-    def test_acronym_off_by_default(self):
-        with pytest.raises(ValueError):
-            resolve_group_by_prefix(self._groups(), "hwc")
-
     def test_acronym(self):
         groups = self._groups()
-        assert resolve_group_by_prefix(groups, "HWC", acronyms=True).group_id == "2"
-        assert resolve_group_by_prefix(groups, "hawc", acronyms=True).group_id == "2"
-        assert resolve_group_by_prefix(groups, "chwg", acronyms=True).group_id == "3"
+        assert resolve_group_by_prefix(groups, "HWC").group_id == "2"
+        assert resolve_group_by_prefix(groups, "hawc").group_id == "2"
+        assert resolve_group_by_prefix(groups, "chwg").group_id == "3"
 
     def test_acronym_only(self):
         groups = self._groups()[:3]
-        assert resolve_group_by_prefix(groups, "clc", acronyms=True).group_id == "1"
+        assert resolve_group_by_prefix(groups, "clc").group_id == "1"
 
     def test_acronym_and_prefix_both_match(self):
         with pytest.raises(ValueError, match="multiple"):
-            resolve_group_by_prefix(self._groups(), "clc", acronyms=True)
+            resolve_group_by_prefix(self._groups(), "clc")
 
     def test_no_match_mentions_acronym(self):
         with pytest.raises(ValueError, match="acronym"):
-            resolve_group_by_prefix(self._groups(), "xyz", acronyms=True)
+            resolve_group_by_prefix(self._groups(), "xyz")

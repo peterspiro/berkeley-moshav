@@ -556,7 +556,7 @@ status line as "calendar (members can view, not edit)".
   Zoom room, for a calendar of in-person events (see "How the group linking
   fits together").
 - **`update_groups.py`** brings every group (or one,
-  with `-g`) into line: offers to find or create a missing Drive folder or
+  with `-g`, given like `add_new_group.py`'s `-p`) into line: offers to find or create a missing Drive folder or
   email list, enforces the Google Group settings, gives each group a calendar
   and Zoom room, and writes the footer links. (It was
   `update_groups_in_google_and_hierarchy` while it also kept the Circle
@@ -695,8 +695,10 @@ status line as "calendar (members can view, not edit)".
   `community-zoom-hosts@`.
 - **`audit_group_memberships.py`** is a read-only report of where a group's
   Gather membership, Drive permissions, and Google Group membership disagree,
-  plus setup problems and anyone else with access to its Drive item.
-- **`add_group_wiki_page.py`** creates a wiki page for one group.
+  plus setup problems and anyone else with access to its Drive item
+  (for every group, or one given with `-g`, like `add_new_group.py`'s `-p`).
+- **`add_group_wiki_page.py`** creates a wiki page for one group, given
+  by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old
   Circle Structure wiki page in Gather into the Circle Structure sheet, once,
   before `setupCircleStructure` makes the sheet (see
