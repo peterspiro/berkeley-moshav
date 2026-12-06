@@ -49,6 +49,31 @@ class TestScheduleTimes:
             "starts": [], "closingStart": 600, "closingMinutes": 30, "end": 630}
 
 
+class TestTopicCount:
+    # A meeting's items other than topics take 18 minutes.
+    @pytest.mark.parametrize("total, topics", [
+        (90, 6),   # 67 spare: 6 topics, closing round 12
+        (83, 6),   # exactly 6 topics and a 5-minute closing round
+        (82, 5),   # a minute short of a sixth
+        (60, 3),
+        (33, 1),
+        (32, 0),   # too short for one
+        (15, 0),   # the other items already overrun
+    ])
+    def test_counts(self, total, topics):
+        assert js(f"topicCount({total}, 18)") == topics
+
+    def test_closing_round_keeps_at_least_five_minutes(self):
+        # From 23 minutes, the shortest meeting with 5 left after the other items.
+        counts = js("Array.from({length: 158}, (_, i) => topicCount(23 + i, 18))")
+        for total, n in zip(range(23, 181), counts):
+            closing = total - 18 - 10 * n
+            assert 5 <= closing < 15
+
+    def test_unreadable_length(self):
+        assert js("topicCount(NaN, 18)") == 0
+
+
 class TestFormatTime:
     @pytest.mark.parametrize("minutes, text", [
         (0, "12:00"), (545, "9:05"), (720, "12:00"), (735, "12:15"), (1170, "7:30"),
