@@ -41,6 +41,11 @@ const FOOTER_ZOOM_RE = /Zoom meeting:\s*(https:\/\/\S+)/;
 const FOOTER_NAME_RE = /^(.+)'s:$/m;
 const FOOTER_GATHER_RE = /Gather group:\s*(https:\/\/\S+\/groups\/\d+)/;
 
+// A new meeting's topics: each TOPIC_MINUTES long, as many as fit while
+// leaving the closing round at least MIN_CLOSING_MINUTES (see topicCount).
+const TOPIC_MINUTES = 10;
+const MIN_CLOSING_MINUTES = 5;
+
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 // About this circle's rows, in order (aboutTable, build_template.gs, makes
@@ -383,6 +388,15 @@ function scheduleTimes(startMinutes, durations, totalMinutes) {
 // ('yyyy-MM-dd'); false if date can't be read.
 function termEnded(date, today) {
   return /^\d{4}-\d{2}-\d{2}$/.test(date || '') && date < today;
+}
+
+// How many topics of TOPIC_MINUTES a new meeting of totalMinutes gets,
+// given otherMinutes, the length of its other items before the closing
+// round: as many as leave the closing round at least MIN_CLOSING_MINUTES;
+// none if even one doesn't fit, or if a length isn't a number.
+function topicCount(totalMinutes, otherMinutes) {
+  const spare = totalMinutes - otherMinutes - MIN_CLOSING_MINUTES;
+  return spare > 0 ? Math.floor(spare / TOPIC_MINUTES) : 0;
 }
 
 // The Roles dropdown's choices brought up to date with the circle's

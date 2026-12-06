@@ -109,7 +109,9 @@ The links:
   Circle Info tab's Roles) and Guests (named as in the Gather directory,
   from "Circle agenda member names.json" in `admin@`'s My Drive, which
   `update_groups.py` writes on each run, or else
-  as Google names them); its agenda has one 5-minute topic; its
+  as Google names them); its agenda has as many 10-minute topics as fit while leaving
+  the closing round at least 5 minutes (none, in a meeting too short for
+  one); its
   Administrative matters list gives the next event as the next meeting
   and links "Minutes of last meeting" to the previous meeting's tab (the
   newest meeting dated before it); and

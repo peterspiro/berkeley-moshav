@@ -53,14 +53,15 @@ const MAIN_TAB_TITLE = 'Circle Info';
 const BACKLOG_TAB_TITLE = 'Backlog';
 const MEETING_TAB_TITLE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Each meeting's items before the closing round, in the template and in
-// new meetings. kind: 'round' and 'report' items are shaded; admin: the
+// new meetings, but for its topics: as many as fit (see topicCount), each
+// TOPIC_MINUTES long, after Action Items Accountability. kind: 'round'
+// and 'report' items are shaded; admin: the
 // Administrative matters item (see adminLines); actions: 'checkbox' or
 // 'bullet', a list under the description, for action items. The Notes
 // column starts empty.
 // Every item has a bulleted list in Notes, but those with notes: false.
-// topic: a Presenter dropdown and a bulleted list under the title.
 // Items with followUp start their Follow-up cell with a bullet (as do
-// topics added later).
+// topics).
 const AGENDA = [
   {title: 'Opening Round / Check-in', note: ' (no notes)', minutes: 5, kind: 'round',
     notes: false},
@@ -68,7 +69,6 @@ const AGENDA = [
   {title: 'Action Items Accountability', minutes: 3, actions: 'checkbox', followUp: true,
     note: ' (the action items from the previous meeting\'s recap; check each one that\'s ' +
       'done, and its line is struck through)'},
-  {title: 'Topic', minutes: 5, topic: true, followUp: true},
   {title: 'Action Items Recap', minutes: 5, kind: 'report', actions: 'bullet'},
 ];
 // The closing round's Notes are a bulleted line for each attendee: their
@@ -76,6 +76,10 @@ const AGENDA = [
 const CLOSING_ROUND = {title: 'Closing Round / Check-out', kind: 'round', perAttendee: true,
   note: ' What went well? What can we improve? (Evaluate meeting, facilitation, group ' +
     'effectiveness.)'};
+// A topic, which a new meeting has as many of as fit, each TOPIC_MINUTES
+// long (agenda_rules.gs): a Presenter dropdown and a bulleted list under
+// the title.
+const TOPIC = {title: 'Topic', topic: true, followUp: true};
 // A meeting table's columns.
 // Every column has a fixed width (in points), the narrow ones with narrow
 // padding. In a pageless doc, a table wider than the window scrolls
@@ -481,7 +485,8 @@ function meetingRolesDropdownId(meetingId) {
 // Appends a meeting to a tab's body, and returns its ID. Above its table:
 // its date; its time, length, and place; and its attendance. In its table: the
 // column headings; one row per item, each with its start time and
-// duration; just above Action Items Recap (where new items go), a row of
+// duration, with as many topics as fit (see topicCount); just above
+// Action Items Recap (where new items go), a row of
 // links that add an item and update the times (which also identify the
 // meeting; see meetings.gs); the closing round, which gets the time left;
 // and the end time.
@@ -498,9 +503,13 @@ function meetingRolesDropdownId(meetingId) {
 function meetingTable(body, docId, details) {
   const start = parseTime(details.start);
   const total = parseHours(details.hours);
-  const times = scheduleTimes(start, AGENDA.map(item => item.minutes), total);
+  const topics = topicCount(total, AGENDA.reduce((sum, item) => sum + item.minutes, 0));
+  const accountability = AGENDA.findIndex(item => item.title === 'Action Items Accountability');
+  const agenda = AGENDA.slice();
+  agenda.splice(accountability + 1, 0, ...new Array(topics).fill({...TOPIC, minutes: TOPIC_MINUTES}));
+  const times = scheduleTimes(start, agenda.map(item => item.minutes), total);
 
-  const items = AGENDA.map((item, i) => ({...item, start: times.starts[i]}));
+  const items = agenda.map((item, i) => ({...item, start: times.starts[i]}));
   items.push({...CLOSING_ROUND, start: times.closingStart, minutes: times.closingMinutes,
     computed: true});
   const recap = items.findIndex(item => item.title === 'Action Items Recap');
