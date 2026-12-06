@@ -113,6 +113,7 @@ message.
 Usage:
     python add_new_group.py -N Landscape Circle -p Property -m jsmith
     python add_new_group.py -N Tech Support -t w -p Operations -m Dana
+    python add_new_group.py -N Welcome Circle -p clc -m Dana
     python add_new_group.py -N Book Club -m alice@example.org
     python add_new_group.py -N Book Club -m alex g
     python add_new_group.py -N Landscape Circle -p Property -m jsmith --alias landscape
@@ -541,7 +542,8 @@ def main(
                 sys.exit("Error: --parent-circle is required unless --type=club or admin.")
             try:
                 parent_group = resolve_group_by_prefix(
-                    fetch_all_gather_groups(page, base_url), parent_circle_prefix)
+                    fetch_all_gather_groups(page, base_url), parent_circle_prefix,
+                    acronyms=True)
                 parent_kind = (_fetch_group_detail(page, base_url, parent_group).kind
                                or "").strip().lower()
                 check_parent_kind(kind, parent_group.name, parent_kind)
@@ -828,7 +830,8 @@ def cli():
     )
     sometimes.add_argument(
         "-p", "--parent-circle", default=None,
-        help="A prefix uniquely identifying the parent's Gather group: a circle, or, "
+        help="A prefix uniquely identifying the parent's Gather group, or its acronym "
+             "('clc' for Community Life Circle): a circle, or, "
              "for a working group, a circle or working group (required unless --type=club "
              "or admin)",
     )
