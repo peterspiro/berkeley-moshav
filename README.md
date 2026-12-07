@@ -192,6 +192,35 @@ for the Circle Structure sheet: each circle and working group whose footer
 links a Gather group and a Drive item gets a row, keyed by its Gather group
 ID, so a rename keeps its place.
 
+### Group types
+
+The scripts tell what a group is from the option chosen in Gather's Group
+Type selector. The community uses four of Gather's options, each for one of
+its own kinds of group (circles and working groups are sociocracy's names);
+a group of any other type is left alone. The suffix ends the group's full
+name, and its Drive folder's, email list's, and calendar's names (an admin
+group's calendar and Zoom room are named without it):
+
+| Our name | Gather Group Type | Name suffix | Drive folder goes in |
+|---|---|---|---|
+| Circle | `circle` | "Circle" | top level of the Shared Drive |
+| Working group | `group` (`WORKING_GROUP_KIND`) | "Working Group" | top level of the Shared Drive |
+| Club | `club` | "Club" | the **Clubs** folder |
+| Admin group (a community calendar's admins) | `squad` (`ADMIN_GROUP_KIND`) | "Admins" | the **Meeting Admin** folder |
+
+These are `FOLDER_TYPE_SUFFIXES` and `PARENT_FOLDER_NAMES` in
+`util/gdrive_config.py`. Only circles and working groups are in the Circle
+Structure and get agenda docs. A group's Availability is separate from its
+type: one open to everybody gets no calendar or Zoom room, whatever its type.
+
+A circle may be named "Committee" instead of "Circle" ("Finance
+Committee", `CIRCLE_NAME_ENDINGS`): it's still of type `circle`, and its
+names are left as they are, without "Circle". `add_new_group.py` takes a
+name ending in "Committee" for a circle's, and the `circle_agendas` Apps
+Script reads a folder named so as a circle's. (Working groups were of
+type `committee` until they were changed to `group`, so that "committee"
+would mean only a circle's name.)
+
 ## Setup
 
 Setting up has two parts: what each admin does to run the scripts on
@@ -534,13 +563,16 @@ status line as "calendar (members can view, not edit)".
   email, or their first name and last initial, as in `-m alex g`), and the group's calendar and Zoom room; links them
   all together; unless it's a club or an admin group, has the group put under its parent
   (`-p`, a circle, or for a working group a circle or working group, given by a
-  prefix of its name or its acronym, such as `-p clc`) in the
+  prefix of its name or its acronym, such as `-p clc`, which must name just
+  one of those: other groups it matches, such as clubs, are passed over) in the
   Circle Structure, by writing the parent to "Circle structure
   placements.json" in `admin@`'s My Drive for the `circle_agendas` Apps
   Script, which adds the group to the sheet from its footer within the hour;
   for a circle or working group, creates its agenda doc (unless
   `--no-agenda-doc`), for the `circle_agendas` Apps Script to build; and opens a welcome email to the new list as a draft in
-  your mail program. With `-t a` (`--type admin`), it makes a community
+  your mail program. The type (`-t`) is otherwise taken from the name's
+  ending (see "Group types"); a name ending in "Committee" makes a circle,
+  named without "Circle". With `-t a` (`--type admin`), it makes a community
   calendar's admin group instead (Gather type "Squad";
   `-N Community Meetings -t a -m Dana`, or a name ending in "Admins"): its
   Gather group, folder (in the Shared Drive's "Meeting Admin" folder), and
@@ -944,7 +976,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     day it rewrites those rows in every doc where they've gone out of date.
   - **`circle_agendas/structure_rules.gs`** holds the Circle Structure's
     rules (a circle only under a circle, a working group under a circle or
-    working group, no loops; a group's type from its Drive folder's name: "Circle", or "Working Group", "Work Group", "Team", or "Pod" for a working group),
+    working group, no loops; a group's type from its Drive folder's name: "Circle" or "Committee" for a circle, or "Working Group", "Work Group", "Team", or "Pod" for a working group),
     the tree, what an agenda doc's rows say, and how the sheet words a
     group's meeting times, tested under Node.
   - **`circle_agendas/build_template.gs`** builds an agenda doc from a

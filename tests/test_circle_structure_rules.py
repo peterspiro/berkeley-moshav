@@ -59,6 +59,8 @@ def with_parent(gid, parent):
 class TestGuessGroupType:
     @pytest.mark.parametrize("name, item, gtype", [
         ("Technology", {"name": "Technology Circle"}, "Circle"),
+        ("Finance Committee", {"name": "Finance Committee"}, "Circle"),
+        ("Finance", {"name": "Finance Committee (FC)"}, "Circle"),
         ("Garden", {"name": "Garden Working Group"}, "Working Group"),
         ("Garden Working Group", {"name": "Garden stuff"}, "Working Group"),
         ("Garden", {"name": "Garden Work Group"}, "Working Group"),

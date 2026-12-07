@@ -16,7 +16,9 @@ from util.gdrive_config import (
 @pytest.mark.parametrize("name, kind, full", [
     ("Membership", "circle", "Membership Circle"),
     ("Technology Circle", "circle", "Technology Circle"),
-    ("Outreach", "committee", "Outreach Working Group"),
+    ("Outreach", "group", "Outreach Working Group"),
+    ("Finance Committee", "circle", "Finance Committee"),
+    ("Finance Committee", "group", "Finance Committee Working Group"),
     ("Book Club", "club", "Book Club"),
     ("Garden Pod", "circle", "Garden Pod"),
     ("garden pod ", "circle", "garden pod"),
@@ -33,7 +35,11 @@ def test_unknown_kind_raises():
 
 def test_folder_names_still_get_the_type():
     assert folder_name_for_group_type("garden pod", "circle") == "Garden Pod Circle"
-    assert folder_name_for_group_type("outreach", "committee") == "Outreach Working Group"
+    assert folder_name_for_group_type("outreach", "group") == "Outreach Working Group"
+
+
+def test_circle_folders_may_be_named_committee():
+    assert folder_name_for_group_type("finance committee", "circle") == "Finance Committee"
 
 
 class TestAdminGroups:

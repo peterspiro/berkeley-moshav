@@ -19,26 +19,39 @@ import json
 
 from googleapiclient.http import MediaIoBaseUpload
 
-from util.gather_utils import log
+from util.gather_utils import groups_matching_prefix, log
+from util.gdrive_config import WORKING_GROUP_KIND
 
 # Must match PLACEMENTS_FILE in circle_agendas/structure.gs.
 PLACEMENTS_FILE = "Circle structure placements.json"
 
 # The Gather group kinds in the Circle Structure, and which kinds each may be
-# under: a circle only under a circle, a working group ("committee") under
-# either (as canBeUnder in circle_agendas/structure_rules.gs).
-STRUCTURE_KINDS = {"circle", "committee"}
-PARENT_KINDS = {"circle": {"circle"}, "committee": {"circle", "committee"}}
+# under: a circle only under a circle, a working group under either (as
+# canBeUnder in circle_agendas/structure_rules.gs).
+STRUCTURE_KINDS = {"circle", WORKING_GROUP_KIND}
+PARENT_KINDS = {"circle": {"circle"}, WORKING_GROUP_KIND: {"circle", WORKING_GROUP_KIND}}
 
 
-def check_parent_kind(child_kind: str, parent_name: str, parent_kind: str) -> None:
-    """Raises ValueError unless a group of child_kind may be under one of
-    parent_kind."""
+def resolve_parent(groups, prefix: str, child_kind: str, kind_of):
+    """The one group that `prefix` names (as groups_matching_prefix() in
+    util/gather_utils.py matches it) of those a group of child_kind may be
+    under: a circle for a circle, a circle or working group for a working
+    group. Groups of other kinds that match, such as clubs, are passed over.
+    kind_of(group) gives a group's Gather kind; it's called only for the
+    groups that match. Raises ValueError unless exactly one matches."""
     allowed = PARENT_KINDS.get(child_kind, set())
-    if parent_kind not in allowed:
-        what = "a circle" if allowed == {"circle"} else "a circle or working group"
-        raise ValueError(f"'{parent_name}' isn't {what} (its Gather kind is "
-                         f"{parent_kind or 'unknown'!r}), so it can't be the parent")
+    what = "circle" if allowed == {"circle"} else "circle or working group"
+    matches = groups_matching_prefix(groups, prefix)
+    parents = [g for g in matches if kind_of(g) in allowed]
+    if len(parents) == 1:
+        return parents[0]
+    if parents:
+        names = ", ".join(repr(g.name) for g in parents)
+        raise ValueError(f"{prefix!r} matches more than one {what}: {names}")
+    if matches:
+        names = ", ".join(repr(g.name) for g in matches)
+        raise ValueError(f"{prefix!r} matches {names}, but no {what}, so none can be the parent")
+    raise ValueError(f"No {what}'s name starts with {prefix!r}, or has it as its acronym.")
 
 
 def _find_file(drive_service) -> str | None:

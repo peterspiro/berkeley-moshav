@@ -146,10 +146,13 @@ ADMIN_GROUP_KIND = "squad"
 MEETING_ADMIN_FOLDER_NAME = "Meeting Admin"
 ADMIN_SUFFIX = "Admins"
 
+# The Gather group kind ("Group" in Gather's menu) of a working group.
+WORKING_GROUP_KIND = "group"
+
 # Gather group "kind" -> folder name suffix / Shared Drive placement rule.
 FOLDER_TYPE_SUFFIXES = {
     "circle": "Circle",
-    "committee": "Working Group",
+    WORKING_GROUP_KIND: "Working Group",
     "club": "Club",
     ADMIN_GROUP_KIND: ADMIN_SUFFIX,
 }
@@ -188,6 +191,12 @@ def standardize_name(name: str) -> str:
 # adds no type to them: a pod is a small circle ("Garden Pod").
 FULL_NAME_ENDINGS = ["Pod"]
 
+# Name endings that a circle may have instead of "Circle" ("Finance
+# Committee"): neither full_group_name() nor folder_name_for_group_type()
+# adds "Circle" to them, and add_new_group.py takes a name ending in one
+# for a circle's. Must match CIRCLE_WORDS in circle_agendas/structure_rules.gs.
+CIRCLE_NAME_ENDINGS = ["Committee"]
+
 
 def _ends_with(name: str, word: str) -> bool:
     return bool(re.search(r"\b" + re.escape(word) + r"\s*$", name, re.IGNORECASE))
@@ -197,16 +206,19 @@ def _with_type_suffix(name: str, kind: str) -> str:
     if kind not in FOLDER_TYPE_SUFFIXES:
         raise ValueError(f"Don't know how to handle type {kind!r}")
     name = name.strip()
+    if kind == "circle" and any(_ends_with(name, w) for w in CIRCLE_NAME_ENDINGS):
+        return name
     suffix = FOLDER_TYPE_SUFFIXES[kind]
     return name if _ends_with(name, suffix) else f"{name} {suffix}"
 
 
 def full_group_name(name: str, kind: str) -> str:
     """The group's name with its type's suffix (e.g. "Working Group" for a
-    committee-kind group) appended if not already present: "Technology" ->
+    working group) appended if not already present: "Technology" ->
     "Technology Circle". A name ending in one of FULL_NAME_ENDINGS ("Garden
-    Pod") is left as it is. Raises ValueError for any kind this sync system
-    doesn't know how to place in the Shared Drive."""
+    Pod"), or a circle's ending in one of CIRCLE_NAME_ENDINGS ("Finance
+    Committee"), is left as it is. Raises ValueError for any kind this sync
+    system doesn't know how to place in the Shared Drive."""
     if kind in FOLDER_TYPE_SUFFIXES and any(_ends_with(name, w) for w in FULL_NAME_ENDINGS):
         return name.strip()
     return _with_type_suffix(name, kind)
@@ -214,9 +226,10 @@ def full_group_name(name: str, kind: str) -> str:
 
 def folder_name_for_group_type(raw_name: str, kind: str) -> str:
     """Standardize a user-entered folder name and append the type's suffix
-    (e.g. "Working Group" for a committee-kind group) if not already
-    present. Raises ValueError for any kind this sync system doesn't know
-    how to place in the Shared Drive."""
+    (e.g. "Working Group" for a working group) if not already present (a
+    circle's name ending in one of CIRCLE_NAME_ENDINGS is left as it is).
+    Raises ValueError for any kind this sync system doesn't know how to
+    place in the Shared Drive."""
     return _with_type_suffix(standardize_name(raw_name), kind)
 
 
@@ -234,10 +247,10 @@ def calendar_name_for_group(name: str, kind: str) -> str:
 def parent_folder_id_for_group_type(drive_service, drive_id: str, kind: str) -> str:
     """Return the Drive folder ID under which a new folder for a group of
     this kind should be created: the Shared Drive's own root for
-    circle/committee, or the top-level folder PARENT_FOLDER_NAMES names
+    a circle or working group, or the top-level folder PARENT_FOLDER_NAMES names
     ("Clubs" for club, "Meeting Admin" for an admin group). Raises
     ValueError for any other kind, or if that folder can't be found."""
-    if kind in ("circle", "committee"):
+    if kind in ("circle", WORKING_GROUP_KIND):
         return drive_id
     if kind in PARENT_FOLDER_NAMES:
         name = PARENT_FOLDER_NAMES[kind]

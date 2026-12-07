@@ -152,7 +152,7 @@ def _run_one(name, kind, calendar_name, full_calendar_names, move_events=False):
 
 
 @pytest.mark.parametrize("kind, full_name", [
-    ("circle", "Technology Circle"), ("committee", "Technology Working Group"),
+    ("circle", "Technology Circle"), ("group", "Technology Working Group"),
 ])
 def test_full_calendar_names_renames_to_full_name(kind, full_name):
     assert _run_one("Technology", kind, "Technology", True) == [("rename", "c1", full_name)]

@@ -23,15 +23,15 @@ Must match AGENDA_KEYS in circle_agendas/circle_docs.gs.
 """
 
 from util.gather_utils import log
+from util.gdrive_config import WORKING_GROUP_KIND
 
 GROUP_KEY = "circleAgendaGroup"
 STATE_KEY = "circleAgendaState"
 STATE_NEW = "new"
 STATE_BUILT = "built"
 
-# The Gather group kinds that get an agenda doc ("committee" is a working
-# group).
-AGENDA_KINDS = {"circle", "committee"}
+# The Gather group kinds that get an agenda doc: circles and working groups.
+AGENDA_KINDS = {"circle", WORKING_GROUP_KIND}
 
 
 def agenda_doc_name(group_name: str) -> str:

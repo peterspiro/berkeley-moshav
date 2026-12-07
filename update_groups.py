@@ -7,7 +7,7 @@ date with the groups' footers; see circle_agendas/structure.gs. Until that
 replaced the Circle Structure wiki page, this script was
 update_groups_in_google_and_hierarchy.py, and kept the page too.)
 
-For every circle/working group in Gather (kind "circle" or "committee"),
+For every circle/working group in Gather (kind "circle" or "group"),
 excluding hidden groups:
 
   0a. If the group has no associated Drive folder, searches for candidate
@@ -15,7 +15,7 @@ excluding hidden groups:
       create a new one, or skip. A new folder's name is standardized and
       given the type's suffix ("Circle"/"Working Group"/"Club") if missing,
       then created at the appropriate place in the Shared Drive (top-level
-      for circle/committee, under "Clubs" for club). Either way, the folder
+      for a circle or working group, under "Clubs" for club). Either way, the folder
       is linked to the group on /gdrive/config with Content manager access.
   0b. If the group now has a folder but no mailing list configured, searches
       existing Google Groups using the usual matching rules and prompts to
@@ -148,6 +148,7 @@ from util.gather_utils import (
 from util.gdrive_config import (
     ADMIN_GROUP_KIND,
     DEFAULT_DRIVE_ID,
+    WORKING_GROUP_KIND,
     calendar_name_for_group,
     add_group_access_to_gdrive_item,
     ambiguous_links_message,
@@ -223,10 +224,10 @@ _SCREENSHOT_DIR = Path("debug/update_groups_screenshots")
 
 configure(_LOG_FILE, _SCREENSHOT_DIR)
 
-# Circles ("circle"), working groups ("committee"), clubs, and
+# Circles ("circle"), working groups (WORKING_GROUP_KIND), clubs, and
 # community-wide calendars' admin groups (ADMIN_GROUP_KIND, "Squad" in
 # Gather).
-ELIGIBLE_KINDS = {"circle", "committee", "club", ADMIN_GROUP_KIND}
+ELIGIBLE_KINDS = {"circle", WORKING_GROUP_KIND, "club", ADMIN_GROUP_KIND}
 
 # Shown under a group's matching Zoom meetings when the events held in them
 # weren't offered for moving, because the group's calendar already existed.
