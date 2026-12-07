@@ -10,8 +10,9 @@ import pytest
 
 from seed_circle_structure import placements_from_tree
 from util.circle_structure_placements import (
-    PLACEMENTS_FILE, add_placements, check_parent_kind, read_placements,
+    PLACEMENTS_FILE, add_placements, read_placements, resolve_parent,
 )
+from util.gather_utils import GatherGroup
 from util.hierarchy_wiki import parse_hierarchy
 
 
@@ -76,16 +77,46 @@ def test_dry_run_writes_nothing():
     assert drive.files().created == [] and drive.files().updated == []
 
 
-@pytest.mark.parametrize("child, parent, ok", [
-    ("circle", "circle", True), ("circle", "group", False),
-    ("group", "circle", True), ("group", "group", True),
-    ("group", "club", False), ("club", "circle", False)])
-def test_parent_kinds(child, parent, ok):
-    if ok:
-        check_parent_kind(child, "P", parent)
-    else:
-        with pytest.raises(ValueError, match="can't be the parent"):
-            check_parent_kind(child, "P", parent)
+# Made-up groups: id -> (name, Gather kind).
+KINDS = {"1": ("Technology Circle", "circle"), "2": ("Tech Club", "club"),
+         "3": ("Technology Working Group", "group"), "4": ("Finance Committee", "circle"),
+         "5": ("Fun Club", "club")}
+GROUPS = [GatherGroup(group_id=gid, name=name, kind="", availability="", description="")
+          for gid, (name, _) in KINDS.items()]
+
+
+def _parent(prefix, child_kind):
+    asked = []
+
+    def kind_of(g):
+        asked.append(g.group_id)
+        return KINDS[g.group_id][1]
+    return resolve_parent(GROUPS, prefix, child_kind, kind_of).group_id, asked
+
+
+@pytest.mark.parametrize("prefix, child_kind, parent", [
+    ("tech", "circle", "1"),     # passes over the club and the working group
+    ("tc", "circle", "1"),       # an acronym the club shares
+    ("fc", "group", "4"),        # a committee is a circle; "Fun Club" is passed over
+    ("technology w", "group", "3"),
+])
+def test_resolve_parent(prefix, child_kind, parent):
+    assert _parent(prefix, child_kind)[0] == parent
+
+
+def test_only_matching_groups_kinds_are_read():
+    assert sorted(_parent("tech", "circle")[1]) == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("prefix, child_kind, message", [
+    ("tech", "group", "more than one circle or working group"),
+    ("fun", "circle", "'Fun Club', but no circle"),
+    ("technology w", "circle", "but no circle,"),
+    ("xyz", "circle", "No circle's name starts with 'xyz'"),
+])
+def test_resolve_parent_errors(prefix, child_kind, message):
+    with pytest.raises(ValueError, match=message):
+        _parent(prefix, child_kind)
 
 
 def test_placements_from_tree():

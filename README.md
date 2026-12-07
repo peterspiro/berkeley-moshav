@@ -563,7 +563,8 @@ status line as "calendar (members can view, not edit)".
   email, or their first name and last initial, as in `-m alex g`), and the group's calendar and Zoom room; links them
   all together; unless it's a club or an admin group, has the group put under its parent
   (`-p`, a circle, or for a working group a circle or working group, given by a
-  prefix of its name or its acronym, such as `-p clc`) in the
+  prefix of its name or its acronym, such as `-p clc`, which must name just
+  one of those: other groups it matches, such as clubs, are passed over) in the
   Circle Structure, by writing the parent to "Circle structure
   placements.json" in `admin@`'s My Drive for the `circle_agendas` Apps
   Script, which adds the group to the sheet from its footer within the hour;

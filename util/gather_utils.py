@@ -758,17 +758,18 @@ def group_acronyms(name: str) -> set[str]:
     } - {""}
 
 
-def resolve_group_by_prefix(groups: list[GatherGroup], prefix: str) -> GatherGroup:
-    """Return the single group whose name starts with `prefix`
-    (case-insensitive), or whose acronym (as `group_acronyms` gives it) is
-    `prefix` ("clc" for "Community Life Circle"). Raises ValueError if zero
-    or more than one match."""
+def groups_matching_prefix(groups: list[GatherGroup], prefix: str) -> list[GatherGroup]:
+    """The groups whose names start with `prefix` (case-insensitive), or
+    whose acronym (as `group_acronyms` gives it) is `prefix` ("clc" for
+    "Community Life Circle")."""
     p = prefix.strip().casefold()
-    matches = [
-        g for g in groups
-        if g.name.casefold().startswith(p)
-        or p in group_acronyms(g.name)
-    ]
+    return [g for g in groups if g.name.casefold().startswith(p) or p in group_acronyms(g.name)]
+
+
+def resolve_group_by_prefix(groups: list[GatherGroup], prefix: str) -> GatherGroup:
+    """Return the single group of groups_matching_prefix(). Raises
+    ValueError if zero or more than one match."""
+    matches = groups_matching_prefix(groups, prefix)
     if len(matches) == 1:
         return matches[0]
     if not matches:
