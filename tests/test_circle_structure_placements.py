@@ -77,9 +77,9 @@ def test_dry_run_writes_nothing():
 
 
 @pytest.mark.parametrize("child, parent, ok", [
-    ("circle", "circle", True), ("circle", "committee", False),
-    ("committee", "circle", True), ("committee", "committee", True),
-    ("committee", "club", False), ("club", "circle", False)])
+    ("circle", "circle", True), ("circle", "group", False),
+    ("group", "circle", True), ("group", "group", True),
+    ("group", "club", False), ("club", "circle", False)])
 def test_parent_kinds(child, parent, ok):
     if ok:
         check_parent_kind(child, "P", parent)

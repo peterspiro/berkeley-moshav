@@ -20,15 +20,16 @@ import json
 from googleapiclient.http import MediaIoBaseUpload
 
 from util.gather_utils import log
+from util.gdrive_config import WORKING_GROUP_KIND
 
 # Must match PLACEMENTS_FILE in circle_agendas/structure.gs.
 PLACEMENTS_FILE = "Circle structure placements.json"
 
 # The Gather group kinds in the Circle Structure, and which kinds each may be
-# under: a circle only under a circle, a working group ("committee") under
-# either (as canBeUnder in circle_agendas/structure_rules.gs).
-STRUCTURE_KINDS = {"circle", "committee"}
-PARENT_KINDS = {"circle": {"circle"}, "committee": {"circle", "committee"}}
+# under: a circle only under a circle, a working group under either (as
+# canBeUnder in circle_agendas/structure_rules.gs).
+STRUCTURE_KINDS = {"circle", WORKING_GROUP_KIND}
+PARENT_KINDS = {"circle": {"circle"}, WORKING_GROUP_KIND: {"circle", WORKING_GROUP_KIND}}
 
 
 def check_parent_kind(child_kind: str, parent_name: str, parent_kind: str) -> None:

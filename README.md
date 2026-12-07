@@ -204,13 +204,24 @@ group's calendar and Zoom room are named without it):
 | Our name | Gather Group Type | Name suffix | Drive folder goes in |
 |---|---|---|---|
 | Circle | `circle` | "Circle" | top level of the Shared Drive |
-| Working group | `committee` | "Working Group" | top level of the Shared Drive |
+| Working group | `group` (`WORKING_GROUP_KIND`) | "Working Group" | top level of the Shared Drive |
 | Club | `club` | "Club" | the **Clubs** folder |
 | Admin group (a community calendar's admins) | `squad` (`ADMIN_GROUP_KIND`) | "Admins" | the **Meeting Admin** folder |
 
 These are `FOLDER_TYPE_SUFFIXES` and `PARENT_FOLDER_NAMES` in
 `util/gdrive_config.py`. Only circles and working groups are in the Circle
-Structure and get agenda docs. A group's Availability is separate from its
+Structure and get agenda docs.
+
+A circle may be named "Committee" instead of "Circle" ("Finance
+Committee", `CIRCLE_NAME_ENDINGS`): it's still of type `circle`, and its
+names are left as they are, without "Circle". `add_new_group.py` takes a
+name ending in "Committee" for a circle's, and the `circle_agendas` Apps
+Script reads a folder named so as a circle's.
+
+Working groups used to be of type `committee`. Until every one has been
+changed to `group` in Gather, the scripts read `committee` as `group`
+(`group_kind()` in `util/gdrive_config.py`); once none is left, take
+`OLD_WORKING_GROUP_KIND` out. A group's Availability is separate from its
 type: one open to everybody gets no calendar or Zoom room, whatever its type.
 
 ## Setup
@@ -561,7 +572,9 @@ status line as "calendar (members can view, not edit)".
   Script, which adds the group to the sheet from its footer within the hour;
   for a circle or working group, creates its agenda doc (unless
   `--no-agenda-doc`), for the `circle_agendas` Apps Script to build; and opens a welcome email to the new list as a draft in
-  your mail program. With `-t a` (`--type admin`), it makes a community
+  your mail program. The type (`-t`) is otherwise taken from the name's
+  ending (see "Group types"); a name ending in "Committee" makes a circle,
+  named without "Circle". With `-t a` (`--type admin`), it makes a community
   calendar's admin group instead (Gather type "Squad";
   `-N Community Meetings -t a -m Dana`, or a name ending in "Admins"): its
   Gather group, folder (in the Shared Drive's "Meeting Admin" folder), and
@@ -965,7 +978,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     day it rewrites those rows in every doc where they've gone out of date.
   - **`circle_agendas/structure_rules.gs`** holds the Circle Structure's
     rules (a circle only under a circle, a working group under a circle or
-    working group, no loops; a group's type from its Drive folder's name: "Circle", or "Working Group", "Work Group", "Team", or "Pod" for a working group),
+    working group, no loops; a group's type from its Drive folder's name: "Circle" or "Committee" for a circle, or "Working Group", "Work Group", "Team", or "Pod" for a working group),
     the tree, what an agenda doc's rows say, and how the sheet words a
     group's meeting times, tested under Node.
   - **`circle_agendas/build_template.gs`** builds an agenda doc from a

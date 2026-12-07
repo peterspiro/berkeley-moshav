@@ -7,6 +7,8 @@ All names and addresses are fictional.
 
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import pytest
+
 from add_new_group import GROUP_CALENDAR_HOWTO_URL, build_welcome_message
 from util.mail_draft import mailto_url
 
@@ -90,6 +92,22 @@ class TestAdminGroups:
         assert GroupType.from_name_suffix("Community Meetings") is None
         assert GroupType.from_name_suffix("Book Club") is GroupType.CLUB
         assert GroupType.from_name_suffix("Community Meetings Admins") is GroupType.ADMIN
+
+
+class TestWorkingGroupsAndCommittees:
+    def test_working_group_kind(self):
+        from add_new_group import GroupType
+        assert GroupType.parse("w") is GroupType.WORKING_GROUP
+        assert GroupType.parse("group") is GroupType.WORKING_GROUP
+        assert GroupType.WORKING_GROUP.kind == "group"
+
+    def test_committee_is_a_circle(self):
+        import argparse
+        from add_new_group import GroupType
+        assert GroupType.from_name_suffix("Finance Committee") is GroupType.CIRCLE
+        assert GroupType.from_name_suffix("Garden Working Group") is GroupType.WORKING_GROUP
+        with pytest.raises(argparse.ArgumentTypeError):
+            GroupType.parse("committee")
 
     def test_welcome_message(self):
         from add_new_group import build_admin_welcome_message

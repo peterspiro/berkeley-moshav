@@ -413,7 +413,7 @@ the sheet's editors, which in a shared drive can't. It has three parts:
   sheet, on its calendar events, and in its agenda doc; the script keeps
   what's chosen, and the column is added to a sheet laid out before it),
   **Type** (Circle or Working Group, from the name of the group's
-  Drive folder, or else of the group: one ending in "Circle" is a circle's,
+  Drive folder, or else of the group: one ending in "Circle" or "Committee" is a circle's,
   and one ending in "Working Group", "Work Group", "Team", or "Pod" a
   working group's, perhaps followed by something in brackets, such as the
   group's acronym, as in "Development, Finance, & Legal Circle (DF&L)"; a

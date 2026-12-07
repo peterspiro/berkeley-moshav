@@ -68,8 +68,9 @@ docstring and README.md for setup.
 
 The group type (circle / working group / club / admin group) is inferred
 from a name ending in the matching suffix ("Circle" / "Working Group" /
-"Club" / "Admins"); pass -t/--type explicitly only when the name has no
-such suffix.
+"Club" / "Admins"), or in "Committee", which also makes a circle (its
+name is then left as it is, without "Circle"); pass -t/--type explicitly
+only when the name has no such ending.
 
 The name (-N/--name, required) may be given as multiple unquoted words.
 
@@ -161,9 +162,11 @@ from util.gather_utils import (
 )
 from util.gdrive_config import (
     ADMIN_GROUP_KIND,
+    CIRCLE_NAME_ENDINGS,
     DEFAULT_DRIVE_ID,
     FOLDER_TYPE_SUFFIXES,
     PARENT_FOLDER_NAMES,
+    WORKING_GROUP_KIND,
     add_group_access_to_gdrive_item,
     create_drive_folder,
     create_gdrive_item,
@@ -171,6 +174,7 @@ from util.gdrive_config import (
     find_folder_id_under_parent,
     folder_name_for_group_type,
     calendar_name_for_group,
+    group_kind,
     parent_folder_id_for_group_type,
     scrape_gdrive_config,
 )
@@ -238,7 +242,7 @@ configure(_LOG_FILE, _SCREENSHOT_DIR)
 
 class GroupType(Enum):
     CIRCLE = ("circle", "circle", "c")
-    WORKING_GROUP = ("working group", "committee", "w")
+    WORKING_GROUP = ("working group", WORKING_GROUP_KIND, "w")
     CLUB = ("club", "club", "b")
     ADMIN = ("admin", ADMIN_GROUP_KIND, "a")  # a community-wide calendar's admins
 
@@ -259,8 +263,12 @@ class GroupType(Enum):
     @classmethod
     def from_name_suffix(cls, name: str) -> "GroupType | None":
         """Infer the type from a name ending in the type's folder suffix
-        ("Circle"/"Working Group"/"Club"/"Admins"), or None if it ends with
-        none."""
+        ("Circle"/"Working Group"/"Club"/"Admins"), or a circle's other
+        endings (CIRCLE_NAME_ENDINGS: "Finance Committee"), or None if it
+        ends with none."""
+        if any(re.search(r"\b" + re.escape(w) + r"\s*$", name, re.IGNORECASE)
+               for w in CIRCLE_NAME_ENDINGS):
+            return cls.CIRCLE
         for member in cls:
             suffix = FOLDER_TYPE_SUFFIXES[member.kind]
             if re.search(r"\b" + re.escape(suffix) + r"\s*$", name, re.IGNORECASE):
@@ -543,8 +551,7 @@ def main(
             try:
                 parent_group = resolve_group_by_prefix(
                     fetch_all_gather_groups(page, base_url), parent_circle_prefix)
-                parent_kind = (_fetch_group_detail(page, base_url, parent_group).kind
-                               or "").strip().lower()
+                parent_kind = group_kind(_fetch_group_detail(page, base_url, parent_group).kind)
                 check_parent_kind(kind, parent_group.name, parent_kind)
             except ValueError as e:
                 close_log()
@@ -825,7 +832,8 @@ def cli():
         help="Group type — 'c'/'circle', 'w'/'working group', 'b'/'club', or 'a'/'admin' "
              "(a community-wide calendar's admin group, its calendar named without "
              "'Admins'). Only required if the name doesn't end with a type suffix "
-             "('Circle'/'Working Group'/'Club'/'Admins'), from which it's otherwise inferred.",
+             "('Circle'/'Working Group'/'Club'/'Admins') or 'Committee' (a circle), from which "
+             "it's otherwise inferred.",
     )
     sometimes.add_argument(
         "-p", "--parent-circle", default=None,
@@ -897,7 +905,8 @@ def cli():
     if group_type is None:
         sys.exit(
             f"Error: couldn't infer the group type from {name!r} — it doesn't end "
-            "with 'Circle', 'Working Group', 'Club', or 'Admins'. Pass -t/--type explicitly."
+            "with 'Circle', 'Committee', 'Working Group', 'Club', or 'Admins'. Pass -t/--type "
+            "explicitly."
         )
 
     also_invite = None

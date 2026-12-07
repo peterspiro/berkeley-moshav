@@ -34,11 +34,14 @@ const TOP = 'top';
 // folders are named with their type ("Technology Circle", "Garden Working
 // Group"; see folder_name_for_group_type in util/gdrive_config.py), as
 // their Gather names often aren't: a name ending in one of
-// WORKING_GROUP_WORDS is a working group's, one ending in "Circle" a
-// circle's, and one ending in "Club" a club's, each word perhaps followed
-// by something in brackets, often the group's acronym ("Development,
-// Finance, & Legal Circle (DF&L)").
+// WORKING_GROUP_WORDS is a working group's, one ending in one of
+// CIRCLE_WORDS a circle's, and one ending in "Club" a club's, each word
+// perhaps followed by something in brackets, often the group's acronym
+// ("Development, Finance, & Legal Circle (DF&L)"). A circle may be named
+// "Committee" instead of "Circle" ("Finance Committee"; CIRCLE_NAME_ENDINGS
+// in util/gdrive_config.py).
 const WORKING_GROUP_WORDS = ['Working Group', 'Work Group', 'Team', 'Pod'];
+const CIRCLE_WORDS = ['Circle', 'Committee'];
 
 const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
@@ -198,13 +201,14 @@ function guessGroupType(name, item) {
   }
   for (const text of [item.name, name]) {
     if (endsWith(text, WORKING_GROUP_WORDS)) return {type: TYPE_WORKING_GROUP, reason: ''};
-    if (endsWith(text, ['Circle'])) return {type: TYPE_CIRCLE, reason: ''};
+    if (endsWith(text, CIRCLE_WORDS)) return {type: TYPE_CIRCLE, reason: ''};
   }
   // An everybody group (linked to a shared drive) is in the structure only
   // if it's named as a circle (or working group).
   const what = item.isSharedDrive ? 'its shared drive\'s name' : 'its Drive folder\'s name';
   return {type: TYPE_OUT, reason: what + ', "' + item.name + '", doesn\'t end ' +
-    'with "Circle", "' + WORKING_GROUP_WORDS.join('", "') + '" (perhaps followed by something ' +
+    'with "' + CIRCLE_WORDS.concat(WORKING_GROUP_WORDS).join('", "') +
+    '" (perhaps followed by something ' +
     'in brackets), to tell its type (rename the ' + (item.isSharedDrive ? 'shared drive' : 'folder') + ' to fix this)'};
 }
 
