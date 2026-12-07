@@ -149,12 +149,6 @@ ADMIN_SUFFIX = "Admins"
 # The Gather group kind ("Group" in Gather's menu) of a working group.
 WORKING_GROUP_KIND = "group"
 
-# The kind working groups had before WORKING_GROUP_KIND, read as it until
-# every working group in Gather has been changed to WORKING_GROUP_KIND (see
-# group_kind()). Circles may now be named "Committee" (CIRCLE_NAME_ENDINGS),
-# so no group should be of this kind afterwards.
-OLD_WORKING_GROUP_KIND = "committee"
-
 # Gather group "kind" -> folder name suffix / Shared Drive placement rule.
 FOLDER_TYPE_SUFFIXES = {
     "circle": "Circle",
@@ -169,14 +163,6 @@ PARENT_FOLDER_NAMES = {
     "club": "Clubs",
     ADMIN_GROUP_KIND: MEETING_ADMIN_FOLDER_NAME,
 }
-
-
-def group_kind(raw_kind: str | None) -> str:
-    """A Gather group's kind as the scripts use it: as Gather's Group Type
-    selector gives it, lowercased, with OLD_WORKING_GROUP_KIND read as
-    WORKING_GROUP_KIND."""
-    kind = (raw_kind or "").strip().lower()
-    return WORKING_GROUP_KIND if kind == OLD_WORKING_GROUP_KIND else kind
 
 
 def standardize_name(name: str) -> str:

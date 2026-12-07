@@ -161,7 +161,6 @@ from util.gdrive_config import (
     full_group_name,
     gdrive_item_url,
     get_drive_folder_by_id,
-    group_kind,
     list_shared_drives,
     load_gdrive_item_map,
     parent_folder_id_for_group_type,
@@ -408,7 +407,7 @@ def fetch_single_group_info(page, base_url: str, prefix: str) -> dict[str, dict]
 def _group_info_entry(group_id: str, detail) -> dict:
     return {
         "name": detail.name,
-        "kind": group_kind(detail.kind),
+        "kind": (detail.kind or "").strip().lower(),
         "availability": (detail.availability or "").strip().lower(),
         "url": f"/groups/{group_id}",
         "list_name": detail.list_name,

@@ -90,7 +90,6 @@ from util.gather_utils import (
 from util.gdrive_config import (
     DEFAULT_DRIVE_ID,
     choose_membership_links,
-    group_kind,
     list_shared_drives,
     scrape_gdrive_config,
     walk_drive_folders,
@@ -449,7 +448,7 @@ def main(base_url: str, email: str, password: str, credentials_path: str,
                     browser.close()
                     sys.exit(f"Error: '{detail.name}' is hidden or deactivated.")
                 continue
-            if group_kind(detail.kind) not in ELIGIBLE_KINDS:
+            if (detail.kind or "").strip().lower() not in ELIGIBLE_KINDS:
                 continue
             availability = (detail.availability or "").strip().lower()
             states[group.group_id] = GroupState(

@@ -210,19 +210,16 @@ group's calendar and Zoom room are named without it):
 
 These are `FOLDER_TYPE_SUFFIXES` and `PARENT_FOLDER_NAMES` in
 `util/gdrive_config.py`. Only circles and working groups are in the Circle
-Structure and get agenda docs.
+Structure and get agenda docs. A group's Availability is separate from its
+type: one open to everybody gets no calendar or Zoom room, whatever its type.
 
 A circle may be named "Committee" instead of "Circle" ("Finance
 Committee", `CIRCLE_NAME_ENDINGS`): it's still of type `circle`, and its
 names are left as they are, without "Circle". `add_new_group.py` takes a
 name ending in "Committee" for a circle's, and the `circle_agendas` Apps
-Script reads a folder named so as a circle's.
-
-Working groups used to be of type `committee`. Until every one has been
-changed to `group` in Gather, the scripts read `committee` as `group`
-(`group_kind()` in `util/gdrive_config.py`); once none is left, take
-`OLD_WORKING_GROUP_KIND` out. A group's Availability is separate from its
-type: one open to everybody gets no calendar or Zoom room, whatever its type.
+Script reads a folder named so as a circle's. (Working groups were of
+type `committee` until they were changed to `group`, so that "committee"
+would mean only a circle's name.)
 
 ## Setup
 

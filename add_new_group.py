@@ -174,7 +174,6 @@ from util.gdrive_config import (
     find_folder_id_under_parent,
     folder_name_for_group_type,
     calendar_name_for_group,
-    group_kind,
     parent_folder_id_for_group_type,
     scrape_gdrive_config,
 )
@@ -551,7 +550,8 @@ def main(
             try:
                 parent_group = resolve_group_by_prefix(
                     fetch_all_gather_groups(page, base_url), parent_circle_prefix)
-                parent_kind = group_kind(_fetch_group_detail(page, base_url, parent_group).kind)
+                parent_kind = (_fetch_group_detail(page, base_url, parent_group).kind
+                               or "").strip().lower()
                 check_parent_kind(kind, parent_group.name, parent_kind)
             except ValueError as e:
                 close_log()
