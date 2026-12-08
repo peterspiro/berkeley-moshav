@@ -1,0 +1,191 @@
+# Plan: `thread@`, email threads whose replies stay small
+
+## Goal
+
+A way for any member to start an email thread that reaches the whole
+community, while the replies don't. The first message goes to everyone,
+but replies go only to the person who started the thread and to the others
+who have replied:
+
+- A member emails `thread@` with a subject and message.
+- The community gets the message, with a line saying that replies go only
+  to the sender and to others who reply.
+- Someone who replies for the first time gets one summary email of the
+  replies so far, and then gets each later reply.
+- Threads are kept apart even when two have the same subject.
+
+Google Groups can't do this on their own, since a group can't hold back
+replies from its members, so a new Apps Script project, **`email_threads`**,
+sits in the middle.
+
+---
+
+## Decisions so far
+
+- **Alias:** `thread@`, on `admin@`. Both can be changed later (see
+  "Changing the alias or the account").
+- **Who can start a thread:** any member of `all.members@`.
+- **Addresses are shown:** each reply passed on shows its sender's name
+  and address, and begins with a line naming everyone in the thread, so
+  people can also write to each other directly.
+- **A newcomer gets one summary email** of the earlier replies, not each
+  one separately.
+- **Other addresses on the first message get every reply.** Addresses the
+  initiator puts in To or Cc of the first message, besides `thread@`, are
+  in the thread from the start, the same as the initiator (see "Other
+  addresses on the first message").
+
+---
+
+## How it works
+
+### Starting a thread
+
+`thread@` is an alias of `admin@`, so its mail arrives in `admin@`'s
+mailbox. A time-driven trigger (every minute, the shortest Apps Script
+allows) looks for new mail to the alias. For a message that isn't a reply
+to a thread, the script:
+
+1. Checks that the sender is a member of `all.members@` (Admin SDK). If
+   not, it sends the message on to `admin-forwarding@` instead and goes no
+   further.
+2. Gives the thread a short code, such as `k7q3`, and records it in the
+   thread Sheet (below).
+3. Sends the message to the community from `thread@`, with:
+   - **Reply-To: `thread+k7q3@`**. Gmail ignores what follows the `+` when
+     delivering, so replies come back to the same mailbox with the thread's
+     code in the address.
+   - The community list, `all.members@`, in **Bcc**, and `thread+k7q3@` in
+     To, so neither Reply nor Reply-all can reach the whole community.
+   - The code in the subject, `[thread k7q3] <subject>`, so that people's
+     own Gmail doesn't merge two threads with the same subject.
+   - A first line naming the sender and saying where replies go.
+
+### Replies
+
+A reply comes to `thread+k7q3@`. The script finds the thread by the code
+in the address. If the code is missing (someone wrote to `thread@` while
+replying), it falls back to the reply's In-Reply-To and References
+headers, matched against the Message-IDs the thread has sent; if neither
+matches, the message counts as a new thread.
+
+For a reply, the script:
+
+1. If the sender isn't in the thread yet, adds them, and sends them one
+   email with the earlier replies, oldest first.
+2. Sends the reply to everyone else in the thread, with Reply-To
+   `thread+k7q3@`, the same subject, and In-Reply-To and References set so
+   it threads with the earlier messages in their mailboxes. It leaves out
+   anyone the reply was already addressed to (in its To or Cc), who has it
+   already.
+
+Replies are sent through the Gmail advanced service as whole MIME
+messages, since `GmailApp.sendEmail` can't set In-Reply-To or References.
+Attachments are passed on.
+
+### Other addresses on the first message
+
+When the first message to `thread@` has other addresses in its To or Cc,
+each of those people is put in the thread when it starts, as the initiator
+is: they get every reply, and their own replies are passed on like anyone
+else's. They already have the first message straight from the initiator,
+so they aren't sent it again.
+
+- **Group addresses are left out:** `all.members@` and any other Google
+  Group in the Workspace (checked with the Admin SDK), as well as `thread@`
+  itself and any other alias of `admin@`. Otherwise one Cc to a list would
+  send every reply to the whole list.
+- **Outside addresses are allowed.** Someone outside the community, such
+  as a vendor the initiator Cc'd, gets the replies and can reply. Only
+  starting a thread is limited to members.
+- **Bcc can't be seen**, so an address the initiator puts in Bcc gets the
+  first message but not the replies, unless they reply.
+- When one of them replies to all on the first message, the reply goes to
+  `thread@` without the code, and is matched by its In-Reply-To header.
+  It also goes straight to the initiator and the others it was addressed
+  to, so the script leaves them out when passing it on (see "Replies").
+
+### Messages the script ignores
+
+- **Automatic replies** (out-of-office and the like), told by their
+  `Auto-Submitted`, `Precedence: bulk/junk/list`, or `X-Autoreply`
+  headers, so that a vacation responder doesn't join someone to every
+  thread.
+- **Bounces**, from the mailer daemon.
+- The community's own copy of the first message, if `admin@` is a member
+  of `all.members@`.
+
+### Closing threads
+
+A thread closes 30 days after its last message. A reply to a closed thread
+gets a short note back saying so, and suggesting a new thread. Someone
+who replies `stop` alone leaves the thread and gets no more of its replies.
+
+---
+
+## Where things are kept
+
+- **Thread Sheet**, in a folder only `admin@` can open: one row per thread
+  (code, subject, initiator, people in it, Message-IDs sent, last message
+  time, open or closed).
+- **Copies of each message** in a Drive folder that only the running
+  account can open, so the summary email for a newcomer doesn't depend on
+  one account's mailbox.
+- **Script Properties:** the list of aliases (the first is used for new
+  threads; replies to any are accepted), the audience group
+  (`all.members@`), and where problems go (`admin-forwarding@`). Addresses
+  are put together from their names and the domain, as in the other
+  projects.
+
+Anyone who signs in as `admin@` can read the threads. The email announcing
+`thread@` to members should say so.
+
+---
+
+## Forwarding from `admin@`
+
+`admin@`'s mail is filtered and forwarded to `admin-forwarding@`. Gmail
+runs those filters as soon as a message arrives, before the script sees
+it, so unless they're changed, the admins would get every new thread and
+every reply. Before `thread@` is turned on:
+
+- Change the forwarding filters to skip mail to `thread@`, and test with
+  real messages that they also skip `thread+k7q3@` addresses and replies
+  that were Cc'd to the alias.
+- The script itself sends `admin-forwarding@` what the admins should see:
+  a message from someone who isn't a member, or anything it can't handle.
+
+---
+
+## Changing the alias or the account
+
+- **Alias:** add the new alias to the account, put it first in the
+  aliases list, and keep the old one on the account and in the list until
+  its threads have closed (30 days), so replies to them still arrive.
+- **Account:** move the alias (or aliases) to the new account in the
+  Admin console and add them to its Gmail "Send mail as", give the new
+  account the thread Sheet and the message copies' folder, change the
+  forwarding filters there if it has any, and run the script's setup under
+  the new account to make its triggers.
+
+---
+
+## Limits
+
+- Messages take up to a minute or two to be passed on.
+- A send to `all.members@` counts as one recipient against Gmail's daily
+  sending limit; replies count once per person they go to, well within the
+  limit for the expected use.
+- `all.members@` must let `thread@` post, and its "default reply" setting
+  must not replace the Reply-To; both to be checked before turning it on.
+
+---
+
+## To build
+
+- `email_threads/` Apps Script project, with its `README.md` and setup
+  steps, and the forwarding filter change in them.
+- Tests for the parts that decide things (finding a message's thread,
+  telling automatic replies, choosing who gets a reply, leaving out group
+  addresses), in the style of the other projects' rule tests.
+- README.md: the project in the intro, and this plan under "Design notes".

@@ -1144,6 +1144,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   wiki page) and for the circle (a Google Doc in its Drive folder, written
   by `update_start_here_doc.py`). The repo's copies are the sources, with
   the links left out
+- `thread-alias-plan.md`: design of `thread@`, for email threads that go
+  to the whole community but whose replies go only to those who reply (not
+  built yet)
 - `archive/gather-sandbox-plan.md` and `archive/gather-import-plan.md`: plans
   for the local Gather test instance and the member import
 
