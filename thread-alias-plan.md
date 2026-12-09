@@ -187,10 +187,8 @@ Before `thread@` is turned on:
   matches regex", `^thread(\-[a-z]+)?(\+[a-z0-9]+)?@` followed by the
   domain. It's in place and passed the tests below. A new alias named
   `thread-<word>@` needs no change to it.
-- The rule is set to match when *any* of its conditions match. With a
-  "not" condition, that would normally make it forward nearly everything,
-  including the calendar replies it's meant to leave out, so a calendar
-  reply to `admin@` needs testing too (see the note in "Limits").
+- The rule is set to match when *all* of its conditions match, which a
+  "not" condition needs: with "any", it would forward nearly everything.
 - Test with real messages, sent from an outside account, to `thread@`, to
   `thread+test1@`, with the alias in Cc and in Bcc, and one to `admin@` as
   a control. Email Log Search (Admin console → Reporting) shows, for each
@@ -228,9 +226,6 @@ Before `thread@` is turned on:
   must not replace the Reply-To; both to be checked before turning an
   alias on. `berkeley.moshav@`, outside the Workspace, is set up there,
   and may need `thread-everyone@` allowed as a sender.
-- Whether the compliance rule, set to "any", still leaves out calendar
-  replies now that it has a "not" condition: to be checked with a real
-  calendar reply to `admin@`.
 
 ---
 
