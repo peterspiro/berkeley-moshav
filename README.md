@@ -96,6 +96,15 @@ forms are made by hand (see `maintenance_tracker/base/README.md`), where
 each request's warranty deadline and each claim's draft letter are worked
 out by formulas; the maintenance calendar isn't built yet.
 
+A sixth Apps Script project, **`email_threads`**, lets a member start an
+email thread that reaches a whole list while its replies don't: a message
+to `thread@` goes to `all.members@`, but replies to it go only to its
+sender, the others it was addressed to, and those who've replied, and
+someone replying for the first time is sent the messages so far.
+`thread-everyone@`, `thread-testing@`, and `thread-tech@` do the same for
+other lists. The aliases are `admin@`'s, and the
+forwarding of `admin@`'s mail leaves them out (see "Admin accounts").
+
 The repo also keeps, in `archive/`, the one-off scripts that were used to
 migrate the community into Gather (members, households, groups, photos) and
 to set up the Google side, along with cleanup scripts from that migration.
@@ -379,7 +388,9 @@ replies, for example), is forwarded to the `admin-forwarding@` Google Group,
 whose members are the community's super admins. The forwarding is a
 **Content compliance** rule in the Admin console (Apps → Google Workspace →
 Gmail → Compliance), not a filter in `admin@`'s Gmail, so any super admin
-can see and change it without signing in as `admin@`.
+can see and change it without signing in as `admin@`. It leaves out mail to
+the thread aliases (`thread@` and the others: see `email_threads/README.md`),
+whose messages `email_threads` handles.
 
 The admins share credentials in a 1Password vault, **Berkeley Moshav**,
 not with any one person or in email. One entry holds `admin@`'s password
@@ -543,6 +554,7 @@ status line as "calendar (members can view, not edit)".
 | `calendar_notifications/` | Apps Script project that announces and gatekeeps events on the shared community calendar |
 | `group_meetings/` | Apps Script project that adds Zoom rooms and guests to group calendar events, warns about overlapping meetings, and links Zoom recordings |
 | `circle_agendas/` | Apps Script project for the circle agenda docs (building them, and the web app their links run) and the Circle Structure sheet and doc |
+| `email_threads/` | Apps Script project for `thread@` and the other thread aliases: email threads sent to a whole list whose replies go only to those taking part |
 | `maintenance_tracker/` | The maintenance tracker: its design, the circle's guide to using it, and the parts below |
 | `maintenance_tracker/base/` | The tracker's Airtable base as files: its tables and fields, its starting rows, and the guide to setting a base up (the views, forms, and interfaces made by hand) and to using it |
 | `maintenance_tracker/apps_script/` | Apps Script project that acknowledges and follows up maintenance requests in the Airtable base, and backs it up |
@@ -991,6 +1003,24 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   - **`circle_agendas/doc_helpers.gs`** holds the helpers the others
     share.
 
+- **`email_threads/`** runs the thread aliases (`thread@` and the
+  others), as `admin@`. See `email_threads/README.md` for setup, the
+  aliases and their audiences, and a smoke test.
+  - **`email_threads/email_threads.gs`** runs every minute. Each new
+    message to an alias that starts a thread, from someone who may (a
+    member of the alias's list), is sent from the alias to the list in
+    Bcc, with its code in the subject and Reply-To the thread's own
+    `+code` address; others get sent on to `admin-forwarding@`. Each reply
+    is passed on, body unchanged, to the others in the thread (who
+    started it, the others its first message was addressed to, and those
+    who've replied); someone replying for the first time joins and is sent
+    the messages so far; "stop" leaves a thread; a thread closes after 30
+    quiet days. Threads are kept in an "Email threads" sheet in `admin@`'s
+    Drive, and the messages handled are labelled Threads in its Gmail.
+  - **`email_threads/thread_rules.gs`** holds its rules (reading a
+    message's headers and addresses, finding its thread, who gets a reply)
+    and its wording, and builds the messages it sends, tested under Node.
+
 - **`maintenance_tracker/apps_script/`** looks after the maintenance
   tracker's Airtable base. See `maintenance_tracker/apps_script/README.md`
   for deployment and the Script Properties it reads.
@@ -1147,9 +1177,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   wiki page) and for the circle (a Google Doc in its Drive folder, written
   by `update_start_here_doc.py`). The repo's copies are the sources, with
   the links left out
-- `thread-alias-plan.md`: design of `thread@`, for email threads that go
-  to the whole community but whose replies go only to those who reply (not
-  built yet)
+- `thread-alias-plan.md`: design of `thread@` and the other thread
+  aliases (`email_threads/`), for email threads that go to a whole list
+  but whose replies go only to those who reply
 - `archive/gather-sandbox-plan.md` and `archive/gather-import-plan.md`: plans
   for the local Gather test instance and the member import
 
@@ -1161,5 +1191,6 @@ python -m pytest
 
 The tests of `group_meetings/event_rules.gs`,
 `group_meetings/recording_rules.gs`, `circle_agendas/agenda_rules.gs`,
-and the `maintenance_tracker/apps_script` project run them under Node, and
+and the `maintenance_tracker/apps_script` and `email_threads` projects run
+them under Node, and
 are skipped if `node` isn't installed.

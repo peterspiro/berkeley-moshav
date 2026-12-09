@@ -1,0 +1,215 @@
+# Email Threads
+
+Apps Script that lets a member start an email thread that reaches a whole
+list while its replies don't. The design, and why, is in
+`../thread-alias-plan.md`.
+
+A member writes to one of the aliases below. The script sends the message
+on to the alias's audience, with a line above it saying that replies go
+only to the sender and to the others who reply. Replies come back to the
+script, which passes each on to the people in the thread: the person who
+started it, the others the first message was addressed to, and everyone
+who's replied. Someone who replies for the first time joins the thread,
+and is sent one email with the messages so far.
+
+| Alias | Audience | Who can start a thread |
+|---|---|---|
+| `thread@` | `all.members@` | members of `all.members@` |
+| `thread-everyone@` | `berkeley.moshav@` (at urbanmoshav.org) | members of that list, if `admin@` can see its members; otherwise members of `all.members@` |
+| `thread-testing@` | `testing@` | members of `testing@` |
+| `thread-tech@` | `tech@` | members of `tech@` |
+
+## How it works
+
+**Every minute** (`processMail`), for each new message in `admin@`'s mail
+that was sent to one of the aliases (in To, Cc, or Bcc):
+
+- **A new thread**, if the sender may start one on that alias:
+  - it gets a four-character code, such as `k7q3`, and a row in the
+    threads sheet;
+  - it's sent from the alias, as "Dana Smith via thread", to the
+    alias's audience in Bcc, with To and Reply-To set to the thread's
+    own address, `thread+k7q3@`, so neither Reply nor Reply-all reaches
+    the list;
+  - its subject gets the code: `[thread k7q3] Ride to the airport?`, so
+    two threads with the same subject stay apart in people's mailboxes;
+  - the others in its To and Cc, other than lists (the aliases, the
+    audiences, and any Google Group in the Workspace), are in the thread
+    from the start.
+
+  From someone who may not start one, it's sent on to
+  `admin-forwarding@` instead, with the reason above it, and replies to
+  the sender.
+- **A reply** is matched to its thread by the code in the address it was
+  sent to, or, if it was sent to the bare alias (by a Reply-all to the
+  first message, for example), by its In-Reply-To and References headers,
+  or else by the code in its subject. It's passed on to everyone in the
+  thread except the sender and anyone it was already addressed to, with a
+  line naming everyone in the thread. Its body (text, formatting,
+  attachments) is passed on unchanged.
+  - Someone not yet in the thread joins it, and is sent one email with the
+    thread's messages so far (their text only, without what each quoted).
+  - A reply of just `stop` takes its sender out of the thread; they're
+    sent a note saying so. Replying again puts them back in.
+  - A thread with no message for 30 days is closed. A reply to it isn't
+    passed on, and its sender gets a note saying so.
+  - A reply with a code that no thread has goes to `admin-forwarding@`.
+- **Left alone**: automatic replies (out-of-office and the like), bounces,
+  and the script's own messages coming back from a list `admin@` is on.
+  These are labelled like the others.
+
+Each message handled is labelled **Threads** in `admin@`'s Gmail and taken
+out of its inbox. Mail to `admin@` that isn't to an alias isn't touched.
+A message that couldn't be handled is reported to `admin-forwarding@`.
+
+## Where things are kept
+
+- **The threads sheet**, "Email threads", in `admin@`'s My Drive, made by
+  `installTriggers`. Its **Threads** tab has a row per thread: its code,
+  alias, subject, when it started, who started it, the people in it
+  (one a line; edit them to add or take someone out), the Message-IDs it's
+  sent and received (for matching replies), its last message, and whether
+  it's open. Its **Messages** tab has each message's own text, for the
+  summary sent to someone joining. Don't sort either tab.
+- **Script Properties**: `sheetId` (the sheet), `historyId` (where in
+  `admin@`'s mail the next run starts), and, optionally, `ALIASES`.
+
+Anyone who signs in as `admin@` can read the threads, in its mail and in
+the sheet. The email announcing the aliases to members should say so.
+
+### Changing the aliases
+
+The aliases are `DEFAULT_ALIASES` in `email_threads.gs`. To change them
+without a push, set the Script Property `ALIASES` to the same list as JSON,
+for example:
+
+```json
+[{"alias": "thread", "audience": "all.members", "starters": ["all.members"]},
+ {"alias": "thread-tech", "audience": "tech"}]
+```
+
+A name without `@` is at berkeleymoshav.org. `starters` defaults to the
+audience. To retire an alias, keep it in the list with
+`"repliesOnly": true` (and on `admin@`) until its threads have closed, 30
+days after their last message: replies to them still work, and a new
+thread sent to it goes to the admins. A new alias must also be added to
+`admin@` and to its "Send mail as" (below); one not named `thread…@` also
+needs the forwarding rule changed (below).
+
+### Moving it to another account
+
+Move the aliases to the new account in the Admin console and add them to
+its "Send mail as"; share the threads sheet with it; set up the project
+under the new account as below, setting the Script Property `sheetId` to
+the sheet's ID before running `installTriggers`; and make sure nothing
+forwards the aliases' mail from that account.
+
+## Setup
+
+**Everything runs as `admin@`.** Sign in as that account for every step.
+
+### 1. The aliases
+
+In the Admin console, under **Directory → Users → `admin@` → User
+information → Alternate email addresses (email aliases)**, add each alias.
+
+Then, in `admin@`'s Gmail, under **Settings → Accounts → Send mail as →
+Add another email address**, add each alias, with its name as the name,
+and leave "Treat as an alias" ticked. Without this, Gmail sends the
+script's messages from `admin@` instead.
+
+### 2. The forwarding rule
+
+`admin@`'s mail is forwarded to `admin-forwarding@` by a Content
+compliance rule (Admin console → Apps → Google Workspace → Gmail →
+Compliance). It must leave out mail to the aliases, or the admins get every
+thread. The rule is set to match when **all** its conditions match, and
+has this condition:
+
+- **Advanced content match**, location **Envelope recipient**, **Not
+  matches regex**: `^thread(\-[a-z]+)?(\+[a-z0-9]+)?@berkeleymoshav\.org$`
+  (written out whole in the Admin console).
+
+Check in **Reporting → Email Log Search** that a test message to an alias
+isn't forwarded.
+
+### 3. The audiences
+
+Each audience must let its alias post (Google Group settings → **Who can
+post**), and must not set replies to go to the group (**Default reply**
+left as the sender, or "Reply-To: thread+…" would be replaced). Check
+`all.members@`, `testing@`, and `tech@` in the Workspace. The
+urbanmoshav.org list is set up there: someone who manages it must let
+`thread-everyone@` post (for example by adding it as a member with no
+email), and check its reply setting.
+
+### 4. Deploy with clasp
+
+```bash
+npm install -g @google/clasp
+clasp login                     # as admin@
+cd email_threads
+clasp create --type standalone --title "Email Threads"
+git checkout -- appsscript.json # clasp create overwrites it with a bare default
+clasp push -f
+clasp open
+```
+
+In the editor, select **`installTriggers`** and click **Run**, then approve
+the authorization prompt. It makes the threads sheet (its link is in the
+log) and the Threads label, starts reading `admin@`'s mail from now, and
+installs `processMail`, every minute. Check it under **Triggers** (⏰).
+
+Then run **`checkSetup`**. It logs, for each alias, whether `admin@` can
+send as it, and whether the members of each group that may start threads
+can be read: an urbanmoshav.org list whose members can't be read is passed
+over, so only members of `all.members@` can start `thread-everyone@`
+threads.
+
+### Updating later
+
+```bash
+clasp push
+```
+
+The trigger stays installed across pushes. When a change adds a permission
+to `appsscript.json`, run any function in the editor after the push, such
+as `checkSetup`, and allow it.
+
+## Smoke test
+
+Use `thread-testing@` (only `testing@`'s members get its threads), sending
+from members' own accounts, not `admin@`:
+
+1. From a member of `testing@`, write to `thread-testing@`, with another
+   address of yours in Cc. Within a minute or two, `testing@` should get
+   it with "[thread-testing xxxx]" in the subject and the line above it,
+   and the sheet should have its row, with you and the Cc'd address in
+   People. The original should be under the Threads label in `admin@`'s
+   mail, out of its inbox.
+2. From a third address, reply to it. The first two addresses should get
+   the reply; the third should get the summary with the first message.
+3. From the Cc'd address, reply to all on the original you sent: it goes
+   to you and to `thread-testing@`. The third address should get it, and
+   you shouldn't get it a second time.
+4. From the third address, reply "stop": it should get a note, and leave
+   People.
+5. From an address not in `testing@`, write to `thread-testing@`:
+   `admin-forwarding@` should get it, marked "Not passed on".
+6. Turn on an out-of-office reply on one of the addresses and reply: the
+   automatic reply shouldn't be passed on.
+
+Run **`processMail`** from the editor to force a pass, and read
+**Executions** for the log.
+
+## Files
+
+- `email_threads.gs` — reading `admin@`'s new mail, the threads sheet,
+  sending, and setup (`installTriggers`, `checkSetup`)
+- `thread_rules.gs` — the rules, with no Apps Script calls: reading a
+  message's headers and addresses, finding its thread, who gets a reply,
+  the wording, and building a message to send; tested under Node by
+  `tests/test_email_threads_rules.py`, and the whole script, against
+  stand-ins for Google's services, by `tests/test_email_threads.py`
+- `appsscript.json` — advanced services (Gmail, Admin SDK Directory) and
+  OAuth scopes

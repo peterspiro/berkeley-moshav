@@ -1,0 +1,695 @@
+/**
+ * Email Threads — pure rules (no Apps Script services), so they can be
+ * tested under Node (tests/test_email_threads_rules.py).
+ *
+ *   - reading a message: its header block, addresses, encoded words, which
+ *     alias (and thread code) it was sent to, whether it's an automatic
+ *     reply, and its own text without the quoted part;
+ *   - finding a message's thread: by the code in the address, by its
+ *     In-Reply-To and References, or by the tag in its subject;
+ *   - deciding who's in a thread and who gets a reply;
+ *   - writing the emails: the line put above each message passed on, the
+ *     summary for someone joining, and the notes back to a sender; and
+ *     building a message, with the original's body passed on unchanged,
+ *     as bytes to send.
+ *
+ * Bytes are arrays of numbers; signed ones (as Apps Script's Utilities give
+ * them) are read as unsigned, and what's built is unsigned.
+ */
+
+// A thread closes this long after its last message.
+const CLOSE_AFTER_DAYS = 30;
+// Thread codes: no letters and digits that are easy to confuse (l, 1, o, 0, i).
+const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+const CODE_LENGTH = 4;
+// Headers that can name the address a message was delivered to (one sent
+// in Bcc is named only in these).
+const DELIVERY_HEADERS = ['Delivered-To', 'X-Original-To', 'X-Gm-Original-To'];
+// Message-IDs this script makes start with this, so it can know its own
+// messages when a list sends them back.
+const OWN_MESSAGE_ID_PREFIX = 'thread.';
+// The sheet's columns for a thread, in order.
+const THREAD_COLUMNS = ['Code', 'Alias', 'Subject', 'Started', 'Initiator', 'People',
+  'Message-IDs', 'Last message', 'Status'];
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * The addresses in the named headers (such as To and Cc), in order.
+ */
+function addressList(headers, names) {
+  const found = [];
+  for (const name of names) {
+    for (const value of headerValues(headers, name)) found.push(...parseAddressList(value));
+  }
+  return found;
+}
+
+/**
+ * The alias an address is, or is a "+code" address of: { alias, code },
+ * with code null for the bare alias; or null. aliases are objects with an
+ * `address` (lower case).
+ */
+function aliasMatch(email, aliases) {
+  const m = /^([^@+]+)(?:\+([^@]*))?@(.+)$/.exec(String(email || '').trim().toLowerCase());
+  if (!m) return null;
+  const base = `${m[1]}@${m[3]}`;
+  const alias = aliases.find(a => a.address === base);
+  if (!alias) return null;
+  return { alias, code: m[2] ? m[2] : null };
+}
+
+/**
+ * Which alias a message was sent to, from its delivery headers (see
+ * DELIVERY_HEADERS) and its To and Cc: { alias, code }, preferring an
+ * address with a thread code; or null.
+ */
+function aliasRecipient(headers, aliases) {
+  const matches = [];
+  for (const name of DELIVERY_HEADERS) {
+    for (const value of headerValues(headers, name)) {
+      const match = aliasMatch(value.replace(/[<>]/g, ''), aliases);
+      if (match) matches.push(match);
+    }
+  }
+  for (const person of addressList(headers, ['To', 'Cc'])) {
+    const match = aliasMatch(person.email, aliases);
+    if (match) matches.push(match);
+  }
+  return matches.find(m => m.code) || matches[0] || null;
+}
+
+/**
+ * A string's bytes, for text known to be ASCII (header lines).
+ */
+function asciiBytes(text) {
+  const out = new Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0x7f;
+  return out;
+}
+
+/**
+ * Bytes from base64, standard or URL-safe, with or without padding.
+ */
+function base64Decode(text) {
+  const clean = String(text).replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+  const out = [];
+  let buffer = 0;
+  let bits = 0;
+  for (let i = 0; i < clean.length; i++) {
+    buffer = (buffer << 6) | B64.indexOf(clean[i]);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((buffer >> bits) & 0xff);
+    }
+  }
+  return out;
+}
+
+/**
+ * Base64 of bytes; split into lines of lineLength characters if given
+ * (76 in a message body), joined by CRLF; URL-safe if urlSafe.
+ */
+function base64Encode(bytes, lineLength, urlSafe) {
+  const chunks = [];
+  let line = [];
+  const flush = () => { chunks.push(line.join('')); line = []; };
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i] & 0xff;
+    const b = i + 1 < bytes.length ? bytes[i + 1] & 0xff : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] & 0xff : 0;
+    const n = (a << 16) | (b << 8) | c;
+    line.push(B64[(n >> 18) & 63], B64[(n >> 12) & 63],
+      i + 1 < bytes.length ? B64[(n >> 6) & 63] : '=',
+      i + 2 < bytes.length ? B64[n & 63] : '=');
+    if (lineLength && line.length >= lineLength) flush();
+  }
+  if (line.length) flush();
+  let text = chunks.join(lineLength ? '\r\n' : '');
+  if (urlSafe) text = text.replace(/\+/g, '-').replace(/\//g, '_');
+  return text;
+}
+
+/**
+ * A message as bytes. opts:
+ *   headers   [[name, value]], already encoded (see encodePhrase,
+ *             encodeSubject, formatAddress)
+ *   intro     text for a first text/plain part (UTF-8)
+ *   entity    optional: the original message's body to pass on, as
+ *             { headers: [[name, value]] (its Content-* headers), body: bytes };
+ *             it follows the intro in a multipart/mixed message, unchanged
+ *   boundary  the multipart boundary
+ * Without an entity, the message is the intro alone, as text/plain.
+ */
+function buildMessage(opts) {
+  const head = opts.headers.map(([name, value]) => `${name}: ${value}`);
+  head.push('MIME-Version: 1.0');
+  const introBody = base64Encode(utf8Encode(opts.intro), 76);
+  const textHeaders = ['Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64'];
+  if (!opts.entity) {
+    return asciiBytes([...head, ...textHeaders, '', introBody, ''].join('\r\n'));
+  }
+  const boundary = opts.boundary;
+  const encoding = (headerValue(opts.entity.headers, 'Content-Transfer-Encoding') || '')
+    .trim().toLowerCase();
+  head.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+  if (encoding === '8bit' || encoding === 'binary') head.push(`Content-Transfer-Encoding: ${encoding}`);
+  const before = [...head, '', `--${boundary}`, ...textHeaders, '', introBody, `--${boundary}`,
+    ...opts.entity.headers.map(([name, value]) => `${name}: ${value}`), '', ''].join('\r\n');
+  const after = `\r\n--${boundary}--\r\n`;
+  const out = asciiBytes(before);
+  const body = opts.entity.body;
+  for (let i = 0; i < body.length; i++) out.push(body[i] & 0xff);
+  for (const b of asciiBytes(after)) out.push(b);
+  return out;
+}
+
+/**
+ * The note sent back for a reply to a closed thread.
+ */
+function closedNote(aliasAddress) {
+  return `This thread closed after ${CLOSE_AFTER_DAYS} days without a message, so your ` +
+    'reply wasn\'t passed on to anyone.\n\n' +
+    `To take it up again, start a new thread by writing to ${aliasAddress}.\n`;
+}
+
+/**
+ * A header value with its RFC 2047 encoded words (=?UTF-8?B?...?=)
+ * decoded; UTF-8, US-ASCII, and ISO-8859-1 are understood, others are left
+ * as they are.
+ */
+function decodeWords(value) {
+  const text = String(value || '').replace(/(=\?[^?]+\?[BbQq]\?[^?]*\?=)\s+(?==\?)/g, '$1');
+  return text.replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (whole, charset, kind, data) => {
+    let bytes;
+    if (kind.toUpperCase() === 'B') {
+      bytes = base64Decode(data);
+    } else {
+      bytes = [];
+      const q = data.replace(/_/g, ' ');
+      for (let i = 0; i < q.length; i++) {
+        if (q[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(q.substr(i + 1, 2))) {
+          bytes.push(parseInt(q.substr(i + 1, 2), 16));
+          i += 2;
+        } else {
+          bytes.push(q.charCodeAt(i) & 0xff);
+        }
+      }
+    }
+    const cs = charset.toLowerCase().replace(/\*.*$/, '');
+    if (cs === 'utf-8' || cs === 'utf8') return utf8Decode(bytes);
+    if (cs === 'us-ascii' || cs === 'iso-8859-1' || cs === 'latin1') {
+      return bytes.map(b => String.fromCharCode(b)).join('');
+    }
+    return whole;
+  });
+}
+
+/**
+ * Text for a header's display name: quoted if it's ASCII, otherwise
+ * encoded words.
+ */
+function encodePhrase(text) {
+  const clean = String(text).replace(/[\r\n]+/g, ' ').trim();
+  if (/^[\x20-\x7e]*$/.test(clean)) return `"${clean.replace(/(["\\])/g, '\\$1')}"`;
+  return encodeWordsB(clean);
+}
+
+/**
+ * A Subject header's value: as is if it's ASCII, otherwise encoded words.
+ */
+function encodeSubject(text) {
+  const clean = String(text).replace(/[\r\n]+/g, ' ').trim();
+  if (/^[\x20-\x7e]*$/.test(clean)) return clean;
+  return encodeWordsB(clean);
+}
+
+/**
+ * Text as UTF-8 base64 encoded words, each short enough for a header line,
+ * without splitting a character between words.
+ */
+function encodeWordsB(text) {
+  const words = [];
+  let chunk = [];
+  for (const ch of Array.from(text)) {
+    const bytes = utf8Encode(ch);
+    if (chunk.length + bytes.length > 45) {
+      words.push(chunk);
+      chunk = [];
+    }
+    chunk.push(...bytes);
+  }
+  if (chunk.length) words.push(chunk);
+  return words.map(bytes => `=?UTF-8?B?${base64Encode(bytes)}?=`).join('\r\n ');
+}
+
+/**
+ * The headers that describe a message's body (Content-Type and the like),
+ * to go with it when it's passed on; a message with none is plain text.
+ */
+function entityHeaders(headers) {
+  const kept = headers.filter(([name]) =>
+    /^content-(type|transfer-encoding|disposition|language)$/i.test(name));
+  if (!kept.some(([name]) => /^content-type$/i.test(name))) {
+    kept.unshift(['Content-Type', 'text/plain; charset="us-ascii"']);
+  }
+  return kept;
+}
+
+/**
+ * Where a message's header block ends: { headerEnd, bodyStart }, the index
+ * of the blank line and of the body's first byte.
+ */
+function findHeaderEnd(bytes) {
+  for (let i = 0; i < bytes.length; i++) {
+    if ((bytes[i] & 0xff) !== 10) continue;
+    if ((bytes[i + 1] & 0xff) === 10) return { headerEnd: i, bodyStart: i + 2 };
+    if ((bytes[i + 1] & 0xff) === 13 && (bytes[i + 2] & 0xff) === 10) {
+      return { headerEnd: i, bodyStart: i + 3 };
+    }
+  }
+  return { headerEnd: bytes.length, bodyStart: bytes.length };
+}
+
+/**
+ * The line put above a thread's first message, for its audience.
+ */
+function firstIntro(sender, aliasAddress, others) {
+  let text = `[${formatPerson(sender)} started this thread by writing to ${aliasAddress}. ` +
+    `Replies go only to ${sender.name || sender.email} and to the others who reply, ` +
+    'not to the whole list. If you reply, you\'ll be sent the replies so far, and then ' +
+    'each new one.';
+  if (others.length) text += ` Also in the thread from the start: ${formatPeople(others, ', ')}.`;
+  return text + ']\n';
+}
+
+/**
+ * An address for a header: "Name" <email>, or the email alone.
+ */
+function formatAddress(person) {
+  return person.name ? `${encodePhrase(person.name)} <${person.email}>` : person.email;
+}
+
+/**
+ * People as text, "Name <email>" each, joined by separator (a new line by
+ * default, as in the sheet).
+ */
+function formatPeople(people, separator) {
+  return people.map(formatPerson).join(separator === undefined ? '\n' : separator);
+}
+
+/**
+ * One person as "Name <email>", or the email alone.
+ */
+function formatPerson(person) {
+  return person.name ? `${person.name} <${person.email}>` : person.email;
+}
+
+/**
+ * Whether people includes this email address.
+ */
+function hasPerson(people, email) {
+  const e = String(email).toLowerCase();
+  return people.some(p => p.email === e);
+}
+
+/**
+ * A header's first value (raw, not decoded), or null.
+ */
+function headerValue(headers, name) {
+  const values = headerValues(headers, name);
+  return values.length ? values[0] : null;
+}
+
+/**
+ * All of a header's values (raw, not decoded), in order.
+ */
+function headerValues(headers, name) {
+  const lower = name.toLowerCase();
+  return headers.filter(([n]) => n.toLowerCase() === lower).map(([, v]) => v);
+}
+
+/**
+ * Whether a message was sent automatically: an out-of-office or other
+ * automatic reply, a bounce, or a list's bulk mail.
+ */
+function isAutomatic(headers) {
+  const auto = (headerValue(headers, 'Auto-Submitted') || '').trim().toLowerCase();
+  if (auto && auto !== 'no') return true;
+  const precedence = (headerValue(headers, 'Precedence') || '').trim().toLowerCase();
+  if (['bulk', 'junk', 'list', 'auto_reply'].includes(precedence)) return true;
+  if (headerValue(headers, 'X-Autoreply') || headerValue(headers, 'X-Autorespond') ||
+      headerValue(headers, 'X-Auto-Response-Suppress') && /\b(all|oof|autoreply)\b/i
+        .test(headerValue(headers, 'X-Auto-Response-Suppress'))) {
+    return true;
+  }
+  const from = addressList(headers, ['From'])[0];
+  if (from && /^(mailer-daemon|postmaster)@/i.test(from.email)) return true;
+  const type = (headerValue(headers, 'Content-Type') || '').toLowerCase();
+  return /multipart\/report/.test(type);
+}
+
+/**
+ * Whether a thread is closed: marked so, or quiet for CLOSE_AFTER_DAYS.
+ */
+function isClosed(thread, now) {
+  if (thread.status === 'closed') return true;
+  const last = new Date(thread.lastMessage).getTime();
+  return now.getTime() - last > CLOSE_AFTER_DAYS * 24 * 3600 * 1000;
+}
+
+/**
+ * Whether a Message-ID is one this script made (see newMessageId).
+ */
+function isOwnMessageId(id, domain) {
+  const clean = String(id || '').trim().replace(/^<|>$/g, '').toLowerCase();
+  return clean.startsWith(OWN_MESSAGE_ID_PREFIX) && clean.endsWith(`@${domain.toLowerCase()}`);
+}
+
+/**
+ * Whether a reply asks to leave the thread: its own text (without the
+ * quoted part) is the word "stop" alone, or with a short signature after it.
+ */
+function isStopReply(text) {
+  const own = stripQuoted(text).trim();
+  const lines = own.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  return lines.length > 0 && /^stop[.!]?$/i.test(lines[0]) && own.length <= 200;
+}
+
+/**
+ * The Message-IDs in a header such as References, in order, with their
+ * angle brackets.
+ */
+function messageIdList(value) {
+  return String(value || '').match(/<[^<>\s]+>/g) || [];
+}
+
+/**
+ * A new thread code not in taken (a Set), from random(), a function
+ * returning [0, 1).
+ */
+function newCode(taken, random) {
+  for (;;) {
+    let code = '';
+    for (let i = 0; i < CODE_LENGTH; i++) {
+      code += CODE_ALPHABET[Math.floor(random() * CODE_ALPHABET.length)];
+    }
+    if (!taken.has(code)) return code;
+  }
+}
+
+/**
+ * A new Message-ID, <thread.…@domain>, recognized by isOwnMessageId.
+ */
+function newMessageId(domain, random, now) {
+  const tail = Math.floor(random() * 1e12).toString(36);
+  return `<${OWN_MESSAGE_ID_PREFIX}${now.getTime().toString(36)}.${tail}@${domain}>`;
+}
+
+/**
+ * The line put above a message sent on to the admins instead of being
+ * passed on, saying why.
+ */
+function notPassedOnIntro(reason) {
+  return `[Not passed on: ${reason}]\n`;
+}
+
+/**
+ * The addresses in a header value: [{ name, email }], email in lower case,
+ * name decoded ('' if none). Handles quoted names, comments, and groups.
+ */
+function parseAddressList(value) {
+  const items = [];
+  let current = '';
+  let quoted = false;
+  let angle = 0;
+  let comment = 0;
+  const text = String(value || '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      current += ch;
+      if (ch === '\\' && i + 1 < text.length) current += text[++i];
+      else if (ch === '"') quoted = false;
+      continue;
+    }
+    if (ch === '"') quoted = true;
+    else if (ch === '(') comment++;
+    else if (ch === ')' && comment) comment--;
+    else if (ch === '<') angle++;
+    else if (ch === '>' && angle) angle--;
+    if ((ch === ',' || ch === ';') && !angle && !comment) {
+      items.push(current);
+      current = '';
+      continue;
+    }
+    if (ch === ':' && !angle && !comment && !/@/.test(current)) {
+      current = '';  // A group's name ("Friends: a@x, b@y;").
+      continue;
+    }
+    current += ch;
+  }
+  items.push(current);
+  const people = [];
+  for (const item of items) {
+    const angled = /<\s*([^<>\s]+@[^<>\s]+)\s*>/.exec(item);
+    let email;
+    let name;
+    if (angled) {
+      email = angled[1];
+      name = item.slice(0, angled.index);
+    } else {
+      const bare = /([^\s<>()",;:]+@[^\s<>()",;:]+)/.exec(item.replace(/\([^)]*\)/g, ' '));
+      if (!bare) continue;
+      email = bare[1];
+      const commented = /\(([^)]*)\)/.exec(item);
+      name = commented ? commented[1] : '';
+    }
+    name = decodeWords(name.replace(/\([^)]*\)/g, ' ').trim());
+    name = name.replace(/^"(.*)"$/s, '$1').replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim();
+    people.push({ name, email: email.toLowerCase() });
+  }
+  return people;
+}
+
+/**
+ * A header block's lines as [[name, value]], folded lines unfolded, values
+ * raw (not decoded).
+ */
+function parseHeaders(text) {
+  const headers = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (/^[ \t]/.test(line) && headers.length) {
+      headers[headers.length - 1][1] += ' ' + line.trim();
+      continue;
+    }
+    const colon = line.indexOf(':');
+    if (colon <= 0) continue;
+    headers.push([line.slice(0, colon).trim(), line.slice(colon + 1).trim()]);
+  }
+  return headers;
+}
+
+/**
+ * People from the sheet's text, one "Name <email>" (or email) a line.
+ */
+function parsePeople(text) {
+  return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+    const m = /^(.*)<([^<>]+)>\s*$/.exec(line);
+    return m ? { name: m[1].trim(), email: m[2].trim().toLowerCase() }
+      : { name: '', email: line.toLowerCase() };
+  });
+}
+
+/**
+ * The References for a message in a thread: the first ID and the last
+ * nine, so the header stays short.
+ */
+function referencesFor(ids) {
+  if (ids.length <= 10) return ids.slice();
+  return [ids[0], ...ids.slice(-9)];
+}
+
+/**
+ * The line put above a reply passed on to the thread.
+ */
+function replyIntro(sender, people) {
+  return `[${formatPerson(sender)} replied. In this thread: ${formatPeople(people, ', ')}. ` +
+    'Replies go to all of them. To stop getting this thread\'s replies, reply with just ' +
+    'the word "stop".]\n';
+}
+
+/**
+ * Who's in a new thread: its sender, then the others its first message was
+ * addressed to, except those isExcluded(email) says to leave out (aliases,
+ * groups, the audiences), each once.
+ */
+function startingPeople(sender, addressed, isExcluded) {
+  const people = [sender];
+  for (const person of addressed) {
+    if (hasPerson(people, person.email) || isExcluded(person.email)) continue;
+    people.push(person);
+  }
+  return people;
+}
+
+/**
+ * The note sent to someone who's left a thread.
+ */
+function stopNote() {
+  return 'You\'ve left this thread, and won\'t get its replies any more. If you reply ' +
+    'to it again, you\'ll be back in it.\n';
+}
+
+/**
+ * A reply's own text: the part before the quoted earlier messages ("On …
+ * wrote:", "-----Original Message-----", Outlook's "From:" block), without
+ * lines quoted with ">".
+ */
+function stripQuoted(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  const kept = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*On\b.*\bwrote:\s*$/.test(line)) break;
+    if (/^\s*On\b/.test(line) && i + 1 < lines.length && /\bwrote:\s*$/.test(lines[i + 1]) &&
+        !/^\s*>/.test(lines[i + 1])) {
+      break;
+    }
+    if (/^\s*-{2,}\s*Original Message\s*-{2,}\s*$/i.test(line)) break;
+    if (/^_{10,}\s*$/.test(line) && i + 1 < lines.length && /^From:/i.test(lines[i + 1])) break;
+    if (/^\s*>/.test(line)) continue;
+    kept.push(line);
+  }
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * The thread tag in a subject, "[thread k7q3]": { tag, code }, or null.
+ */
+function subjectCode(subject) {
+  const m = /\[([a-z][a-z0-9.-]*) ([a-z0-9]{4})\]/i.exec(String(subject || ''));
+  return m ? { tag: m[1].toLowerCase(), code: m[2].toLowerCase() } : null;
+}
+
+/**
+ * The summary sent to someone joining a thread: entries are
+ * { from, date, text } (date already formatted), oldest first.
+ */
+function summaryText(entries) {
+  const parts = ['You\'ve joined this thread by replying, and your reply has been passed on ' +
+    'to the others in it. Here are its messages so far, oldest first; you\'ll be sent ' +
+    'each new reply.\n'];
+  for (const entry of entries) {
+    parts.push(`----------\nFrom: ${entry.from}\nDate: ${entry.date}\n\n${entry.text.trim()}\n`);
+  }
+  return parts.join('\n');
+}
+
+/**
+ * A thread's subject, with its tag: "[thread k7q3] Ride to the airport?",
+ * without any "Re:" or "Fwd:" or earlier tag in front.
+ */
+function taggedSubject(tag, code, subject) {
+  let clean = String(subject || '').trim();
+  for (;;) {
+    const next = clean.replace(/^((re|fwd?|aw|sv|wg)\s*:\s*|\[[a-z][a-z0-9.-]* [a-z0-9]{4}\]\s*)/i, '');
+    if (next === clean) break;
+    clean = next;
+  }
+  return `[${tag} ${code}] ${clean || '(no subject)'}`;
+}
+
+/**
+ * The thread a message belongs to, from what was found in it
+ * ({ code, references, subjectCode }), trying each in that order; or null.
+ * threads are thread objects (see threadFromRow); aliasAddress, the alias
+ * it came to, must be the thread's.
+ */
+function threadForMessage(threads, found, aliasAddress) {
+  const ofAlias = threads.filter(t => t.alias === aliasAddress);
+  if (found.code) return ofAlias.find(t => t.code === found.code) || null;
+  const refs = new Set((found.references || []).map(r => r.toLowerCase()));
+  if (refs.size) {
+    const byRef = ofAlias.find(t => t.messageIds.some(id => refs.has(id.toLowerCase())));
+    if (byRef) return byRef;
+  }
+  const tagged = found.subjectCode;
+  if (tagged && tagged.tag === aliasAddress.split('@')[0]) {
+    return ofAlias.find(t => t.code === tagged.code) || null;
+  }
+  return null;
+}
+
+/**
+ * A thread from its row in the sheet (see THREAD_COLUMNS).
+ */
+function threadFromRow(row) {
+  return {
+    code: String(row[0]),
+    alias: String(row[1]).toLowerCase(),
+    subject: String(row[2]),
+    started: row[3],
+    initiator: String(row[4]).toLowerCase(),
+    people: parsePeople(row[5]),
+    messageIds: messageIdList(row[6]),
+    lastMessage: row[7],
+    status: String(row[8] || 'open'),
+  };
+}
+
+/**
+ * A thread's row for the sheet (see THREAD_COLUMNS).
+ */
+function threadToRow(thread) {
+  return [thread.code, thread.alias, thread.subject, thread.started, thread.initiator,
+    formatPeople(thread.people), thread.messageIds.join('\n'), thread.lastMessage,
+    thread.status];
+}
+
+/**
+ * Text from UTF-8 bytes (invalid bytes become U+FFFD).
+ */
+function utf8Decode(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i] & 0xff;
+    let code;
+    let extra;
+    if (b < 0x80) { out += String.fromCharCode(b); continue; }
+    if (b >= 0xf0 && b < 0xf8) { code = b & 0x07; extra = 3; }
+    else if (b >= 0xe0) { code = b & 0x0f; extra = 2; }
+    else if (b >= 0xc0) { code = b & 0x1f; extra = 1; }
+    else { out += '\ufffd'; continue; }
+    let ok = i + extra < bytes.length;
+    for (let k = 1; ok && k <= extra; k++) {
+      const c = bytes[i + k] & 0xff;
+      if ((c & 0xc0) !== 0x80) ok = false;
+      else code = (code << 6) | (c & 0x3f);
+    }
+    if (!ok) { out += '\ufffd'; continue; }
+    i += extra;
+    out += String.fromCodePoint(code);
+  }
+  return out;
+}
+
+/**
+ * Text's UTF-8 bytes.
+ */
+function utf8Encode(text) {
+  const out = [];
+  for (const ch of Array.from(String(text))) {
+    const c = ch.codePointAt(0);
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else {
+      out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63),
+        0x80 | (c & 63));
+    }
+  }
+  return out;
+}

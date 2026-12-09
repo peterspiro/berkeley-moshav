@@ -1,5 +1,7 @@
 # Plan: `thread@`, email threads whose replies stay small
 
+Built: see `email_threads/README.md`.
+
 ## Goal
 
 A way for any member to start an email thread that reaches the whole
@@ -171,12 +173,13 @@ who replies `stop` alone leaves the thread and gets no more of its replies.
 
 ## Where things are kept
 
-- **Thread Sheet**, in a folder only `admin@` can open: one row per thread
-  (code, subject, initiator, people in it, Message-IDs sent, last message
-  time, open or closed).
-- **Copies of each message** in a Drive folder that only the running
-  account can open, so the summary email for a newcomer doesn't depend on
-  one account's mailbox.
+- **Thread Sheet**, in `admin@`'s My Drive: one row per thread (code,
+  subject, initiator, people in it, Message-IDs sent, last message time,
+  open or closed), and, on a second tab, each message's own text (without
+  what it quoted), so the summary email for a newcomer doesn't depend on
+  one account's mailbox. (Planned as copies of each message in a Drive
+  folder; the text alone is enough for the summary, which names no
+  attachments.)
 - **Script Properties:** the aliases, each with its audience and who can
   start a thread on it, aliases kept only so replies to their old threads
   still arrive, and where problems go (`admin-forwarding@`). Addresses
@@ -224,7 +227,7 @@ Before `thread@` is turned on:
   compliance rule's regex changed.
 - **Account:** move the alias (or aliases) to the new account in the
   Admin console and add them to its Gmail "Send mail as", give the new
-  account the thread Sheet and the message copies' folder, change the
+  account the thread Sheet, change the
   compliance rule so it leaves out mail to the alias there instead (or
   whatever forwards that account's mail), and run the script's setup under
   the new account to make its triggers.
@@ -244,11 +247,9 @@ Before `thread@` is turned on:
 
 ---
 
-## To build
+## Built
 
-- `email_threads/` Apps Script project, with its `README.md` and setup
-  steps, and the compliance rule change in them.
-- Tests for the parts that decide things (finding a message's thread,
-  telling automatic replies, choosing who gets a reply, leaving out group
-  addresses), in the style of the other projects' rule tests.
-- README.md: the project in the intro, and this plan under "Design notes".
+`email_threads/` (see its `README.md` for setup and a smoke test), with
+tests of its rules (`tests/test_email_threads_rules.py`) and of the whole
+script against stand-ins for Google's services
+(`tests/test_email_threads.py`).
