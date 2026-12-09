@@ -28,8 +28,7 @@ sits in the middle.
 - **Aliases:** `thread@` and the others under "Aliases", on `admin@`.
   Aliases and the account can be changed later (see "Changing the alias
   or the account").
-- **Who can start a thread:** any member of `all.members@`; for the
-  testing aliases, proposed: only members of their audience (see
+- **Who can start a thread:** members of the alias's audience (see
   "Aliases").
 - **Addresses are shown:** each reply passed on shows its sender's name
   and address, and begins with a line naming everyone in the thread, so
@@ -47,10 +46,10 @@ sits in the middle.
 
 Each alias sends a new thread's first message to its own audience:
 
-| Alias | Audience | Who can start a thread (proposed) |
+| Alias | Audience | Who can start a thread |
 |---|---|---|
 | `thread@` | `all.members@`, the community | members of `all.members@` |
-| `thread-everyone@` | `berkeley.moshav@` at urbanmoshav.org, a broader list outside the Workspace | members of `all.members@`, since the Admin SDK can't see that list's members |
+| `thread-everyone@` | `berkeley.moshav@` at urbanmoshav.org, a broader list outside the Workspace | members of that list, if `admin@` can see its members (below); otherwise members of `all.members@` |
 | `thread-testing@` | `testing@` | members of `testing@` |
 | `thread-tech@` | `tech@`, for slightly broader testing | members of `tech@` |
 
@@ -63,6 +62,17 @@ console, then add it to the list.
 The audience of an alias outside the Workspace is written out in the
 Script Property, so the script doesn't put it together from a domain the
 way it does the others.
+
+`admin@` is a member of the urbanmoshav.org list. The Admin SDK can't
+read another Workspace's groups, but Apps Script's `GroupsApp` can check
+membership of any group whose members `admin@` may see, so if the list
+lets its members see the member list, the script checks starters of
+`thread-everyone@` threads against it. To be tried before deciding.
+
+Being a member doesn't by itself let `thread-everyone@` post: the list
+checks the From address, and it doesn't know `thread-everyone@` is
+`admin@`'s alias. So `thread-everyone@` must be allowed to post there,
+for example by adding it as a member with no email delivery.
 
 ---
 
@@ -143,8 +153,13 @@ so they aren't sent it again.
   headers, so that a vacation responder doesn't join someone to every
   thread.
 - **Bounces**, from the mailer daemon.
-- The community's own copy of the first message, if `admin@` is a member
-  of `all.members@`.
+- Mail from its own aliases, such as the audience's copy of a first
+  message coming back to `admin@` as a member of that audience (it is a
+  member of the urbanmoshav.org list). That copy is addressed to the
+  thread's `+code` address only in its To header; its envelope recipient
+  is `admin@`, so the compliance rule forwards it to the admins, who are
+  on the list and so get it twice. A condition on the From header (not
+  one of the aliases) in the rule would stop that.
 
 ### Closing threads
 
@@ -225,7 +240,7 @@ Before `thread@` is turned on:
 - Each audience must let its alias post, and its "default reply" setting
   must not replace the Reply-To; both to be checked before turning an
   alias on. `berkeley.moshav@`, outside the Workspace, is set up there,
-  and may need `thread-everyone@` allowed as a sender.
+  and needs `thread-everyone@` allowed as a sender (see "Aliases").
 
 ---
 
