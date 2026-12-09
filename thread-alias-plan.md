@@ -144,14 +144,24 @@ Anyone who signs in as `admin@` can read the threads. The email announcing
 
 ## Forwarding from `admin@`
 
-`admin@`'s mail is filtered and forwarded to `admin-forwarding@`. Gmail
-runs those filters as soon as a message arrives, before the script sees
-it, so unless they're changed, the admins would get every new thread and
-every reply. Before `thread@` is turned on:
+`admin@`'s mail is sent on to `admin-forwarding@` by a **Content
+compliance** rule in the Admin console (Apps → Google Workspace → Gmail →
+Compliance), which leaves out some messages, such as calendar replies.
+The rule acts as mail is delivered, before the script sees it, so unless
+it's changed, the admins would get every new thread and every reply.
+Before `thread@` is turned on:
 
-- Change the forwarding filters to skip mail to `thread@`, and test with
-  real messages that they also skip `thread+k7q3@` addresses and replies
-  that were Cc'd to the alias.
+- Add a condition to the rule that leaves out mail to `thread@`,
+  preferably on the envelope recipient, which also covers Bcc: "Envelope
+  recipient", "Not matches regex", `^thread(\+[a-z0-9]+)?@` followed by
+  the domain. The rule's conditions must be set to match when *all* of
+  them match, or a "not" condition has no effect.
+- Test with real messages, sent from an outside account, to `thread@`, to
+  `thread+test1@`, with the alias in Cc and in Bcc, and one to `admin@` as
+  a control. Email Log Search (Admin console → Reporting) shows, for each
+  message, whether the rule acted on it. If the envelope recipient turns
+  out to be `admin@` for mail to the alias, match the To and Cc headers
+  instead.
 - The script itself sends `admin-forwarding@` what the admins should see:
   a message from someone who isn't a member, or anything it can't handle.
 
@@ -165,7 +175,8 @@ every reply. Before `thread@` is turned on:
 - **Account:** move the alias (or aliases) to the new account in the
   Admin console and add them to its Gmail "Send mail as", give the new
   account the thread Sheet and the message copies' folder, change the
-  forwarding filters there if it has any, and run the script's setup under
+  compliance rule so it leaves out mail to the alias there instead (or
+  whatever forwards that account's mail), and run the script's setup under
   the new account to make its triggers.
 
 ---
@@ -184,7 +195,7 @@ every reply. Before `thread@` is turned on:
 ## To build
 
 - `email_threads/` Apps Script project, with its `README.md` and setup
-  steps, and the forwarding filter change in them.
+  steps, and the compliance rule change in them.
 - Tests for the parts that decide things (finding a message's thread,
   telling automatic replies, choosing who gets a reply, leaving out group
   addresses), in the style of the other projects' rule tests.

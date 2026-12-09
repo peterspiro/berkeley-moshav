@@ -376,7 +376,10 @@ Their credential files are what each admin gets in step 4 above.
 `admin@` is a shared account, the one the scripts and Apps Scripts run as,
 and nobody reads its mail directly. Its mail, filtered (leaving out calendar
 replies, for example), is forwarded to the `admin-forwarding@` Google Group,
-whose members are the community's super admins.
+whose members are the community's super admins. The forwarding is a
+**Content compliance** rule in the Admin console (Apps → Google Workspace →
+Gmail → Compliance), not a filter in `admin@`'s Gmail, so any super admin
+can see and change it without signing in as `admin@`.
 
 The admins share credentials in a 1Password vault, **Berkeley Moshav**,
 not with any one person or in email. One entry holds `admin@`'s password
