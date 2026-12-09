@@ -14,6 +14,9 @@ who have replied:
   replies so far, and then gets each later reply.
 - Threads are kept apart even when two have the same subject.
 
+There are several such aliases, each sending its first messages to its own
+audience (see "Aliases"); `thread@`, for the community, is the main one.
+
 Google Groups can't do this on their own, since a group can't hold back
 replies from its members, so a new Apps Script project, **`email_threads`**,
 sits in the middle.
@@ -22,9 +25,12 @@ sits in the middle.
 
 ## Decisions so far
 
-- **Alias:** `thread@`, on `admin@`. Both can be changed later (see
-  "Changing the alias or the account").
-- **Who can start a thread:** any member of `all.members@`.
+- **Aliases:** `thread@` and the others under "Aliases", on `admin@`.
+  Aliases and the account can be changed later (see "Changing the alias
+  or the account").
+- **Who can start a thread:** any member of `all.members@`; for the
+  testing aliases, proposed: only members of their audience (see
+  "Aliases").
 - **Addresses are shown:** each reply passed on shows its sender's name
   and address, and begins with a line naming everyone in the thread, so
   people can also write to each other directly.
@@ -37,18 +43,42 @@ sits in the middle.
 
 ---
 
+## Aliases
+
+Each alias sends a new thread's first message to its own audience:
+
+| Alias | Audience | Who can start a thread (proposed) |
+|---|---|---|
+| `thread@` | `all.members@`, the community | members of `all.members@` |
+| `thread-everyone@` | `berkeley.moshav@` at urbanmoshav.org, a broader list outside the Workspace | members of `all.members@`, since the Admin SDK can't see that list's members |
+| `thread-testing@` | `testing@` | members of `testing@` |
+| `thread-tech@` | `tech@`, for slightly broader testing | members of `tech@` |
+
+A thread's replies use its own alias's `+code` address
+(`thread-tech+k7q3@`), and its first message is sent from that alias. The
+list of aliases and their audiences is in Script Properties, so adding
+one needs no change to the script: add the alias to `admin@` in the Admin
+console, then add it to the list.
+
+The audience of an alias outside the Workspace is written out in the
+Script Property, so the script doesn't put it together from a domain the
+way it does the others.
+
+---
+
 ## How it works
 
 ### Starting a thread
 
-`thread@` is an alias of `admin@`, so its mail arrives in `admin@`'s
+The aliases are aliases of `admin@`, so their mail arrives in `admin@`'s
 mailbox. A time-driven trigger (every minute, the shortest Apps Script
-allows) looks for new mail to the alias. For a message that isn't a reply
-to a thread, the script:
+allows) looks for new mail to them. The examples here use `thread@`; the
+others work the same way with their own audience. For a message that
+isn't a reply to a thread, the script:
 
-1. Checks that the sender is a member of `all.members@` (Admin SDK). If
-   not, it sends the message on to `admin-forwarding@` instead and goes no
-   further.
+1. Checks that the sender may start a thread on that alias (see
+   "Aliases"; Admin SDK). If not, it sends the message on to
+   `admin-forwarding@` instead and goes no further.
 2. Gives the thread a short code, such as `k7q3`, and records it in the
    thread Sheet (below).
 3. Sends the message to the community from `thread@`, with:
@@ -92,8 +122,9 @@ else's. They already have the first message straight from the initiator,
 so they aren't sent it again.
 
 - **Group addresses are left out:** `all.members@` and any other Google
-  Group in the Workspace (checked with the Admin SDK), as well as `thread@`
-  itself and any other alias of `admin@`. Otherwise one Cc to a list would
+  Group in the Workspace (checked with the Admin SDK), every alias's
+  audience (including the list outside the Workspace), and the aliases
+  themselves and any other alias of `admin@`. Otherwise one Cc to a list would
   send every reply to the whole list.
 - **Outside addresses are allowed.** Someone outside the community, such
   as a vendor the initiator Cc'd, gets the replies and can reply. Only
@@ -131,9 +162,9 @@ who replies `stop` alone leaves the thread and gets no more of its replies.
 - **Copies of each message** in a Drive folder that only the running
   account can open, so the summary email for a newcomer doesn't depend on
   one account's mailbox.
-- **Script Properties:** the list of aliases (the first is used for new
-  threads; replies to any are accepted), the audience group
-  (`all.members@`), and where problems go (`admin-forwarding@`). Addresses
+- **Script Properties:** the aliases, each with its audience and who can
+  start a thread on it, aliases kept only so replies to their old threads
+  still arrive, and where problems go (`admin-forwarding@`). Addresses
   are put together from their names and the domain, as in the other
   projects.
 
@@ -151,11 +182,15 @@ The rule acts as mail is delivered, before the script sees it, so unless
 it's changed, the admins would get every new thread and every reply.
 Before `thread@` is turned on:
 
-- Add a condition to the rule that leaves out mail to `thread@`,
-  preferably on the envelope recipient, which also covers Bcc: "Envelope
-  recipient", "Not matches regex", `^thread(\+[a-z0-9]+)?@` followed by
-  the domain. The rule's conditions must be set to match when *all* of
-  them match, or a "not" condition has no effect.
+- A condition in the rule leaves out mail to all the aliases, on the
+  envelope recipient, which also covers Bcc: "Envelope recipient", "Not
+  matches regex", `^thread(\-[a-z]+)?(\+[a-z0-9]+)?@` followed by the
+  domain. It's in place and passed the tests below. A new alias named
+  `thread-<word>@` needs no change to it.
+- The rule is set to match when *any* of its conditions match. With a
+  "not" condition, that would normally make it forward nearly everything,
+  including the calendar replies it's meant to leave out, so a calendar
+  reply to `admin@` needs testing too (see the note in "Limits").
 - Test with real messages, sent from an outside account, to `thread@`, to
   `thread+test1@`, with the alias in Cc and in Bcc, and one to `admin@` as
   a control. Email Log Search (Admin console → Reporting) shows, for each
@@ -169,9 +204,11 @@ Before `thread@` is turned on:
 
 ## Changing the alias or the account
 
-- **Alias:** add the new alias to the account, put it first in the
-  aliases list, and keep the old one on the account and in the list until
-  its threads have closed (30 days), so replies to them still arrive.
+- **Alias:** add the new alias to the account and to the aliases list,
+  and keep the old one on the account, marked in the list as for replies
+  only, until its threads have closed (30 days), so replies to them still
+  arrive. A new name that doesn't start with `thread` also needs the
+  compliance rule's regex changed.
 - **Account:** move the alias (or aliases) to the new account in the
   Admin console and add them to its Gmail "Send mail as", give the new
   account the thread Sheet and the message copies' folder, change the
@@ -187,8 +224,13 @@ Before `thread@` is turned on:
 - A send to `all.members@` counts as one recipient against Gmail's daily
   sending limit; replies count once per person they go to, well within the
   limit for the expected use.
-- `all.members@` must let `thread@` post, and its "default reply" setting
-  must not replace the Reply-To; both to be checked before turning it on.
+- Each audience must let its alias post, and its "default reply" setting
+  must not replace the Reply-To; both to be checked before turning an
+  alias on. `berkeley.moshav@`, outside the Workspace, is set up there,
+  and may need `thread-everyone@` allowed as a sender.
+- Whether the compliance rule, set to "any", still leaves out calendar
+  replies now that it has a "not" condition: to be checked with a real
+  calendar reply to `admin@`.
 
 ---
 
