@@ -136,8 +136,13 @@ isn't forwarded.
 ### 3. The audiences
 
 Each audience must let its alias post (Google Group settings → **Who can
-post**), and must not set replies to go to the group (**Default reply**
-left as the sender, or "Reply-To: thread+…" would be replaced). Check
+post**), and must leave a post's own Reply-To alone: under **Email
+options**, the reply setting must be **Users decide** (in the Groups
+Settings API, `replyTo` is `REPLY_TO_IGNORE`). Any other choice replaces
+the Reply-To that sends replies to the thread's `+code` address: "Reply to
+the group" would send every reply to the whole list, and "Reply to the
+author" to the bare alias, where a reply is matched to its thread only by
+its headers or subject. Check
 `all.members@`, `testing@`, and `tech@` in the Workspace. The
 urbanmoshav.org list is set up there: someone who manages it must let
 `thread-everyone@` post (for example by adding it as a member with no
