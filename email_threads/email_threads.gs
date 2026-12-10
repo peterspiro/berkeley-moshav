@@ -21,8 +21,8 @@
  *      the first time joins the thread and is sent one email of the
  *      messages so far. A reply of just "stop" leaves the thread. A reply
  *      to a thread quiet for 30 days gets a note that it's closed.
- * Automatic replies and bounces, and the script's own messages coming back
- * from a list, are left alone. Each message handled is labelled "Threads"
+ * Automatic replies and bounces, the script's own messages coming back
+ * from a list, and posts to a list an alias is a member of, are left alone. Each message handled is labelled "Threads"
  * and taken out of the inbox; other mail to admin@ isn't touched.
  *
  * The messages passed on keep their body (text, formatting, attachments)
@@ -246,6 +246,10 @@ function handleMessage(id, ctx) {
         isExcludedAddress(from.email, ctx)) {
       return;  // One of its own messages, back from a list.
     }
+    // Delivered by a mailing list, to an alias that's a member of it: a
+    // post to the list, not a message to the alias. Threads are started
+    // and replied to by writing to an alias directly.
+    if (headerValue(msg.headers, 'List-Id')) return;
     const found = {
       code: match.code,
       references: [...messageIdList(headerValue(msg.headers, 'In-Reply-To')),

@@ -55,8 +55,10 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
     passed on, and its sender gets a note saying so.
   - A reply with a code that no thread has goes to `admin-forwarding@`.
 - **Left alone**: automatic replies (out-of-office and the like), bounces,
-  and the script's own messages coming back from a list `admin@` is on.
-  These are labelled like the others.
+  the script's own messages coming back from a list `admin@` is on, and
+  anything a mailing list delivered (it has a List-Id header), such as a
+  post to a list an alias is a member of. These are labelled like the
+  others.
 
 Each message handled is labelled **Threads** in `admin@`'s Gmail and taken
 out of its inbox. Mail to `admin@` that isn't to an alias isn't touched.
@@ -145,8 +147,11 @@ author" to the bare alias, where a reply is matched to its thread only by
 its headers or subject. Check
 `all.members@`, `testing@`, and `tech@` in the Workspace. The
 urbanmoshav.org list is set up there: someone who manages it must let
-`thread-everyone@` post (for example by adding it as a member with no
-email), and check its reply setting.
+`thread-everyone@` post, and check its reply setting. If that's done by
+making `thread-everyone@` a member, set its delivery to **No email**: the
+script ignores posts a list delivers (by their List-Id header), but they'd
+still fill `admin@`'s mail. Keep `admin@` a member too: that's what lets
+`admin@`'s calendar invite the list and see its members.
 
 ### 4. Deploy with clasp
 

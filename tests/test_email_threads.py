@@ -242,6 +242,13 @@ class TestLeftAlone:
         assert box.run("processMail") == []
         assert box.threads()[0][5] == f"Dana Smith <{DANA}>"
 
+    def test_post_to_a_list_the_alias_is_on(self):
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", ALL, delivered=THREAD,
+                         List_Id=f"<all.members.{DOMAIN}>"))
+        assert box.run("processMail") == []
+        assert box.threads() == []
+
     def test_mail_to_admin_itself(self):
         box = Box()
         box.deliver(mail(f"Sam <{SAM}>", f"admin@{DOMAIN}"))
