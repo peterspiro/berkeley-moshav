@@ -21,7 +21,7 @@
  * addAllRecordingLines, run by hand, does it for every row and every doc,
  * after group_meetings' backfill or syncPublishedRecordings. A row's line
  * goes below the "Time" line of the tab titled with its date, unless the
- * tab already links it, or the doc has more than one tab with that title,
+ * tab already links it, or the doc has more than one tab with that date,
  * or the circle's calendar more than one meeting that day (the tab could be
  * either's).
  */
@@ -144,7 +144,7 @@ function syncRecordingLines(file, sinceMs, docs) {
     (byDate[date] = byDate[date] || []).push(r);
   }
   for (const date of Object.keys(byDate)) {
-    const matching = tabs.filter(t => t.getTitle().trim() === date);
+    const matching = tabs.filter(t => meetingTabDate(t.getTitle().trim()) === date);
     if (matching.length !== 1) continue;
     if (circle.calendarId && meetingsOnCalendarDay(circle.calendarId, date) > 1) {
       console.log(file.name + ': more than one meeting on ' + date + ', so its recordings ' +

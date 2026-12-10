@@ -923,8 +923,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     shows a page saying what it did. It acts only on built circle agenda
     docs (and the latest preview).
   - **`circle_agendas/meetings.gs`** holds those actions: adding the
-    circle's next meeting from its calendar, in a tab of its own (with its
-    Zoom room, its
+    circle's next meeting from its calendar, in a tab of its own (titled
+    with its date, and its start time for a day's second and later
+    meetings; with its Zoom room, its
     members as an attendance checklist, a link to the previous meeting,
     and the previous meeting's action items); updating a meeting's times
     (each item's start, the closing round's share of what's left, and the

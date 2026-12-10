@@ -83,6 +83,11 @@ const LIST_INDENT_PT = 0.08 * 72;
 const LIST_HANGING_PT = 0.19 * 72;
 const LIST_LEVEL_STEP_PT = 0.25 * 72;
 
+// A meeting tab's title: its date, or, for a day's second and later
+// meetings, its date and start time ("2026-12-10 8:00 PM"), so the tabs of
+// the meetings on one day can be told apart.
+const MEETING_TAB_TITLE_RE = /^(\d{4}-\d{2}-\d{2})(?: (\d{1,2}:\d{2} [AP]M))?$/;
+
 // A row's label (its label cell's first line), with old names of the Drive
 // folder row given their new one.
 function aboutLabel(text) {
@@ -226,6 +231,12 @@ function formatTime(minutes) {
   return ((Math.floor(m / 60) + 11) % 12 + 1) + ':' + String(m % 60).padStart(2, '0');
 }
 
+// "7:30 PM" from 1170 (19:30): a 12-hour time, with AM or PM.
+function formatTimeOfDay(minutes) {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  return formatTime(m) + (m < 720 ? ' AM' : ' PM');
+}
+
 // The meeting's length typed after "Duration" and its parenthesized hint
 // (in older meetings, "(hours)") in the same line.
 function headerHoursText(line) {
@@ -271,19 +282,54 @@ function meetingIdFromUrl(url) {
   return m ? m[1] : null;
 }
 
-// Where "+ New meeting" puts the meeting on date ('yyyy-MM-dd'), given a
-// doc's meeting tabs ([{title, built, ...}], built false for a tab with no
-// meeting in it yet): {existing: tab} if a tab already has its date; else
-// {later, previous}: how many meeting tabs are dated after it (so go before
-// it, as they're newest first), and the newest built tab dated before it,
-// whose minutes it links and whose Action Items Recap it carries over (or
-// null).
-function newMeetingPlan(tabs, date) {
-  const existing = tabs.find(t => t.title === date);
-  if (existing) return {existing};
-  const sorted = tabs.slice().sort((a, b) => b.title.localeCompare(a.title));
-  const later = sorted.filter(t => t.title > date).length;
-  return {later, previous: sorted.slice(later).find(t => t.built) || null};
+// The date ('yyyy-MM-dd') in a meeting tab's title, or null if it isn't
+// one (see MEETING_TAB_TITLE_RE).
+function meetingTabDate(title) {
+  const m = MEETING_TAB_TITLE_RE.exec(title || '');
+  return m ? m[1] : null;
+}
+
+// A meeting tab's title, for the order of the tabs: "2026-12-10", or, with
+// a start time, "2026-12-10 20:00", after it; null if it isn't one. (A
+// day's first meeting's title has no time, and it comes first.)
+function meetingTabSortKey(title) {
+  const m = MEETING_TAB_TITLE_RE.exec(title || '');
+  if (!m) return null;
+  if (!m[2]) return m[1];
+  const t = parseTime(m[2]);
+  return m[1] + ' ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' +
+    String(t % 60).padStart(2, '0');
+}
+
+// Where "+ New meeting" puts the next meeting on the calendar, event
+// ({date: 'yyyy-MM-dd', startText: "8:00 PM", start: its minutes, now:
+// milliseconds since 1970}), given a doc's meeting tabs ([{title, built,
+// start, end, ...}]: built false for a tab with no meeting in it yet; start,
+// its minutes, and end, milliseconds since 1970, from its "Time …
+// Duration …" line, or null if they can't be read).
+//
+// A tab with the event's date whose meeting isn't over (or can't be told to
+// be) holds it, or the meeting before it: {existing: tab, why}, why 'empty'
+// (not built), 'unreadable' (no end), 'same' (its start is the event's), or
+// 'notOver'. Otherwise {title, later, previous}: its tab's title (its date,
+// with its start time if its date has a tab already); how many meeting tabs
+// come after it (so go before it, as they're newest first); and the newest
+// built tab before it, whose minutes it links and whose Action Items Recap
+// it carries over (or null).
+function newMeetingPlan(tabs, event) {
+  const sameDay = tabs.filter(t => meetingTabDate(t.title) === event.date);
+  const existing = sameDay.find(t => !t.built || t.end == null || t.end > event.now);
+  if (existing) {
+    const why = !existing.built ? 'empty' : existing.end == null ? 'unreadable'
+      : existing.start === event.start ? 'same' : 'notOver';
+    return {existing, why};
+  }
+  const title = sameDay.length ? event.date + ' ' + event.startText : event.date;
+  const key = meetingTabSortKey(title);
+  const sorted = tabs.slice()
+    .sort((a, b) => meetingTabSortKey(b.title).localeCompare(meetingTabSortKey(a.title)));
+  const later = sorted.filter(t => meetingTabSortKey(t.title) > key).length;
+  return {title, later, previous: sorted.slice(later).find(t => t.built) || null};
 }
 
 // The links in a group's footer that a circle's agenda doc and the Circle
@@ -339,6 +385,25 @@ function parseTime(text) {
     return null;
   }
   return hours * 60 + minutes;
+}
+
+// A meeting tab's new title, from the date in its date chip and its start
+// (minutes, or null if it can't be read), given the other meeting tabs'
+// titles; or null if it keeps its title. A tab moved to another date
+// gets the date, with its start time if that date has a tab already; one
+// whose title has a time keeps it up to date with its start.
+function retitledMeetingTab(title, date, start, otherTitles) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return null;
+  const m = MEETING_TAB_TITLE_RE.exec(title || '');
+  let wanted;
+  if (m && m[1] === date) {
+    if (!m[2] || start === null) return null;
+    wanted = date + ' ' + formatTimeOfDay(start);
+  } else {
+    const taken = otherTitles.some(t => meetingTabDate(t) === date);
+    wanted = taken && start !== null ? date + ' ' + formatTimeOfDay(start) : date;
+  }
+  return wanted === title ? null : wanted;
 }
 
 function roleChoices(names, holders) {
