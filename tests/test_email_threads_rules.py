@@ -139,6 +139,29 @@ class TestText:
         assert not js("isStopReply(t)", t="Stop by at five if you can.")
         assert not js("isStopReply(t)", t="I can bring chairs")
 
+    def test_plain_text_prefers_text_part(self):
+        b64 = lambda t, enc="utf-8": base64.urlsafe_b64encode(t.encode(enc)).decode().rstrip("=")
+        payload = {"mimeType": "multipart/mixed", "parts": [
+            {"mimeType": "multipart/alternative", "parts": [
+                {"mimeType": "text/plain", "headers": [
+                    {"name": "Content-Type", "value": "text/plain; charset=\"UTF-8\""}],
+                 "body": {"data": b64("Café at 5")}},
+                {"mimeType": "text/html", "body": {"data": b64("<p>Café</p>")}}]},
+            {"mimeType": "text/plain", "filename": "notes.txt", "body": {"attachmentId": "a"}}]}
+        assert js("plainTextOf(p)", p=payload) == "Café at 5"
+
+    def test_plain_text_from_latin1_and_html_only(self):
+        b64 = lambda t, enc: base64.urlsafe_b64encode(t.encode(enc)).decode()
+        latin = {"mimeType": "text/plain", "headers": [
+            {"name": "Content-Type", "value": "text/plain; charset=iso-8859-1"}],
+            "body": {"data": b64("Renée", "latin-1")}}
+        assert js("plainTextOf(p)", p=latin) == "Renée"
+        html = {"mimeType": "text/html", "body": {"data": b64(
+            "<html><style>p{}</style><p>Count me in &amp; Sam</p><div>Line<br>two</div></html>",
+            "utf-8")}}
+        assert js("plainTextOf(p)", p=html) == "Count me in & Sam\nLine\ntwo"
+        assert js("plainTextOf({mimeType: 'image/png', body: {}})") == ""
+
     def test_tagged_subject_drops_re_and_old_tags(self):
         assert js("taggedSubject('thread', 'k7q3', s)", s="Re: Fwd: Ride to the airport?") == \
             "[thread k7q3] Ride to the airport?"
@@ -179,6 +202,14 @@ class TestThreads:
     def test_row_round_trip(self):
         t = self.thread(people=[SENDER, {"name": "", "email": "alex@example.org"}])
         assert js("threadFromRow(threadToRow(t))", t=t) == t
+
+    def test_short_row_from_the_sheet(self):
+        got = js("threadFromRow(['k7q3', 'thread@example.org', 'Hi', 's', 'dana@example.org'])")
+        assert got["people"] == [] and got["messageIds"] == [] and got["status"] == "open"
+
+    def test_dates_written_as_text(self):
+        row = js("threadToRow(Object.assign(t, {started: new Date(0)}))", t=self.thread())
+        assert row[3] == "1970-01-01T00:00:00.000Z"
 
     def test_found_by_code(self):
         threads = [self.thread(), self.thread(code="abcd")]

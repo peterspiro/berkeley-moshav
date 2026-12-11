@@ -101,10 +101,14 @@ needs the forwarding rule changed (below).
 ### Moving it to another account
 
 Move the aliases to the new account in the Admin console and add them to
-its "Send mail as"; share the threads sheet with it; set up the project
-under the new account as below, setting the Script Property `sheetId` to
-the sheet's ID before running `installTriggers`; and make sure nothing
-forwards the aliases' mail from that account.
+its "Send mail as"; set up the project under the new account as below; and
+make sure nothing forwards the aliases' mail from that account.
+
+The script can open only a sheet it made itself (its permission is
+limited to those), so the new account's script can't use the old sheet,
+even shared. Its `installTriggers` makes a new one: before the aliases
+move, copy the old sheet's rows below the header rows of the new one's
+Threads and Messages tabs, so the threads still open carry on.
 
 ## Setup
 
@@ -176,6 +180,24 @@ can be read: an urbanmoshav.org list whose members can't be read is passed
 over, so only members of `all.members@` can start `thread-everyone@`
 threads.
 
+### Permissions
+
+When first run, the script asks to:
+
+- **Read, compose, and send email** (`gmail.modify`): to read the mail to
+  the aliases, send the threads' messages, and label what it's handled.
+  Gmail has no narrower permission that does this; the script reads only
+  mail sent to an alias, and doesn't delete mail.
+- **View group subscriptions on your domain**
+  (`admin.directory.group.member.readonly`): to check who may start a
+  thread, and to tell a group's address from a person's.
+- **View and manage your Google Groups** (`groups`): only to read the
+  urbanmoshav.org list's members, for who may start `thread-everyone@`
+  threads (Google offers no read-only permission for that).
+- **See, edit, create, and delete only the specific Google Drive files you
+  use with this app** (`drive.file`): the threads sheet, which it makes.
+- Run when you're not present (triggers), and see your email address.
+
 ### Updating later
 
 ```bash
@@ -221,5 +243,5 @@ Run **`processMail`** from the editor to force a pass, and read
   the wording, and building a message to send; tested under Node by
   `tests/test_email_threads_rules.py`, and the whole script, against
   stand-ins for Google's services, by `tests/test_email_threads.py`
-- `appsscript.json` — advanced services (Gmail, Admin SDK Directory) and
-  OAuth scopes
+- `appsscript.json` — advanced services (Gmail, Admin SDK Directory,
+  Sheets) and OAuth scopes (see "Permissions")

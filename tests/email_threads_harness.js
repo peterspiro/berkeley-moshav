@@ -1,6 +1,6 @@
 /**
  * Runs the email_threads Apps Script under Node, against stand-ins for
- * Gmail, the Admin SDK, GroupsApp, the threads sheet, and the script's
+ * Gmail, the Admin SDK, GroupsApp, the Sheets API, and the script's
  * properties (tests/test_email_threads.py).
  *
  * Reads JSON on stdin: { mailbox: [{ id, raw (base64url), text, labels,
@@ -63,6 +63,10 @@ const Gmail = {
       get: (user, id, opts) => {
         const m = find(id);
         if (opts.format === 'raw') return { id, raw: m.raw, labelIds: m.labels };
+        if (opts.format === 'full') {
+          return { id, labelIds: m.labels, payload: { mimeType: 'text/plain', headers: [],
+            body: { data: Buffer.from(m.text || '').toString('base64url') } } };
+        }
         const wanted = (opts.metadataHeaders || []).map(h => h.toLowerCase());
         return { id, labelIds: m.labels, payload: { headers: headersOf(m.raw)
           .filter(h => wanted.includes(h.name.toLowerCase())) } };
@@ -86,12 +90,7 @@ const Gmail = {
   },
 };
 
-const GmailApp = { getMessageById: id => ({ getPlainBody: () => find(id).text || '' }) };
-
 const AdminDirectory = {
-  Groups: {
-    get: email => { if (!groups[email]) throw new Error('Resource Not Found: groupKey'); return { email }; },
-  },
   Members: {
     list: group => {
       if (!groups[group]) throw new Error('Resource Not Found: groupKey');
@@ -108,46 +107,46 @@ const GroupsApp = {
   },
 };
 
-function makeSheet(name, rows) {
-  const sheet = {
-    rows,
-    setName: n => { sheet.name = n; return sheet; },
-    name,
-    getDataRange: () => ({ getValues: () => sheet.rows.map(r => r.slice()) }),
-    getLastRow: () => sheet.rows.length,
-    appendRow: row => { sheet.rows.push(row.slice()); return sheet; },
-    setFrozenRows: () => sheet,
-    getRange: (r, c, nr, nc) => ({
-      setValues: values => {
-        values.forEach((row, i) => {
-          while (sheet.rows.length < r + i) sheet.rows.push([]);
-          row.forEach((v, j) => { sheet.rows[r + i - 1][c + j - 1] = v; });
-        });
-        return { setFontWeight: () => null };
+// The threads sheet, as the Sheets API sees it: tabs of rows of strings.
+const book = sheets ? JSON.parse(JSON.stringify(sheets)) : {};
+let bookMade = !!sheets;
+const tabOf = range => {
+  const tab = range.split('!')[0];
+  if (!book[tab]) throw new Error(`No tab ${tab}`);
+  return book[tab];
+};
+const Sheets = {
+  Spreadsheets: {
+    create: resource => {
+      if (bookMade) throw new Error('Made twice');
+      bookMade = true;
+      const made = {};
+      for (const tab of resource.sheets) {
+        made[tab.properties.title] = [tab.data[0].rowData[0].values.map(v => v.userEnteredValue.stringValue)];
+      }
+      Object.assign(book, made);
+      return { spreadsheetId: 'sheet-1' };
+    },
+    Values: {
+      get: (id, range) => ({ values: tabOf(range).map(r => r.slice()) }),
+      append: (body, id, range, opts) => {
+        if (opts.valueInputOption !== 'RAW') throw new Error('Not RAW');
+        body.values.forEach(row => tabOf(range).push(row.map(String)));
       },
-    }),
-  };
-  return sheet;
-}
-
-const book = { tabs: [] };
-if (sheets) for (const name of Object.keys(sheets)) book.tabs.push(makeSheet(name, sheets[name]));
-Object.assign(book, {
-  getSheetByName: n => book.tabs.find(t => t.name === n) || null,
-  getSheets: () => book.tabs,
-  insertSheet: n => { const s = makeSheet(n, []); book.tabs.push(s); return s; },
-  getId: () => 'sheet-1',
-  getUrl: () => 'https://docs.google.com/spreadsheets/d/sheet-1',
-});
-
-const SpreadsheetApp = {
-  openById: () => book,
-  create: () => { book.tabs.push(makeSheet('Sheet1', [])); return book; },
+      update: (body, id, range, opts) => {
+        if (opts.valueInputOption !== 'RAW') throw new Error('Not RAW');
+        const rows = tabOf(range);
+        const row = Number(/!A(\d+)$/.exec(range)[1]);
+        while (rows.length < row) rows.push([]);
+        rows[row - 1] = body.values[0].map(String);
+      },
+    },
+  },
 };
 
 const triggers = [];
 const context = {
-  Gmail, GmailApp, AdminDirectory, GroupsApp, SpreadsheetApp,
+  Gmail, AdminDirectory, GroupsApp, Sheets,
   PropertiesService: { getScriptProperties: () => ({
     getProperty: k => (k in props ? props[k] : null),
     setProperty: (k, v) => { props[k] = String(v); },
@@ -182,8 +181,5 @@ for (const file of ['thread_rules.gs', 'email_threads.gs']) {
 context.ME = `admin@${vm.runInContext('DOMAIN', context)}`;
 for (const name of input.run || []) vm.runInContext(`${name}()`, context);
 
-const sheetsOut = {};
-for (const tab of book.tabs) {
-  sheetsOut[tab.name] = tab.rows.map(r => r.map(v => (v instanceof Date ? v.toISOString() : v)));
-}
+const sheetsOut = book;
 process.stdout.write(JSON.stringify({ sent, mailbox, props, sheets: sheetsOut, logs, errors }));

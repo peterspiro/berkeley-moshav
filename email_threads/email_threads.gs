@@ -75,7 +75,9 @@ const MAX_TEXT = 45000;
  */
 function addMessageText(ctx, code, from, text) {
   const own = stripQuoted(text).slice(0, MAX_TEXT);
-  ctx.messagesSheet.appendRow([code, ctx.now, formatPerson(from), own].map(plainCell));
+  Sheets.Spreadsheets.Values.append(
+    { values: [[code, ctx.now.toISOString(), formatPerson(from), own]] }, ctx.sheetId,
+    `${MESSAGES_TAB}!A1`, { valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' });
 }
 
 /**
@@ -187,7 +189,7 @@ function checkSetup() {
     }
   }
   const sheetId = PropertiesService.getScriptProperties().getProperty(PROP_SHEET_ID);
-  console.log(sheetId ? `Threads sheet: ${SpreadsheetApp.openById(sheetId).getUrl()}`
+  console.log(sheetId ? `Threads sheet: ${sheetUrl(sheetId)}`
     : 'No threads sheet yet: run installTriggers.');
 }
 
@@ -377,17 +379,20 @@ function handleReply(msg, alias, thread, from, ctx) {
 function installTriggers() {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty(PROP_SHEET_ID)) {
-    const book = SpreadsheetApp.create('Email threads');
-    const threads = book.getSheets()[0].setName(THREADS_TAB);
-    threads.getRange(1, 1, 1, THREAD_COLUMNS.length).setValues([THREAD_COLUMNS])
-      .setFontWeight('bold');
-    threads.setFrozenRows(1);
-    const messages = book.insertSheet(MESSAGES_TAB);
-    messages.getRange(1, 1, 1, MESSAGE_COLUMNS.length).setValues([MESSAGE_COLUMNS])
-      .setFontWeight('bold');
-    messages.setFrozenRows(1);
-    props.setProperty(PROP_SHEET_ID, book.getId());
-    console.log(`Made the threads sheet: ${book.getUrl()}`);
+    // Made through the Sheets API, so the script can open it with access
+    // only to files it made itself (drive.file).
+    const tab = (title, columns) => ({
+      properties: { title, gridProperties: { frozenRowCount: 1 } },
+      data: [{ rowData: [{ values: columns.map(c => ({
+        userEnteredValue: { stringValue: c }, userEnteredFormat: { textFormat: { bold: true } },
+      })) }] }],
+    });
+    const book = Sheets.Spreadsheets.create({
+      properties: { title: 'Email threads' },
+      sheets: [tab(THREADS_TAB, THREAD_COLUMNS), tab(MESSAGES_TAB, MESSAGE_COLUMNS)],
+    });
+    props.setProperty(PROP_SHEET_ID, book.spreadsheetId);
+    console.log(`Made the threads sheet: ${sheetUrl(book.spreadsheetId)}`);
   }
   if (!props.getProperty(PROP_HISTORY_ID)) {
     props.setProperty(PROP_HISTORY_ID, String(Gmail.Users.getProfile('me').historyId));
@@ -412,7 +417,9 @@ function isExcludedAddress(email, ctx) {
     ctx.aliases.some(a => a.audience === email || a.starters.includes(email));
   if (!excluded && email.endsWith(`@${DOMAIN}`)) {
     try {
-      AdminDirectory.Groups.get(email);
+      // Listing members works only for a group (and needs only the
+      // membership scope).
+      AdminDirectory.Members.list(email, { maxResults: 1 });
       excluded = true;
     } catch (e) {
       excluded = false;  // Not a group: a person.
@@ -479,14 +486,6 @@ function passOnMessage(msg, opts, ctx) {
 }
 
 /**
- * Turns a value into one the sheet keeps as it is: text that would start a
- * formula gets an apostrophe in front.
- */
-function plainCell(value) {
-  return typeof value === 'string' && /^[=+\-@]/.test(value) ? `'${value}` : value;
-}
-
-/**
  * Run every minute by a trigger (see installTriggers): handles the new
  * messages to the aliases, and closes threads that have gone quiet.
  */
@@ -495,19 +494,17 @@ function processMail() {
   if (!lock.tryLock(1000)) return;
   try {
     const started = Date.now();
-    const book = SpreadsheetApp.openById(
-      PropertiesService.getScriptProperties().getProperty(PROP_SHEET_ID));
-    const threadsSheet = book.getSheetByName(THREADS_TAB);
-    const rows = threadsSheet.getDataRange().getValues().slice(1);
+    const sheetId = PropertiesService.getScriptProperties().getProperty(PROP_SHEET_ID);
+    const rows = sheetRows(sheetId, THREADS_TAB);
     const ctx = {
       now: new Date(),
       me: Session.getEffectiveUser().getEmail().toLowerCase(),
       aliases: aliasList(),
       labelId: labelId(),
-      threadsSheet,
-      messagesSheet: book.getSheetByName(MESSAGES_TAB),
+      sheetId,
       threads: rows.map(threadFromRow),
       rowOf: new Map(rows.map((row, i) => [String(row[0]), i + 2])),
+      nextRow: rows.length + 2,
       members: new Map(),
       excluded: new Map(),
     };
@@ -550,7 +547,7 @@ function readMessage(id) {
     id, bytes, bodyStart, headers,
     subject: decodeWords(headerValue(headers, 'Subject') || ''),
     from: decodeWords(headerValue(headers, 'From') || ''),
-    text: GmailApp.getMessageById(id).getPlainBody() || '',
+    text: plainTextOf(Gmail.Users.Messages.get('me', id, { format: 'full' }).payload),
   };
 }
 
@@ -558,13 +555,14 @@ function readMessage(id) {
  * Writes a thread's row in the sheet, adding it if it's new.
  */
 function saveThread(thread, ctx) {
-  const values = [threadToRow(thread).map(plainCell)];
   let row = ctx.rowOf.get(thread.code);
   if (!row) {
-    row = ctx.threadsSheet.getLastRow() + 1;
+    row = ctx.nextRow++;
     ctx.rowOf.set(thread.code, row);
   }
-  ctx.threadsSheet.getRange(row, 1, 1, values[0].length).setValues(values);
+  // RAW: kept as text, so nothing in it is read as a formula.
+  Sheets.Spreadsheets.Values.update({ values: [threadToRow(thread)] }, ctx.sheetId,
+    `${THREADS_TAB}!A${row}`, { valueInputOption: 'RAW' });
 }
 
 /**
@@ -611,18 +609,33 @@ function sendToAdmins(msg, alias, reason, ctx) {
 }
 
 /**
+ * A tab's rows, without its header row (each as the Sheets API gives it,
+ * without the empty cells at its end).
+ */
+function sheetRows(sheetId, tab) {
+  const values = Sheets.Spreadsheets.Values.get(sheetId, `${tab}!A:Z`).values || [];
+  return values.slice(1);
+}
+
+/**
+ * The threads sheet's link.
+ */
+function sheetUrl(sheetId) {
+  return `https://docs.google.com/spreadsheets/d/${sheetId}`;
+}
+
+/**
  * The summary for someone joining a thread: its messages so far, from the
  * Messages tab.
  */
 function summaryFor(code, ctx) {
   const zone = Session.getScriptTimeZone();
-  const entries = ctx.messagesSheet.getDataRange().getValues().slice(1)
+  const entries = sheetRows(ctx.sheetId, MESSAGES_TAB)
     .filter(row => String(row[0]) === code)
     .map(row => ({
-      from: String(row[2]),
-      date: row[1] instanceof Date ? Utilities.formatDate(row[1], zone, 'EEE d MMM yyyy, h:mm a')
-        : String(row[1]),
-      text: String(row[3]),
+      from: String(row[2] || ''),
+      date: Utilities.formatDate(new Date(row[1]), zone, 'EEE d MMM yyyy, h:mm a'),
+      text: String(row[3] || ''),
     }));
   return summaryText(entries);
 }

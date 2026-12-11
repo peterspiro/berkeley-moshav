@@ -332,6 +332,24 @@ function headerValues(headers, name) {
 }
 
 /**
+ * Plain text from HTML: line breaks for breaks, paragraphs, and list items,
+ * the rest of the markup taken out, and the common entities decoded.
+ */
+function htmlToText(html) {
+  return String(html || '')
+    .replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&amp;/gi, '&')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
  * Whether a message was sent automatically: an out-of-office or other
  * automatic reply, a bounce, or a list's bulk mail.
  */
@@ -504,6 +522,44 @@ function parsePeople(text) {
 }
 
 /**
+ * A part's headers, from Gmail's "full" format, as [[name, value]].
+ */
+function partHeaders(part) {
+  return (part.headers || []).map(h => [h.name, h.value]);
+}
+
+/**
+ * A message's plain text, from Gmail's "full" format payload: its first
+ * text/plain part that isn't an attachment, or else its first text/html
+ * part with the markup taken out; '' if it has neither. A part's data is
+ * base64 (as the Gmail API gives it) or bytes.
+ */
+function plainTextOf(payload) {
+  const parts = [];
+  const walk = part => {
+    if (!part) return;
+    parts.push(part);
+    (part.parts || []).forEach(walk);
+  };
+  walk(payload);
+  const isAttachment = part => !!part.filename ||
+    /attachment/i.test(headerValue(partHeaders(part), 'Content-Disposition') || '');
+  const textOf = part => {
+    const data = (part.body || {}).data;
+    if (!data) return '';
+    const bytes = typeof data === 'string' ? base64Decode(data) : Array.from(data);
+    const type = headerValue(partHeaders(part), 'Content-Type') || '';
+    const charset = ((/charset="?([^";\s]+)/i.exec(type) || [])[1] || 'utf-8').toLowerCase();
+    return /^(utf-?8|us-ascii)$/.test(charset) ? utf8Decode(bytes)
+      : bytes.map(b => String.fromCharCode(b & 0xff)).join('');
+  };
+  const plain = parts.find(p => p.mimeType === 'text/plain' && !isAttachment(p));
+  if (plain) return textOf(plain);
+  const html = parts.find(p => p.mimeType === 'text/html' && !isAttachment(p));
+  return html ? htmlToText(textOf(html)) : '';
+}
+
+/**
  * The References for a message in a thread: the first ID and the last
  * nine, so the header stays short.
  */
@@ -626,7 +682,8 @@ function threadForMessage(threads, found, aliasAddress) {
 /**
  * A thread from its row in the sheet (see THREAD_COLUMNS).
  */
-function threadFromRow(row) {
+function threadFromRow(cells) {
+  const row = THREAD_COLUMNS.map((name, i) => (cells[i] === undefined ? '' : cells[i]));
   return {
     code: String(row[0]),
     alias: String(row[1]).toLowerCase(),
@@ -644,8 +701,9 @@ function threadFromRow(row) {
  * A thread's row for the sheet (see THREAD_COLUMNS).
  */
 function threadToRow(thread) {
-  return [thread.code, thread.alias, thread.subject, thread.started, thread.initiator,
-    formatPeople(thread.people), thread.messageIds.join('\n'), thread.lastMessage,
+  const time = t => (t instanceof Date ? t.toISOString() : t);
+  return [thread.code, thread.alias, thread.subject, time(thread.started), thread.initiator,
+    formatPeople(thread.people), thread.messageIds.join('\n'), time(thread.lastMessage),
     thread.status];
 }
 
