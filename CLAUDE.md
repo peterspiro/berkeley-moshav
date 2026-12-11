@@ -61,6 +61,35 @@ editor's function menu lists functions in file order, and that's how the
 functions to run by hand are found. Put a new function in its place, and
 move one that's renamed. `tests/test_gs_function_order.py` checks this.
 
+## Permissions
+
+Ask Google for the narrowest permissions (OAuth scopes) that do the job,
+in an Apps Script project's `appsscript.json` and in the Python scripts'
+sign-in, both when writing something new and when changing it. Don't wait
+to be asked whether they can be narrowed: check each scope against what
+the code calls before committing.
+
+- **Apps Script's built-in services often need broad scopes; their APIs
+  (advanced services) work with narrow ones.** `GmailApp` needs full mail
+  access, including permanent deletion; the Gmail API works with
+  `gmail.modify`, `gmail.readonly`, or `gmail.send`. `SpreadsheetApp`,
+  `DocumentApp`, and `DriveApp` need access to all of the account's files;
+  the Sheets, Docs, and Drive APIs work with `drive.file` (only the files
+  the script made, or was given) or `drive.readonly`. Prefer the API.
+- **Read-only where the code only reads**, and the narrowest kind: for
+  example `admin.directory.group.member.readonly` (memberships) rather
+  than `admin.directory.group.readonly` (groups and their settings), if
+  listing members is all that's needed.
+- **List the scopes in `appsscript.json`** rather than leaving Apps Script
+  to infer them from the code, and keep the list to what the code uses.
+- **A broad scope for a minor feature is a choice for the user.** When the
+  only way to do something needs a permission much wider than the rest,
+  say so and ask before adding it, with what would be lost without it.
+- **Say what each permission is for**, in the project's README, in the
+  words Google's consent screen uses, so whoever approves it knows why.
+- A narrower scope can cost something later (with `drive.file`, another
+  account's script can't open the file); write that down too.
+
 ## Gather wiki pages
 
 In a file that becomes a Gather wiki page:
