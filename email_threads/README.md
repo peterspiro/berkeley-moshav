@@ -205,6 +205,13 @@ The trigger stays installed across pushes. When a change adds a permission
 to `appsscript.json`, run any function in the editor after the push, such
 as `checkSetup`, and allow it.
 
+If a run still fails with "You do not have permission to call …" for a
+permission the project lists (Overview → Project OAuth Scopes), Google is
+still using the earlier approval. As `admin@`, remove Email Threads' access
+(myaccount.google.com → Security → Your connections to third-party apps &
+services), reload the editor, run `checkSetup` and approve again, then run
+`installTriggers` so the trigger uses the new approval too.
+
 ## Smoke test
 
 Use `thread-testing@` (only `testing@`'s members get its threads), sending
