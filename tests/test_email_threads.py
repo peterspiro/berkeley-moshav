@@ -54,7 +54,6 @@ class Box:
     def __init__(self, **kw):
         self.mailbox, self.props, self.sheets, self.sent = [], {}, None, []
         self.groups = kw.get("groups", GROUPS)
-        self.outside = kw.get("outside", {})
         self.n = 0
 
     def deliver(self, msg, text=None):
@@ -67,7 +66,7 @@ class Box:
     def run(self, *functions, now=NOW):
         if self.sheets is None:
             functions = ("installTriggers",) + functions
-        data = {"mailbox": self.mailbox, "groups": self.groups, "outside": self.outside,
+        data = {"mailbox": self.mailbox, "groups": self.groups,
                 "props": self.props, "sheets": self.sheets, "now": now, "run": list(functions)}
         result = subprocess.run(["node", str(HARNESS)], input=json.dumps(data),
                                 capture_output=True, text=True)
@@ -140,16 +139,15 @@ class TestNewThread:
         assert str(sent["Bcc"]) == f"tech@{DOMAIN}"
         assert str(sent["Subject"]).startswith("[thread-tech ")
 
-    def test_everyone_alias_falls_back_to_all_members(self):
+    def test_everyone_alias_started_by_all_members(self):
         broad = "berkeley.moshav@urbanmoshav" + ".org"
-        hidden = Box(outside={broad: "hidden"})
-        hidden.deliver(mail(f"Dana <{DANA}>", f"thread-everyone@{DOMAIN}"))
-        (sent,) = hidden.run("processMail")
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", f"thread-everyone@{DOMAIN}"))
+        (sent,) = box.run("processMail")
         assert str(sent["Bcc"]) == broad
-        visible = Box(outside={broad: [EVE]})
-        visible.deliver(mail(f"Eve <{EVE}>", f"thread-everyone@{DOMAIN}"))
-        (sent,) = visible.run("processMail")
-        assert str(sent["Bcc"]) == broad
+        box.deliver(mail(f"Eve <{EVE}>", f"thread-everyone@{DOMAIN}"))
+        (sent,) = box.run("processMail")
+        assert str(sent["To"]) == FORWARDING
 
     def test_bcc_to_the_alias(self):
         box = Box()

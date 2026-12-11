@@ -15,7 +15,7 @@ and is sent one email with the messages so far.
 | Alias | Audience | Who can start a thread |
 |---|---|---|
 | `thread@` | `all.members@` | members of `all.members@` |
-| `thread-everyone@` | `berkeley.moshav@` (at urbanmoshav.org) | members of that list, if `admin@` can see its members; otherwise members of `all.members@` |
+| `thread-everyone@` | `berkeley.moshav@` (at urbanmoshav.org) | members of `all.members@` (the list's members can't be read; anyone on it can still reply) |
 | `thread-testing@` | `testing@` | members of `testing@` |
 | `thread-tech@` | `tech@` | members of `tech@` |
 
@@ -91,7 +91,9 @@ for example:
 ```
 
 A name without `@` is at berkeleymoshav.org. `starters` defaults to the
-audience. To retire an alias, keep it in the list with
+audience; they must be groups in the Workspace, since the script can't
+read the members of a list elsewhere, so an alias whose audience is
+outside the Workspace (like `thread-everyone@`) needs its own. To retire an alias, keep it in the list with
 `"repliesOnly": true` (and on `admin@`) until its threads have closed, 30
 days after their last message: replies to them still work, and a new
 thread sent to it goes to the admins. A new alias must also be added to
@@ -175,10 +177,8 @@ log) and the Threads label, starts reading `admin@`'s mail from now, and
 installs `processMail`, every minute. Check it under **Triggers** (⏰).
 
 Then run **`checkSetup`**. It logs, for each alias, whether `admin@` can
-send as it, and whether the members of each group that may start threads
-can be read: an urbanmoshav.org list whose members can't be read is passed
-over, so only members of `all.members@` can start `thread-everyone@`
-threads.
+send as it, and how many members each group that may start threads on it
+has.
 
 ### Permissions
 
@@ -191,9 +191,6 @@ When first run, the script asks to:
 - **View group subscriptions on your domain**
   (`admin.directory.group.member.readonly`): to check who may start a
   thread, and to tell a group's address from a person's.
-- **View and manage your Google Groups** (`groups`): only to read the
-  urbanmoshav.org list's members, for who may start `thread-everyone@`
-  threads (Google offers no read-only permission for that).
 - **See, edit, create, and delete only the specific Google Drive files you
   use with this app** (`drive.file`): the threads sheet, which it makes.
 - Run when you're not present (triggers), and see your email address.

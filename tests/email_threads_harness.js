@@ -1,11 +1,10 @@
 /**
  * Runs the email_threads Apps Script under Node, against stand-ins for
- * Gmail, the Admin SDK, GroupsApp, the Sheets API, and the script's
+ * Gmail, the Admin SDK, the Sheets API, and the script's
  * properties (tests/test_email_threads.py).
  *
  * Reads JSON on stdin: { mailbox: [{ id, raw (base64url), text, labels,
  * new }], groups: { address: [member addresses] } (the Workspace's),
- * outside: { address: [members] or "hidden" } (groups elsewhere),
  * sendAs: [addresses], props: {}, sheets: { tab: rows }, now (ISO),
  * run: [function names] }.
  * Messages marked new are the ones Gmail's history lists as just added.
@@ -17,7 +16,6 @@ const dir = path.join(__dirname, '..', 'email_threads');
 
 const mailbox = input.mailbox || [];
 const groups = input.groups || {};
-const outside = input.outside || {};
 const props = Object.assign({}, input.props);
 const sheets = input.sheets || null;
 const sent = [], logs = [], errors = [];
@@ -99,14 +97,6 @@ const AdminDirectory = {
   },
 };
 
-const GroupsApp = {
-  getGroupByEmail: email => {
-    const members = outside[email];
-    if (!members || members === 'hidden') throw new Error(`No permission to see ${email}`);
-    return { hasUser: e => members.includes(e), getUsers: () => members };
-  },
-};
-
 // The threads sheet, as the Sheets API sees it: tabs of rows of strings.
 const book = sheets ? JSON.parse(JSON.stringify(sheets)) : {};
 let bookMade = !!sheets;
@@ -146,7 +136,7 @@ const Sheets = {
 
 const triggers = [];
 const context = {
-  Gmail, AdminDirectory, GroupsApp, Sheets,
+  Gmail, AdminDirectory, Sheets,
   PropertiesService: { getScriptProperties: () => ({
     getProperty: k => (k in props ? props[k] : null),
     setProperty: (k, v) => { props[k] = String(v); },

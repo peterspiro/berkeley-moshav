@@ -23,7 +23,6 @@
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/gmail.modify",
     "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
-    "https://www.googleapis.com/auth/groups",
     "https://www.googleapis.com/auth/drive.file",
     "https://www.googleapis.com/auth/script.scriptapp"
   ],

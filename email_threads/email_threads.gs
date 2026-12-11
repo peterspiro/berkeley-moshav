@@ -37,8 +37,9 @@ const URBAN_MOSHAV_DOMAIN = 'urbanmoshav.org';
 // Messages that aren't passed on, and problems, go here.
 const ADMIN_FORWARDING = `admin-forwarding@${DOMAIN}`;
 // The aliases, each with its audience (who a new thread's first message
-// goes to) and starters (groups whose members may start a thread on it;
-// any one will do, and one whose members can't be read is passed over).
+// goes to) and starters (groups in the Workspace whose members may start
+// a thread on it; any one will do). A list outside the Workspace can be an
+// audience, but not a starter: its members can't be read.
 // A name without "@" is at DOMAIN. Replaced by the ALIASES Script Property,
 // if set: the same list as JSON. An alias with "repliesOnly": true takes
 // replies to its threads, but no new ones (for an alias being retired).
@@ -47,7 +48,7 @@ const DEFAULT_ALIASES = [
   {
     alias: 'thread-everyone',
     audience: `berkeley.moshav@${URBAN_MOSHAV_DOMAIN}`,
-    starters: [`berkeley.moshav@${URBAN_MOSHAV_DOMAIN}`, 'all.members'],
+    starters: ['all.members'],
   },
   { alias: 'thread-testing', audience: 'testing', starters: ['testing'] },
   { alias: 'thread-tech', audience: 'tech', starters: ['tech'] },
@@ -142,28 +143,23 @@ function candidateMessageIds() {
 
 /**
  * Whether email may start a thread on alias: a member of one of its
- * starters. A group in the Workspace is read with the Admin SDK, nested
- * groups included; one elsewhere with GroupsApp, if admin@ may see its
- * members (if not, it's passed over).
+ * starters, read with the Admin SDK, nested groups included. A starter
+ * outside the Workspace is passed over.
  */
 function canStart(email, alias, ctx) {
   for (const group of alias.starters) {
-    if (group.endsWith(`@${DOMAIN}`)) {
-      if (groupMembers(group, ctx).has(email)) return true;
+    if (!group.endsWith(`@${DOMAIN}`)) {
+      console.warn(`${group} is outside the Workspace, so can't be a starter; passed over.`);
       continue;
     }
-    try {
-      if (GroupsApp.getGroupByEmail(group).hasUser(email)) return true;
-    } catch (e) {
-      console.warn(`Can't read the members of ${group}: ${e.message}`);
-    }
+    if (groupMembers(group, ctx).has(email)) return true;
   }
   return false;
 }
 
 /**
  * Logs each alias's setup, to check it before use: whether admin@ can send
- * as it, and whether its audience and starters can be read.
+ * as it, and how many members each of its starters has.
  */
 function checkSetup() {
   const sendAs = new Set((Gmail.Users.Settings.SendAs.list('me').sendAs || [])
@@ -176,12 +172,8 @@ function checkSetup() {
     for (const group of alias.starters) {
       let note;
       try {
-        if (group.endsWith(`@${DOMAIN}`)) {
-          note = `${groupMembers(group, ctx).size} members`;
-        } else {
-          GroupsApp.getGroupByEmail(group).getUsers();
-          note = 'members can be read';
-        }
+        note = group.endsWith(`@${DOMAIN}`) ? `${groupMembers(group, ctx).size} members`
+          : 'outside the Workspace, so CAN\'T be a starter; passed over';
       } catch (e) {
         note = `members CAN'T be read (${e.message}); passed over`;
       }

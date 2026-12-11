@@ -51,7 +51,7 @@ Each alias sends a new thread's first message to its own audience:
 | Alias | Audience | Who can start a thread |
 |---|---|---|
 | `thread@` | `all.members@`, the community | members of `all.members@` |
-| `thread-everyone@` | `berkeley.moshav@` at urbanmoshav.org, a broader list outside the Workspace | members of that list, if `admin@` can see its members (below); otherwise members of `all.members@` |
+| `thread-everyone@` | `berkeley.moshav@` at urbanmoshav.org, a broader list outside the Workspace | members of `all.members@` (below) |
 | `thread-testing@` | `testing@` | members of `testing@` |
 | `thread-tech@` | `tech@`, for slightly broader testing | members of `tech@` |
 
@@ -65,11 +65,12 @@ The audience of an alias outside the Workspace is written out in the
 Script Property, so the script doesn't put it together from a domain the
 way it does the others.
 
-`admin@` is a member of the urbanmoshav.org list. The Admin SDK can't
-read another Workspace's groups, but Apps Script's `GroupsApp` can check
-membership of any group whose members `admin@` may see, so if the list
-lets its members see the member list, the script checks starters of
-`thread-everyone@` threads against it. To be tried before deciding.
+Only members of `all.members@` can start `thread-everyone@` threads. The
+Admin SDK can't read another Workspace's groups; Apps Script's `GroupsApp`
+might read the urbanmoshav.org list's members (`admin@` is one), but needs
+the "View and manage your Google Groups" permission, which has no
+read-only form, so it was left out. Everyone on the list still gets the
+threads and can reply to them: replies aren't checked against any list.
 
 Being a member doesn't by itself let `thread-everyone@` post: the list
 checks the From address, and it doesn't know `thread-everyone@` is
