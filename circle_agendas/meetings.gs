@@ -4,8 +4,10 @@
  * What the web app (web_app.gs) does to an agenda doc: add the circle's
  * next meeting, and, to a meeting, update its times or add an agenda item.
  *
- * Each meeting has a tab of its own, titled with its date (newest first,
- * after the first tab), holding its date, its "Time … Place …" line, and
+ * Each meeting has a tab of its own, titled with its date, or, for a day's
+ * second and later meetings, its date and start time (see
+ * MEETING_TAB_TITLE_RE); newest first, after the first tab. It holds its
+ * date, its "Time … Place …" line, and
  * its attendance, then one table (see meetingTable in build_template.gs):
  * a row of column headings; one row per item, in the columns COL names
  * (start time, duration in minutes, description, notes), and among them (just above Action Items Recap) the row of the
@@ -63,14 +65,16 @@ function addItem(docId, meetingId) {
 }
 
 // The rest of startNewMeeting, once it's found the meeting to add (event,
-// on date at startText) and where its tab goes (index, after the tab of
-// previous, the meeting before it, or null): adds the tab, and keeps what
-// finishNewMeeting needs.
-function addMeetingTab(docId, circle, {event, following, date, startText, index, previous}) {
+// on date at startText) and its tab's title and place (index, after the tab
+// of previous, the meeting before it, or null): adds the tab, and keeps
+// what finishNewMeeting needs.
+function addMeetingTab(docId, circle,
+  {event, following, date, startText, title, index, previous}) {
   const start = new Date(event.start.dateTime);
   const end = new Date(event.end.dateTime);
   const details = {
     date,
+    title,
     start: startText,
     hours: formatHours((end - start) / 60000),
     place: circle.zoomUrl,
@@ -86,13 +90,13 @@ function addMeetingTab(docId, circle, {event, following, date, startText, index,
   }
 
   const reply = Docs.Documents.batchUpdate({requests: [{addDocumentTab: {
-    tabProperties: {title: details.date, index},
+    tabProperties: {title: details.title, index},
   }}]}, docId);
   details.tabId = reply.replies[0].addDocumentTab.tabProperties.tabId;
   details.docId = docId;
   const key = 'newMeeting:' + Utilities.getUuid();
   CacheService.getScriptCache().put(key, JSON.stringify(details), PENDING_MEETING_SECONDS);
-  return {pending: key, date: details.date};
+  return {pending: key, when: details.title};
 }
 
 // Gives each bulleted or numbered paragraph in a meeting's table the
@@ -130,6 +134,13 @@ function allTabs(doc) {
   return flatten(doc.getTabs());
 }
 
+// The text of the "Time … Duration … Place …" line above a meeting's table,
+// from its tab's Docs API content, or ''.
+function apiTimeLineText(content) {
+  const line = (content || []).find(se => se.paragraph && /^\s*Time\b/.test(paraText(se.paragraph)));
+  return line ? paraText(line.paragraph) : '';
+}
+
 // A tab's dropdowns' lists of choices, by ID (each tab has its own).
 function dropdownDefinitions(docId, tabId) {
   const tab = apiDoc(docId, {includeTabsContent: true}).tabs
@@ -161,7 +172,8 @@ function finishNewMeeting(key) {
   const tab = doc.getTab(details.tabId);
   if (!tab) {
     return {done: false, title: 'Meeting not finished', messages: [
-      'Its tab wasn\'t ready yet. Delete the empty tab dated ' + details.date + ', and click ' +
+      'Its tab wasn\'t ready yet. Delete the empty tab titled ' + (details.title || details.date) +
+      ', and click ' +
       '"+ New meeting" again.']};
   }
   if (details.previousTabId) {
@@ -184,7 +196,7 @@ function finishNewMeeting(key) {
     const otherBody = other.asDocumentTab().getBody();
     const table = meetingTableIn(otherBody);
     const links = table ? linksRowIndex(table) : -1;
-    const end = meetingEnd(other.getTitle(), otherBody);
+    const end = meetingEnd(other.getTitle(), timeLineText(otherBody));
     if (links >= 0 && end !== null && end < Date.now()) table.removeRow(links);
   }
   doc.saveAndClose();
@@ -246,11 +258,13 @@ function linksRowIndex(table) {
   return -1;
 }
 
-// Retitles a meeting's tab with the date in its date chip, if they differ;
-// returns the new title, or null.
+// Retitles a meeting's tab with the date in its date chip, and, if its
+// title has a start time, or another meeting tab already has its new date,
+// the start in its "Time …" line (see retitledMeetingTab); returns the new
+// title, or null.
 function matchTabTitleToDate(docId, tabId) {
-  const tab = apiDoc(docId, {includeTabsContent: true}).tabs
-    .find(t => t.tabProperties.tabId === tabId);
+  const tabs = apiDoc(docId, {includeTabsContent: true}).tabs;
+  const tab = tabs.find(t => t.tabProperties.tabId === tabId);
   if (!tab) return null;
   let date = null;
   walkParagraphs(tab.documentTab.body.content, para => {
@@ -258,23 +272,26 @@ function matchTabTitleToDate(docId, tabId) {
       if (!date && pe.dateElement) date = chipDate(pe.dateElement);
     }
   });
-  if (!date || !MEETING_TAB_TITLE_RE.test(date) || date === tab.tabProperties.title) return null;
+  const start = parseTime(headerTimeText(apiTimeLineText(tab.documentTab.body.content)));
+  const others = tabs.filter(t => t !== tab).map(t => t.tabProperties.title);
+  const title = retitledMeetingTab(tab.tabProperties.title, date, start, others);
+  if (!title) return null;
   Docs.Documents.batchUpdate({requests: [{updateDocumentTabProperties: {
-    tabProperties: {tabId, title: date}, fields: 'title',
+    tabProperties: {tabId, title}, fields: 'title',
   }}]}, docId);
-  return date;
+  return title;
 }
 
 // When a meeting ends (milliseconds since 1970), from its tab's title (its
-// date) and its "Time … Duration … " line; null if they can't be
-// read.
-function meetingEnd(title, body) {
-  if (!MEETING_TAB_TITLE_RE.test(title)) return null;
-  const line = timeLineText(body);
+// date) and the text of its "Time … Duration … " line; null if they can't
+// be read.
+function meetingEnd(title, line) {
+  const date = meetingTabDate(title);
+  if (!date) return null;
   const start = parseTime(headerTimeText(line));
   const length = parseHours(headerHoursText(line));
   if (start === null || length === null) return null;
-  return Utilities.parseDate(title, TIME_ZONE, 'yyyy-MM-dd').getTime() + (start + length) * 60000;
+  return Utilities.parseDate(date, TIME_ZONE, 'yyyy-MM-dd').getTime() + (start + length) * 60000;
 }
 
 // The ID in a meeting table's links, or null if the table isn't a meeting.
@@ -379,8 +396,8 @@ function recapItems(table) {
   return [];
 }
 
-// Rewrites a meeting's "✉ Announce agenda" link (see announceUrl) from its
-// tab's title (its date), the Zoom room linked in its "Time … Duration …
+// Rewrites a meeting's "✉ Announce agenda" link (see announceUrl) from the
+// date in its tab's title, the Zoom room linked in its "Time … Duration …
 // Place …" line, and the circle's email address; or, in a meeting added
 // before there was such a link, adds one after its other links. Does
 // nothing to a doc that isn't in a circle's folder.
@@ -400,7 +417,7 @@ function refreshAnnounceLink(docId, meetingId, tabId) {
     }
   }
   const url = announceUrl({
-    to: circle.email, circleName: circle.name, date: tab.tabProperties.title, zoomUrl,
+    to: circle.email, circleName: circle.name, date: meetingTabDate(tab.tabProperties.title), zoomUrl,
     agendaUrl: tabUrl(docId, tabId),
   });
 
@@ -475,19 +492,22 @@ function roleHolderIn(content, role, definitions) {
 
 // The first of the two runs that add the circle's next meeting: the first
 // timed event on the circle's calendar that hasn't ended (one under way
-// counts). Only that one: if the doc already has a tab with its date, it
-// adds nothing and says so, so the meeting after can only be added once
-// it's over. Adds the meeting's tab (among the meeting tabs, by date), and
-// keeps what the second run needs for PENDING_MEETING_SECONDS; returns
-// {pending: key} for finishNewMeeting, or a result saying why it didn't.
+// counts). Only that one: if a tab with its date holds a meeting that isn't
+// over (by its Time and Duration), it adds nothing and says so, so the
+// meeting after can only be added once it's over; but once that meeting is
+// over, another meeting on its date gets a tab of its own, titled with its
+// date and start time (see newMeetingPlan). Adds the meeting's tab (among
+// the meeting tabs, in order), and keeps what the second run needs for
+// PENDING_MEETING_SECONDS; returns {pending: key} for finishNewMeeting, or
+// a result saying why it didn't.
 //
 // The meeting's date, start, and length come from the event; its Place is
 // the circle's Zoom room; its attendance list is the circle's members; its
 // Administrative matters link the previous meeting's tab (its minutes) and
 // give the event after as the next meeting; and the
 // previous meeting's Action Items Recap is copied to its Action Items
-// Accountability (the previous meeting is the newest one dated before it:
-// see newMeetingPlan). The Circle Info tab's Roles dropdowns get the
+// Accountability (the previous meeting is the newest one before it: see
+// newMeetingPlan). The Circle Info tab's Roles dropdowns get the
 // members as their choices (see updateRoleDropdowns).
 function startNewMeeting(docId) {
   const circle = circleForDoc(docId);
@@ -503,7 +523,8 @@ function startNewMeeting(docId) {
 
   // The calendar's events are those ending after now, so one under way is
   // the next meeting.
-  const [event, following] = nextEvents(circle, new Date(), 2);
+  const now = new Date();
+  const [event, following] = nextEvents(circle, now, 2);
   if (!event) {
     return {done: false, title: 'No meeting to add', messages: [
       'There\'s no meeting coming up on ' + circle.name + '\'s calendar. ' +
@@ -516,22 +537,39 @@ function startNewMeeting(docId) {
   // (Two clicks at once can't both add the tab: the web app's runLocked
   // handles one click at a time, so the second finds the first's tab.)
   const api = apiDoc(docId, {includeTabsContent: true});
-  const meetingTabs = api.tabs.filter(t => MEETING_TAB_TITLE_RE.test(t.tabProperties.title))
-    .map(t => ({title: t.tabProperties.title, tabId: t.tabProperties.tabId,
-      built: (t.documentTab.body.content || []).some(se => se.table)}));
-  const plan = newMeetingPlan(meetingTabs, date);
+  const meetingTabs = api.tabs.filter(t => meetingTabDate(t.tabProperties.title))
+    .map(t => {
+      const content = t.documentTab.body.content || [];
+      const line = apiTimeLineText(content);
+      return {title: t.tabProperties.title, tabId: t.tabProperties.tabId,
+        built: content.some(se => se.table), start: parseTime(headerTimeText(line)),
+        end: meetingEnd(t.tabProperties.title, line)};
+    });
+  const plan = newMeetingPlan(meetingTabs,
+    {date, startText, start: parseTime(startText), now: now.getTime()});
   if (plan.existing) {
-    return {done: false, title: 'Meeting already added', messages: plan.existing.built
-      ? ['The next meeting, on ' + date + ' at ' + startText + ', is already in the tab ' +
-        'titled ' + date + '. The meeting after it can be added once it\'s over.']
-      : ['The next meeting, on ' + date + ', is being added, or adding it didn\'t finish: ' +
-        'its tab, titled ' + date + ', is empty. If it\'s still empty in a minute, delete ' +
-        'it, and click "+ New meeting" again.']};
+    const tab = plan.existing.title;
+    return {done: false,
+      title: plan.why === 'notOver' ? 'Meeting not over yet' : 'Meeting already added',
+      messages: [{
+      same: 'The next meeting, on ' + date + ' at ' + startText + ', is already in the tab ' +
+        'titled ' + tab + '. The meeting after it can be added once it\'s over.',
+      notOver: 'The meeting in the tab titled ' + tab + ' isn\'t over yet, by the Time and ' +
+        'Duration at its top. The next meeting on the calendar, on ' + date + ' at ' +
+        startText + ', can be added once it is.',
+      unreadable: 'The tab titled ' + tab + ' has a meeting on ' + date + ', but the Time or ' +
+        'Duration at its top can\'t be read, so it isn\'t clear whether it\'s the next ' +
+        'meeting on the calendar (at ' + startText + ') or an earlier one that\'s over. If ' +
+        'it\'s an earlier one, correct its Time and Duration, and click "+ New meeting" again.',
+      empty: 'The next meeting, on ' + date + ', is being added, or adding it didn\'t finish: ' +
+        'its tab, titled ' + tab + ', is empty. If it\'s still empty in a minute, delete ' +
+        'it, and click "+ New meeting" again.',
+    }[plan.why]]};
   }
   // Meeting tabs go after the others (Circle, Backlog), newest first.
   const index = api.tabs.length - meetingTabs.length + plan.later;
-  return addMeetingTab(docId, circle, {event, following, date, startText, index,
-    previous: plan.previous});
+  return addMeetingTab(docId, circle, {event, following, date, startText, title: plan.title,
+    index, previous: plan.previous});
 }
 
 function tabUrl(docId, tabId) {
@@ -561,7 +599,7 @@ function updateTimes(docId, meetingId) {
   doc.saveAndClose();
   alignListIndents(docId, meetingId, found.tabId);
   const retitled = matchTabTitleToDate(docId, found.tabId);
-  if (retitled) messages.push('The meeting\'s tab is now titled ' + retitled + ', its new date.');
+  if (retitled) messages.push('The meeting\'s tab is now titled ' + retitled + '.');
   try {
     refreshAnnounceLink(docId, meetingId, found.tabId);
   } catch (e) {

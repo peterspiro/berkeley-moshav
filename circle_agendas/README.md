@@ -97,9 +97,13 @@ The links:
   circle's next meeting in a tab of its own, titled with its date, after
   the Circle Info and Backlog tabs (newest first): the next meeting on the
   circle's calendar, the first timed event that hasn't ended (one under
-  way counts). It adds only that one: if the doc already has a tab with
-  its date, the page says so and nothing is added, so the meeting after
-  can be added once it's over. (A meeting moved on the calendar after its
+  way counts). It adds only that one: if a tab with its date holds a
+  meeting that isn't over yet (by the Time and Duration at the tab's top),
+  the page says so and nothing is added, so the meeting after can be added
+  once it's over. Once it is, another meeting on the same day gets a tab
+  of its own, titled with its date and start time (`2026-12-10 8:00 PM`);
+  the day's first meeting keeps the title without a time, and the tabs go
+  in order of their start times. (A meeting moved on the calendar after its
   tab was added gets a new tab, unless its tab is first moved too: change
   its date chip and click ↻ Update times.) Its
   date, start time, and length come from the event, in the line above its
@@ -142,7 +146,9 @@ so they stay just below where new items go.
   items' durations. A duration it can't read turns red and counts as 0; a
   closing round with no time left turns red. The page says why. It also
   retitles the meeting's tab, if its date chip has been changed (Docs
-  can't run a script when the chip is edited). And it lines up the
+  can't run a script when the chip is edited): with the new date, and
+  the start time if another tab already has that date. A tab whose title
+  has a start time gets the new one if the start time is changed. And it lines up the
   bulleted and numbered lists in the meeting's table: each nested level
   0.25" further in than the one outside it, rather than at Docs' own,
   wider, indents (a script can't change a list's indents, only each
@@ -160,7 +166,7 @@ so they stay just below where new items go.
   from the clicker's own Gmail, and can be changed before it's sent. It
   doesn't go through the web app, so it's one click, but the email is
   written into the link: the link is written when the meeting is added, and
-  **↻ Update times** rewrites it, from the tab's date and the Zoom room
+  **↻ Update times** rewrites it, from the date in the tab's title and the Zoom room
   linked in the Time and Duration line. So after changing the meeting's
   date, click **↻ Update times** before announcing.
   Meetings added before this link existed get it the first time
@@ -362,7 +368,7 @@ lines in step with its circle's sheet:
   the recording's date (looking back 14 days means a tab added a few days
   after the meeting still gets its line); a tab that already links the
   recording is left alone, and a date is skipped if the doc has more than
-  one tab with that title, or the circle's calendar more than one meeting
+  one tab with that date, or the circle's calendar more than one meeting
   that day, since the recording could be either's;
 - in a doc with recording lines, a line whose recording the sheet doesn't
   list (or that has no sheet, as the group doesn't publish) is taken out.
