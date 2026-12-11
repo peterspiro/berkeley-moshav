@@ -48,10 +48,9 @@ const COLOR = {
 };
 
 // The first tab's title; each meeting has a tab of its own, titled with its
-// date, after it.
+// date (see MEETING_TAB_TITLE_RE), after it.
 const MAIN_TAB_TITLE = 'Circle Info';
 const BACKLOG_TAB_TITLE = 'Backlog';
-const MEETING_TAB_TITLE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Each meeting's items before the closing round, in the template and in
 // new meetings, but for its topics: as many as fit (see topicCount), each
 // TOPIC_MINUTES long, after Action Items Accountability. kind: 'round'

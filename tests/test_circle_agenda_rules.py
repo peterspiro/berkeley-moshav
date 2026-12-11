@@ -426,12 +426,23 @@ class TestListIndents:
 
 
 class TestNewMeetingPlan:
+    HOUR = 60 * 60 * 1000
+    # Milliseconds for 2026-12-10 at the given hour (UTC, which is all the
+    # plan compares).
+    @classmethod
+    def at(cls, hour):
+        return 1796860800000 + hour * cls.HOUR
+
     @staticmethod
-    def plan(tabs, date):
-        return js(f"newMeetingPlan({json.dumps(tabs)}, {json.dumps(date)})")
+    def plan(tabs, date, start_text="7:30 PM", now=0):
+        event = {"date": date, "startText": start_text,
+                 "start": js(f"parseTime({json.dumps(start_text)})"), "now": now}
+        tabs = [{"start": None, "end": 0, **t} for t in tabs]
+        return js(f"newMeetingPlan({json.dumps(tabs)}, {json.dumps(event)})")
 
     def test_first_meeting_has_no_previous(self):
-        assert self.plan([], "2026-11-24") == {"later": 0, "previous": None}
+        assert self.plan([], "2026-11-24") == {"title": "2026-11-24", "later": 0,
+                                               "previous": None}
 
     def test_previous_is_the_newest_before_it(self):
         tabs = [{"title": "2026-11-10", "built": True}, {"title": "2026-11-17", "built": True}]
@@ -440,21 +451,108 @@ class TestNewMeetingPlan:
         assert result["previous"]["title"] == "2026-11-17"
 
     def test_meeting_already_added(self):
-        tabs = [{"title": "2026-11-24", "built": True}, {"title": "2026-11-17", "built": True}]
-        assert self.plan(tabs, "2026-11-24") == {"existing": {"title": "2026-11-24", "built": True}}
+        tabs = [{"title": "2026-12-10", "built": True, "start": 1170, "end": self.at(21)},
+                {"title": "2026-12-03", "built": True}]
+        result = self.plan(tabs, "2026-12-10", now=self.at(12))
+        assert result["why"] == "same"
+        assert result["existing"]["title"] == "2026-12-10"
 
     def test_empty_tab_for_its_date_counts_as_added(self):
-        tabs = [{"title": "2026-11-24", "built": False}]
-        assert self.plan(tabs, "2026-11-24")["existing"]["built"] is False
+        tabs = [{"title": "2026-11-24", "built": False, "end": None}]
+        assert self.plan(tabs, "2026-11-24")["why"] == "empty"
+
+    def test_tab_whose_end_cant_be_read_counts_as_added(self):
+        tabs = [{"title": "2026-12-10", "built": True, "end": None}]
+        assert self.plan(tabs, "2026-12-10", now=self.at(12))["why"] == "unreadable"
+
+    def test_earlier_meeting_on_its_date_not_over(self):
+        tabs = [{"title": "2026-12-10", "built": True, "start": 600, "end": self.at(12)}]
+        result = self.plan(tabs, "2026-12-10", "8:00 PM", now=self.at(11))
+        assert result["why"] == "notOver"
+
+    def test_second_meeting_of_a_day_gets_its_time(self):
+        tabs = [{"title": "2026-12-10", "built": True, "start": 600, "end": self.at(12)},
+                {"title": "2026-12-03", "built": True}]
+        result = self.plan(tabs, "2026-12-10", "8:00 PM", now=self.at(13))
+        assert result["title"] == "2026-12-10 8:00 PM"
+        assert result["later"] == 0
+        assert result["previous"]["title"] == "2026-12-10"
+
+    def test_third_meeting_of_a_day_goes_in_time_order(self):
+        # 10:00 PM sorts after 8:00 PM by time, not by its text.
+        tabs = [{"title": "2026-12-10 8:00 PM", "built": True, "end": self.at(21)},
+                {"title": "2026-12-10", "built": True, "end": self.at(12)}]
+        result = self.plan(tabs, "2026-12-10", "10:00 PM", now=self.at(21.5))
+        assert result["title"] == "2026-12-10 10:00 PM"
+        assert result["later"] == 0
+        assert result["previous"]["title"] == "2026-12-10 8:00 PM"
 
     def test_goes_after_later_meetings(self):
         # Added ahead of time, before "+ New meeting" added only the next one.
-        tabs = [{"title": "2026-12-08", "built": True}, {"title": "2026-12-01", "built": True},
-                {"title": "2026-11-17", "built": True}]
+        tabs = [{"title": "2026-12-08", "built": True}, {"title": "2026-12-01 8:00 PM", "built": True},
+                {"title": "2026-12-01", "built": True}, {"title": "2026-11-17", "built": True}]
         result = self.plan(tabs, "2026-11-24")
-        assert result["later"] == 2
+        assert result["later"] == 3
         assert result["previous"]["title"] == "2026-11-17"
 
     def test_previous_skips_an_empty_tab(self):
         tabs = [{"title": "2026-11-17", "built": False}, {"title": "2026-11-10", "built": True}]
         assert self.plan(tabs, "2026-11-24")["previous"]["title"] == "2026-11-10"
+
+
+class TestMeetingTabTitles:
+    @pytest.mark.parametrize("title, date", [
+        ("2026-12-10", "2026-12-10"),
+        ("2026-12-10 8:00 PM", "2026-12-10"),
+        ("2026-12-10 10:30 AM", "2026-12-10"),
+        ("Backlog", None),
+        ("2026-12-10 notes", None),
+    ])
+    def test_date(self, title, date):
+        assert js(f"meetingTabDate({json.dumps(title)})") == date
+
+    def test_sort_keys_order_a_day_by_time(self):
+        titles = ["2026-12-10 10:00 PM", "2026-12-11", "2026-12-10", "2026-12-10 8:00 PM",
+                  "2026-12-10 9:00 AM"]
+        keys = js(f"{json.dumps(titles)}.map(meetingTabSortKey)")
+        assert [t for _, t in sorted(zip(keys, titles))] == [
+            "2026-12-10", "2026-12-10 9:00 AM", "2026-12-10 8:00 PM", "2026-12-10 10:00 PM",
+            "2026-12-11"]
+
+    def test_format_time_of_day(self):
+        assert js("[0, 690, 720, 1200].map(formatTimeOfDay)") == [
+            "12:00 AM", "11:30 AM", "12:00 PM", "8:00 PM"]
+
+
+class TestRetitledMeetingTab:
+    @staticmethod
+    def retitle(title, date, start, others=()):
+        return js(f"retitledMeetingTab({json.dumps(title)}, {json.dumps(date)}, "
+                  f"{json.dumps(start)}, {json.dumps(list(others))})")
+
+    def test_unchanged(self):
+        assert self.retitle("2026-12-10", "2026-12-10", 600, ["2026-12-10 8:00 PM"]) is None
+
+    def test_days_first_meeting_keeps_a_title_without_time(self):
+        assert self.retitle("2026-12-10", "2026-12-10", 1200, ["2026-12-10 8:00 PM"]) is None
+
+    def test_new_date(self):
+        assert self.retitle("2026-12-10", "2026-12-11", 600, ["2026-12-03"]) == "2026-12-11"
+
+    def test_new_date_that_has_a_tab_gets_the_time(self):
+        assert self.retitle("2026-12-03", "2026-12-10", 1200, ["2026-12-10"]) == \
+            "2026-12-10 8:00 PM"
+
+    def test_time_kept_up_to_date(self):
+        assert self.retitle("2026-12-10 8:00 PM", "2026-12-10", 1230, ["2026-12-10"]) == \
+            "2026-12-10 8:30 PM"
+
+    def test_time_dropped_on_a_date_with_no_other_meeting(self):
+        assert self.retitle("2026-12-10 8:00 PM", "2026-12-11", 1200, ["2026-12-10"]) == \
+            "2026-12-11"
+
+    def test_unreadable_time_keeps_the_title(self):
+        assert self.retitle("2026-12-10 8:00 PM", "2026-12-10", None, ["2026-12-10"]) is None
+
+    def test_no_date_chip(self):
+        assert self.retitle("2026-12-10", None, 600) is None

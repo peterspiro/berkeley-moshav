@@ -101,7 +101,7 @@ function pageHtml(result) {
 // A page saying the meeting is being added, which finishes adding it.
 function pendingPage(result) {
   const html = '<div id="page" style="font-family: Arial, sans-serif; max-width: 40em; ' +
-    'margin: 2em auto;"><h2>Adding the meeting on ' + result.date + '…</h2>' +
+    'margin: 2em auto;"><h2>Adding the meeting on ' + result.when + '…</h2>' +
     '<p>This takes a few seconds. Please leave this tab open until it says it\'s done.</p></div>' +
     '<script>google.script.run' +
     '.withSuccessHandler(html => { document.getElementById("page").outerHTML = html; })' +
