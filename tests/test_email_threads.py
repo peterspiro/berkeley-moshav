@@ -132,7 +132,7 @@ class TestNewThread:
         assert str(first["Bcc"]) == ALL
         assert str(first["Subject"]) == "[thread] Ride to the airport?"
         text = body_text(first)
-        assert "[Replies to this thread go only to the original sender and to anyone who replies.]" in text
+        assert "[Replies go only to the sender and others who reply.]" in text
         assert "Anyone going Friday?" in text
         row = box.threads()[0]
         assert row[1] == THREAD and row[4] == DANA and row[8] == "open"
@@ -147,7 +147,7 @@ class TestNewThread:
         first, _ = start(box)
         assert first.get_content_type() == "text/plain"
         text = first.get_content()
-        assert text == "Anyone going Friday?\n\n[Replies to this thread go only to the original sender and to anyone who replies.]\n"
+        assert text == "Anyone going Friday?\n\n[Replies go only to the sender and others who reply.]\n"
 
     def test_html_and_attachment_kept(self):
         box = Box()
@@ -160,10 +160,10 @@ class TestNewThread:
         assert first.get_content_type() == "multipart/mixed"
         body, attachment = first.iter_parts()
         plain, html = body.iter_parts()
-        assert plain.get_content().startswith("Plain version\n\n[Replies to this thread")
+        assert plain.get_content().startswith("Plain version\n\n[Replies go only")
         html_text = html.get_content()
-        assert html_text.index("<p>HTML <b>version</b></p>") < html_text.index("Replies to this")
-        assert html_text.index("Replies to this") < html_text.index("</body>")
+        assert html_text.index("<p>HTML <b>version</b></p>") < html_text.index("Replies go only")
+        assert html_text.index("Replies go only") < html_text.index("</body>")
         assert attachment.get_filename() == "map.pdf"
         assert attachment.get_payload(decode=True) == b"%PDF-1.4 fake"
 

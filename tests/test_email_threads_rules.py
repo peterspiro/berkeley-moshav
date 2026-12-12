@@ -170,7 +170,7 @@ class TestText:
         assert js("taggedSubject('')") == "[thread] (no subject)"
 
     def test_first_note(self):
-        assert js("firstNote()") == "[Replies to this thread go only to the original sender and to anyone who replies.]\n"
+        assert js("firstNote()") == "[Replies go only to the sender and others who reply.]\n"
 
     def test_summary(self):
         text = js("summaryText(e)", e=[{"from": "Dana", "date": "Mon", "text": "First\n"},

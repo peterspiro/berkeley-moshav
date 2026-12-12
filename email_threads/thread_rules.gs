@@ -299,7 +299,7 @@ function findHeaderEnd(bytes) {
  * The note put after a thread's first message, for its audience.
  */
 function firstNote() {
-  return '[Replies to this thread go only to the original sender and to anyone who replies.]\n';
+  return '[Replies go only to the sender and others who reply.]\n';
 }
 
 /**

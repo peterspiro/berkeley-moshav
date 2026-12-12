@@ -108,8 +108,8 @@ isn't a reply to a thread, the script:
      a last resort; it was dropped as clutter. Gmail keeps threads apart by
      their In-Reply-To and References, which the script sets.)
    - A note after the message, in its own text so a list's footer comes
-     after it: "[Replies to this thread go only to the original sender
-     and to anyone who replies.]" (It was first above the message, and
+     after it: "[Replies go only to the sender and others who reply.]"
+     (It was first above the message, and
      named the sender and the others in the thread from the start.)
 
 ### Replies

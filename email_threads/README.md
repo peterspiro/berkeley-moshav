@@ -5,8 +5,8 @@ list while its replies don't. The design, and why, is in
 `../thread-alias-plan.md`.
 
 A member writes to one of the aliases below. The script sends the message
-on to the alias's audience, with a note after it: "[Replies to this
-thread go only to the original sender and to anyone who replies.]" Replies come back to the
+on to the alias's audience, with a note after it: "[Replies go only to
+the sender and others who reply.]" Replies come back to the
 script, which passes each on to the people in the thread: the person who
 started it, the others the first message was addressed to, and everyone
 who's replied. Someone who replies for the first time joins the thread,
