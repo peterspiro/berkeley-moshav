@@ -130,7 +130,7 @@ class TestNewThread:
         assert str(first["To"]) == address
         assert str(first["Reply-To"]) == address
         assert str(first["Bcc"]) == ALL
-        assert str(first["Subject"]) == f"[thread {code}] Ride to the airport?"
+        assert str(first["Subject"]) == "[thread] Ride to the airport?"
         text = body_text(first)
         assert f"Dana Smith <{DANA}> started this thread" in text
         assert f"Also in the thread from the start: Alex Green <{ALEX}>" in text
@@ -185,7 +185,7 @@ class TestNewThread:
         box.deliver(mail(f"Dana <{DANA}>", f"thread-tech@{DOMAIN}"))
         (sent,) = box.run("processMail")
         assert str(sent["Bcc"]) == f"tech@{DOMAIN}"
-        assert str(sent["Subject"]).startswith("[thread-tech ")
+        assert str(sent["Subject"]).startswith("[thread] ")
 
     def test_everyone_alias_started_by_all_members(self):
         broad = "berkeley.moshav@urbanmoshav" + ".org"

@@ -15,8 +15,8 @@
  *      back here and not to the list. The others in its To and Cc, other
  *      than lists, are in the thread from the start. Otherwise it's sent on
  *      to admin-forwarding@, with the reason.
- *   2. A reply (found by the code in its address, its In-Reply-To or
- *      References, or the tag in its subject): sent on to everyone else in
+ *   2. A reply (found by the code in its address, or else by its
+ *      In-Reply-To or References): sent on to everyone else in
  *      the thread who it wasn't already addressed to; someone replying for
  *      the first time joins the thread and is sent one email of the
  *      messages so far. A reply of just "stop" leaves the thread. A reply
@@ -249,7 +249,6 @@ function handleMessage(id, ctx) {
       code: match.code,
       references: [...messageIdList(headerValue(msg.headers, 'In-Reply-To')),
         ...messageIdList(headerValue(msg.headers, 'References'))],
-      subjectCode: subjectCode(decodeWords(headerValue(msg.headers, 'Subject'))),
     };
     const thread = threadForMessage(ctx.threads, found, match.alias.address);
     if (thread) {
@@ -293,7 +292,7 @@ function handleNewThread(msg, alias, from, ctx) {
   const threadAddress = `${alias.local}+${code}@${DOMAIN}`;
   const addressed = addressList(msg.headers, ['To', 'Cc']);
   const people = startingPeople(from, addressed, email => isExcludedAddress(email, ctx));
-  const subject = taggedSubject(alias.local, code, msg.subject);
+  const subject = taggedSubject(msg.subject);
   const original = headerValue(msg.headers, 'Message-ID');
   const sentId = passOnMessage(msg, {
     from, alias, to: threadAddress, bcc: [alias.audience], replyTo: threadAddress, subject,

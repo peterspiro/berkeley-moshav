@@ -31,8 +31,8 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
     alias's audience in Bcc, with To and Reply-To set to the thread's
     own address, `thread+k7q3@`, so neither Reply nor Reply-all reaches
     the list;
-  - its subject gets the code: `[thread k7q3] Ride to the airport?`, so
-    two threads with the same subject stay apart in people's mailboxes;
+  - its subject starts with `[thread]`: `[thread] Ride to the airport?`,
+    so people can see that replies won't go to the whole list;
   - the others in its To and Cc, other than lists (the aliases, the
     audiences, and any Google Group in the Workspace), are in the thread
     from the start.
@@ -42,8 +42,8 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   the sender.
 - **A reply** is matched to its thread by the code in the address it was
   sent to, or, if it was sent to the bare alias (by a Reply-all to the
-  first message, for example), by its In-Reply-To and References headers,
-  or else by the code in its subject. It's passed on to everyone in the
+  first message, for example), by its In-Reply-To and References headers.
+  It's passed on to everyone in the
   thread except the sender and anyone it was already addressed to, with a
   line naming everyone in the thread. Its text, formatting, and
   attachments are passed on; the line goes at the top of its text, so a
@@ -220,7 +220,7 @@ from members' own accounts, not `admin@`:
 
 1. From a member of `testing@`, write to `thread-testing@`, with another
    address of yours in Cc. Within a minute or two, `testing@` should get
-   it with "[thread-testing xxxx]" in the subject and the line above it,
+   it with "[thread]" at the start of the subject and the line above it,
    and the sheet should have its row, with you and the Cc'd address in
    People. The original should be under the Threads label in `admin@`'s
    mail, out of its inbox.

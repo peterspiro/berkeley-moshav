@@ -6,7 +6,7 @@
  *     alias (and thread code) it was sent to, whether it's an automatic
  *     reply, and its own text without the quoted part;
  *   - finding a message's thread: by the code in the address, by its
- *     In-Reply-To and References, or by the tag in its subject;
+ *     In-Reply-To and References;
  *   - deciding who's in a thread and who gets a reply;
  *   - writing the emails: the line put above each message passed on, the
  *     summary for someone joining, and the notes back to a sender; and
@@ -700,14 +700,6 @@ function stripQuoted(text) {
 }
 
 /**
- * The thread tag in a subject, "[thread k7q3]": { tag, code }, or null.
- */
-function subjectCode(subject) {
-  const m = /\[([a-z][a-z0-9.-]*) ([a-z0-9]{4})\]/i.exec(String(subject || ''));
-  return m ? { tag: m[1].toLowerCase(), code: m[2].toLowerCase() } : null;
-}
-
-/**
  * The summary sent to someone joining a thread: entries are
  * { from, date, text } (date already formatted), oldest first.
  */
@@ -722,22 +714,24 @@ function summaryText(entries) {
 }
 
 /**
- * A thread's subject, with its tag: "[thread k7q3] Ride to the airport?",
- * without any "Re:" or "Fwd:" or earlier tag in front.
+ * A thread's subject, with its tag: "[thread] Ride to the airport?",
+ * without any "Re:" or "Fwd:" or earlier tag in front (including the
+ * "[thread k7q3]" of earlier versions).
  */
-function taggedSubject(tag, code, subject) {
+function taggedSubject(subject) {
   let clean = String(subject || '').trim();
   for (;;) {
-    const next = clean.replace(/^((re|fwd?|aw|sv|wg)\s*:\s*|\[[a-z][a-z0-9.-]* [a-z0-9]{4}\]\s*)/i, '');
+    const next = clean.replace(/^((re|fwd?|aw|sv|wg)\s*:\s*|\[thread(?:-[a-z]+)?(?: [a-z0-9]{4})?\]\s*)/i, '');
     if (next === clean) break;
     clean = next;
   }
-  return `[${tag} ${code}] ${clean || '(no subject)'}`;
+  return `[thread] ${clean || '(no subject)'}`;
 }
 
 /**
  * The thread a message belongs to, from what was found in it
- * ({ code, references, subjectCode }), trying each in that order; or null.
+ * ({ code, references }): by the code if it has one, otherwise by its
+ * references; or null.
  * threads are thread objects (see threadFromRow); aliasAddress, the alias
  * it came to, must be the thread's.
  */
@@ -748,10 +742,6 @@ function threadForMessage(threads, found, aliasAddress) {
   if (refs.size) {
     const byRef = ofAlias.find(t => t.messageIds.some(id => refs.has(id.toLowerCase())));
     if (byRef) return byRef;
-  }
-  const tagged = found.subjectCode;
-  if (tagged && tagged.tag === aliasAddress.split('@')[0]) {
-    return ofAlias.find(t => t.code === tagged.code) || null;
   }
   return null;
 }

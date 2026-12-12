@@ -163,16 +163,11 @@ class TestText:
         assert js("plainTextOf({mimeType: 'image/png', body: {}})") == ""
 
     def test_tagged_subject_drops_re_and_old_tags(self):
-        assert js("taggedSubject('thread', 'k7q3', s)", s="Re: Fwd: Ride to the airport?") == \
-            "[thread k7q3] Ride to the airport?"
-        assert js("taggedSubject('thread', 'k7q3', s)", s="Re: [thread abcd] Hi") == \
-            "[thread k7q3] Hi"
-        assert js("taggedSubject('thread', 'k7q3', '')") == "[thread k7q3] (no subject)"
-
-    def test_subject_code(self):
-        assert js("subjectCode('Re: [thread-tech K7Q3] Hi')") == {"tag": "thread-tech",
-                                                                 "code": "k7q3"}
-        assert js("subjectCode('Hello')") is None
+        assert js("taggedSubject(s)", s="Re: Fwd: Ride to the airport?") == \
+            "[thread] Ride to the airport?"
+        assert js("taggedSubject(s)", s="Re: [thread-testing abcd] Hi") == "[thread] Hi"
+        assert js("taggedSubject(s)", s="Fwd: [thread] Hi") == "[thread] Hi"
+        assert js("taggedSubject('')") == "[thread] (no subject)"
 
     def test_intros_name_people_and_addresses(self):
         intro = js("firstIntro(s, 'thread@example.org', o)", s=SENDER,
@@ -192,7 +187,7 @@ class TestText:
 
 class TestThreads:
     def thread(self, **kw):
-        t = {"code": "k7q3", "alias": "thread@example.org", "subject": "[thread k7q3] Hi",
+        t = {"code": "k7q3", "alias": "thread@example.org", "subject": "[thread] Hi",
              "started": "2026-12-01T00:00:00Z", "initiator": "dana@example.org",
              "people": [SENDER], "messageIds": ["<orig@example.net>", "<thread.1.2@example.org>"],
              "lastMessage": "2026-12-01T00:00:00Z", "status": "open"}
@@ -220,11 +215,9 @@ class TestThreads:
         assert js("threadForMessage(t, {code: 'k7q3'}, 'thread-tech@example.org')",
                   t=[self.thread()]) is None
 
-    def test_found_by_reference_then_subject(self):
+    def test_found_by_reference(self):
         threads = [self.thread()]
         assert js("threadForMessage(t, {references: ['<ORIG@example.net>']}, "
-                  "'thread@example.org').code", t=threads) == "k7q3"
-        assert js("threadForMessage(t, {references: [], subjectCode: {tag: 'thread', code: 'k7q3'}}, "
                   "'thread@example.org').code", t=threads) == "k7q3"
         assert js("threadForMessage(t, {references: ['<other@x>']}, 'thread@example.org')",
                   t=threads) is None

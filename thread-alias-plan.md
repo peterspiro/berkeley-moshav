@@ -100,8 +100,12 @@ isn't a reply to a thread, the script:
      code in the address.
    - The community list, `all.members@`, in **Bcc**, and `thread+k7q3@` in
      To, so neither Reply nor Reply-all can reach the whole community.
-   - The code in the subject, `[thread k7q3] <subject>`, so that people's
-     own Gmail doesn't merge two threads with the same subject.
+   - `[thread]` at the start of the subject, so people can see that
+     replies won't go to the whole list. (At first the code was in it
+     too, `[thread k7q3]`, to keep two same-subject threads apart in mail
+     programs that group by subject alone, and to find a reply's thread as
+     a last resort; it was dropped as clutter. Gmail keeps threads apart by
+     their In-Reply-To and References, which the script sets.)
    - A first line naming the sender and saying where replies go.
 
 ### Replies
