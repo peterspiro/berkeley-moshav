@@ -170,11 +170,11 @@ class TestText:
         assert js("taggedSubject('')") == "[thread] (no subject)"
 
     def test_intros_name_people_and_addresses(self):
-        intro = js("firstIntro(s, 'thread@example.org', o)", s=SENDER,
+        intro = js("firstNote(s, 'thread@example.org', o)", s=SENDER,
                    o=[{"name": "Alex Green", "email": "alex@example.org"}])
         assert "Dana Smith <dana@example.org> started this thread" in intro
         assert "Also in the thread from the start: Alex Green <alex@example.org>" in intro
-        reply = js("replyIntro(s, p)", s=SENDER, p=[SENDER, {"name": "", "email": "x@example.org"}])
+        reply = js("replyNote(s, p)", s=SENDER, p=[SENDER, {"name": "", "email": "x@example.org"}])
         assert "In this thread: Dana Smith <dana@example.org>, x@example.org." in reply
         assert '"stop"' in reply
 
@@ -260,7 +260,7 @@ class TestBuildMessage:
                                                 "email": "thread@example.org"})],
              ["To", "thread+k7q3@example.org"], ["Bcc", "all@example.org"],
              ["Subject", js("encodeSubject(s)", s=subject)]]
-        raw = js("buildMessage({headers: h, intro: 'Intro ✓', entity: e, boundary: 'BOUND'})",
+        raw = js("buildMessage({headers: h, note: 'Intro ✓', entity: e, boundary: 'BOUND'})",
                  h=h, e=entity)
         return email.message_from_bytes(bytes(raw), policy=policy.default)
 
@@ -276,10 +276,10 @@ class TestBuildMessage:
                         {"name": "Content-Type", "value": "image/png; name=a.png"},
                         {"name": "Content-Disposition", "value": "attachment; filename=a.png"}],
                        "body": {"attachmentId": "x"}})
-        assert entity["hasIntro"] is False
+        assert entity["hasNote"] is False
         msg = self.build(entity)
-        intro, image = msg.get_payload()
-        assert intro.get_content().strip() == "Intro ✓"
+        image, note = msg.get_payload()
+        assert note.get_content().strip() == "Intro ✓"
         assert image.get_filename() == "a.png" and image.get_payload(decode=True) == b"hi"
 
     def test_rebuild_puts_intro_in_text_and_keeps_charset_text(self):
@@ -292,11 +292,34 @@ class TestBuildMessage:
         entity = js("rebuildEntity(p, part => part.body.data === 'x' ? l : "
                     "utf8Encode('<p>Hi</p>'), 'Intro', (() => { let n = 0; return () => 'B' + n++; })())",
                     p=payload, l=latin)
-        assert entity["hasIntro"] is True
+        assert entity["hasNote"] is True
         msg = self.build(entity)
         plain, html = msg.get_payload()
-        assert plain.get_content() == "Intro\nRenée"
-        assert html.get_content().startswith('<div style="color:#555">Intro</div><br><p>Hi</p>')
+        assert plain.get_content() == "Renée\n\nIntro\n"
+        assert html.get_content() == '<p>Hi</p><br><div style="color:#555">Intro</div><br>'
+
+    def test_note_at_top_for_the_admins(self):
+        assert js("textWithNote('Hello', '[Not passed on]', true)") == "[Not passed on]\n\nHello"
+        assert js("htmlWithNote('<body><p>Hi</p></body>', 'Note', true)") == \
+            '<body><div style="color:#555">Note</div><br><p>Hi</p></body>'
+
+    @pytest.mark.parametrize("text, own", [
+        ("Yes\n\nOn Mon, Alex wrote:\n> hi\n", "Yes"),
+        ("Yes\n-----Original Message-----\nFrom: x\n", "Yes"),
+        ("Yes please\n\n> earlier\n>\n> more\n", "Yes please"),
+        ("Just a note\n", "Just a note"),
+        ("> inline quote\nmy answer\n", "> inline quote\nmy answer"),
+    ])
+    def test_text_note_before_the_quote(self, text, own):
+        got = js("textWithNote(t, '[N]')", t=text)
+        assert got.startswith(own + "\n\n[N]\n")
+        assert got.replace(own + "\n\n[N]\n", "", 1).strip() == text[len(own):].strip()
+
+    def test_html_note_before_outlook_and_apple_quotes(self):
+        assert js("htmlWithNote('<p>A</p><blockquote type=\"cite\">old</blockquote>', 'N')") == \
+            '<p>A</p><br><div style="color:#555">N</div><br><blockquote type="cite">old</blockquote>'
+        assert js("htmlWithNote('<p>A</p><div id=\"divRplyFwdMsg\">old</div></body>', 'N')").index(
+            'N</div>') < js("htmlWithNote('<p>A</p><div id=\"divRplyFwdMsg\">old</div></body>', 'N')").index('divRply')
 
     def test_non_ascii_subject_and_name(self):
         msg = self.build(subject="Café night — who's in?")

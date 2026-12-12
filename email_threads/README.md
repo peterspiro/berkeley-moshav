@@ -5,7 +5,7 @@ list while its replies don't. The design, and why, is in
 `../thread-alias-plan.md`.
 
 A member writes to one of the aliases below. The script sends the message
-on to the alias's audience, with a line above it saying that replies go
+on to the alias's audience, with a note after it saying that replies go
 only to the sender and to the others who reply. Replies come back to the
 script, which passes each on to the people in the thread: the person who
 started it, the others the first message was addressed to, and everyone
@@ -45,9 +45,12 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   first message, for example), by its In-Reply-To and References headers.
   It's passed on to everyone in the
   thread except the sender and anyone it was already addressed to, with a
-  line naming everyone in the thread. Its text, formatting, and
-  attachments are passed on; the line goes at the top of its text, so a
-  list's footer (on a first message) comes after the message.
+  note naming everyone in the thread. Its text, formatting, and
+  attachments are passed on. The note, in square brackets, goes after the
+  sender's own text and before anything the reply quotes (so it isn't
+  hidden in the collapsed quote), and inside the message's own text, so a
+  list's footer (on a first message) comes after it. On a message sent to
+  the admins instead, the note saying why goes at the top.
   - Someone not yet in the thread joins it, and is sent one email with the
     thread's messages so far (their text only, without what each quoted).
   - A reply of just `stop` takes its sender out of the thread; they're
@@ -220,7 +223,7 @@ from members' own accounts, not `admin@`:
 
 1. From a member of `testing@`, write to `thread-testing@`, with another
    address of yours in Cc. Within a minute or two, `testing@` should get
-   it with "[thread]" at the start of the subject and the line above it,
+   it with "[thread]" at the start of the subject and the note after it,
    and the sheet should have its row, with you and the Cc'd address in
    People. The original should be under the Threads label in `admin@`'s
    mail, out of its inbox.

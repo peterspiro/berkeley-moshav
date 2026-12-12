@@ -33,7 +33,7 @@ sits in the middle.
 - **Who can start a thread:** members of the alias's audience (see
   "Aliases").
 - **Addresses are shown:** each reply passed on shows its sender's name
-  and address, and begins with a line naming everyone in the thread, so
+  and address, and ends with a note naming everyone in the thread, so
   people can also write to each other directly.
 - **A newcomer gets one summary email** of the earlier replies, not each
   one separately.
@@ -106,7 +106,10 @@ isn't a reply to a thread, the script:
      programs that group by subject alone, and to find a reply's thread as
      a last resort; it was dropped as clutter. Gmail keeps threads apart by
      their In-Reply-To and References, which the script sets.)
-   - A first line naming the sender and saying where replies go.
+   - A note after the message (in its own text, so a list's footer comes
+     after it), naming the sender and saying where replies go. It was at
+     first above the message; it was moved below so the message comes
+     first. In a reply it goes before what the reply quotes.
 
 ### Replies
 

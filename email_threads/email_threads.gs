@@ -26,9 +26,10 @@
  * and taken out of the inbox; other mail to admin@ isn't touched.
  *
  * The messages passed on keep their text, formatting, and attachments, with
- * a line at the top saying who sent it and who's in the thread (see
- * rebuildEntity and the intros in thread_rules.gs). The line goes inside
- * the message's own text, so a list's footer comes after the message.
+ * a note after the sender's own text (before what a reply quotes) saying
+ * who sent it and who's in the thread (see rebuildEntity and the notes in
+ * thread_rules.gs). The note goes inside the message's own text, so a
+ * list's footer comes after it.
  *
  * Setup: see README.md in this folder.
  */
@@ -296,7 +297,7 @@ function handleNewThread(msg, alias, from, ctx) {
   const original = headerValue(msg.headers, 'Message-ID');
   const sentId = passOnMessage(msg, {
     from, alias, to: threadAddress, bcc: [alias.audience], replyTo: threadAddress, subject,
-    references: messageIdList(original), intro: firstIntro(from, alias.address, people.slice(1)),
+    references: messageIdList(original), note: firstNote(from, alias.address, people.slice(1)),
   }, ctx);
   const thread = {
     code, alias: alias.address, subject, started: ctx.now, initiator: from.email, people,
@@ -352,7 +353,7 @@ function handleReply(msg, alias, thread, from, ctx) {
       subject: `Re: ${thread.subject}`, inReplyTo,
       references: referencesFor(thread.messageIds.filter(id => isOwnMessageId(id, DOMAIN) ||
         id === thread.messageIds[0])),
-      intro: replyIntro(from, thread.people),
+      note: replyNote(from, thread.people),
     }, ctx));
   }
   if (summary) note(summary);
@@ -464,10 +465,11 @@ function partData(messageId, part) {
 }
 
 /**
- * Sends a message on, with a line of intro at the top of its text, from the
+ * Sends a message on, with a note after its own text (at the top if
+ * opts.atTop), from the
  * alias with the sender's name; returns the Message-ID it went with.
  * opts: { from, alias, to, bcc, replyTo, subject, inReplyTo, references,
- * intro }.
+ * note, atTop }.
  */
 function passOnMessage(msg, opts, ctx) {
   const messageId = newMessageId(DOMAIN, Math.random, ctx.now);
@@ -487,8 +489,9 @@ function passOnMessage(msg, opts, ctx) {
   let parts = 0;
   const boundary = () => `=_thread_${tag}_${parts++}`;
   const bytes = buildMessage({
-    headers, intro: opts.intro,
-    entity: rebuildEntity(msg.payload, part => partData(msg.id, part), opts.intro, boundary),
+    headers, note: opts.note,
+    entity: rebuildEntity(msg.payload, part => partData(msg.id, part), opts.note, boundary,
+      opts.atTop),
     boundary: boundary(),
   });
   return sendBytes(bytes, messageId);
@@ -602,7 +605,7 @@ function sendText(opts) {
   headers.push(['Subject', encodeSubject(opts.subject)], ['Message-ID', messageId],
     ['Auto-Submitted', 'auto-generated']);
   if (opts.inReplyTo) headers.push(['In-Reply-To', opts.inReplyTo], ['References', opts.inReplyTo]);
-  return sendBytes(buildMessage({ headers, intro: opts.text }), messageId);
+  return sendBytes(buildMessage({ headers, note: opts.text }), messageId);
 }
 
 /**
@@ -613,7 +616,7 @@ function sendToAdmins(msg, alias, reason, ctx) {
   const from = addressList(msg.headers, ['From'])[0] || { name: '', email: ctx.me };
   passOnMessage(msg, {
     from, alias, to: ADMIN_FORWARDING, replyTo: from.email,
-    subject: msg.subject, intro: notPassedOnIntro(reason),
+    subject: msg.subject, note: notPassedOnNote(reason), atTop: true,
   }, ctx);
   console.log(`Sent to the admins: ${reason}`);
 }

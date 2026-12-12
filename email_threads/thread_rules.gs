@@ -11,7 +11,7 @@
  *   - writing the emails: the line put above each message passed on, the
  *     summary for someone joining, and the notes back to a sender; and
  *     building a message to send, with the original's text and formatting
- *     (the intro put at the top of it) and its attachments.
+ *     (with the note about the thread after it) and its attachments.
  *
  * Bytes are arrays of numbers; signed ones (as Apps Script's Utilities give
  * them) are read as unsigned, and what's built is unsigned.
@@ -135,25 +135,26 @@ function base64Encode(bytes, lineLength, urlSafe) {
  * A message as bytes. opts:
  *   headers   [[name, value]], already encoded (see encodePhrase,
  *             encodeSubject, formatAddress)
- *   intro     text for the message, or for a first text/plain part (UTF-8)
+ *   note      text: the whole message, or the note about the thread (UTF-8)
  *   entity    optional: the original message's body to pass on, as
  *             { headers: [[name, value]] (its Content-* headers), body: bytes,
- *             hasIntro }. With hasIntro (see rebuildEntity), the intro is
+ *             hasNote }. With hasNote (see rebuildEntity), the note is
  *             already in it, and it's the message's body as it is;
- *             otherwise it follows the intro in a multipart/mixed message
- *   boundary  the multipart boundary, for an entity without the intro
- * Without an entity, the message is the intro alone, as text/plain.
+ *             otherwise the note is a text part of its own, after it, in a
+ *             multipart/mixed message
+ *   boundary  the multipart boundary, for an entity without the note
+ * Without an entity, the message is the note alone, as text/plain.
  */
 function buildMessage(opts) {
   const head = opts.headers.map(([name, value]) => `${name}: ${value}`);
   head.push('MIME-Version: 1.0');
-  const introBody = base64Encode(utf8Encode(opts.intro), 76);
+  const noteBody = base64Encode(utf8Encode(opts.note), 76);
   const textHeaders = ['Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64'];
   if (!opts.entity) {
-    return asciiBytes([...head, ...textHeaders, '', introBody, ''].join('\r\n'));
+    return asciiBytes([...head, ...textHeaders, '', noteBody, ''].join('\r\n'));
   }
-  if (opts.entity.hasIntro) {
+  if (opts.entity.hasNote) {
     const out = asciiBytes(head.join('\r\n') + '\r\n');
     const entityHead = utf8Encode(
       opts.entity.headers.map(([name, value]) => `${name}: ${value}`).join('\r\n') + '\r\n\r\n');
@@ -166,10 +167,11 @@ function buildMessage(opts) {
     .trim().toLowerCase();
   head.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
   if (encoding === '8bit' || encoding === 'binary') head.push(`Content-Transfer-Encoding: ${encoding}`);
-  const before = [...head, '', `--${boundary}`, ...textHeaders, '', introBody, `--${boundary}`,
+  const before = [...head, '', `--${boundary}`,
     ...opts.entity.headers.map(([name, value]) => `${name}: ${value}`), '', ''].join('\r\n');
-  const after = `\r\n--${boundary}--\r\n`;
-  const out = asciiBytes(before);
+  const after = [`\r\n--${boundary}`, ...textHeaders, '', noteBody, `--${boundary}--`, '']
+    .join('\r\n');
+  const out = utf8Encode(before);
   const body = opts.entity.body;
   for (let i = 0; i < body.length; i++) out.push(body[i] & 0xff);
   for (const b of asciiBytes(after)) out.push(b);
@@ -288,7 +290,7 @@ function findHeaderEnd(bytes) {
 /**
  * The line put above a thread's first message, for its audience.
  */
-function firstIntro(sender, aliasAddress, others) {
+function firstNote(sender, aliasAddress, others) {
   let text = `[${formatPerson(sender)} started this thread by writing to ${aliasAddress}. ` +
     `Replies go only to ${sender.name || sender.email} and to the others who reply, ` +
     'not to the whole list. If you reply, you\'ll be sent the replies so far, and then ' +
@@ -362,16 +364,25 @@ function htmlToText(html) {
 }
 
 /**
- * HTML with the intro (plain text) put at the top of its body.
+ * HTML with the note (plain text) put after its own text: before the
+ * quoted earlier messages of a reply (Gmail's, Apple Mail's, or
+ * Outlook's), or else at the end of its body; at the top of its body if
+ * atTop.
  */
-function htmlWithIntro(html, intro) {
-  const escaped = String(intro).trim().replace(/&/g, '&amp;').replace(/</g, '&lt;')
+function htmlWithNote(html, note, atTop) {
+  const escaped = String(note).trim().replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-  const block = `<div style="color:#555">${escaped}</div><br>`;
-  const body = /<body\b[^>]*>/i.exec(html);
-  if (!body) return block + html;
-  const at = body.index + body[0].length;
-  return html.slice(0, at) + block + html.slice(at);
+  const block = `<div style="color:#555">${escaped}</div>`;
+  if (atTop) {
+    const body = /<body\b[^>]*>/i.exec(html);
+    const at = body ? body.index + body[0].length : 0;
+    return html.slice(0, at) + block + '<br>' + html.slice(at);
+  }
+  const quote = /<div[^>]*class="?[^">]*gmail_quote|<blockquote|<div[^>]*id="?(divRplyFwdMsg|appendonsend)/i
+    .exec(html);
+  const end = /<\/body>/i.exec(html);
+  const at = quote ? quote.index : end ? end.index : html.length;
+  return html.slice(0, at) + '<br>' + block + '<br>' + html.slice(at);
 }
 
 /**
@@ -464,7 +475,7 @@ function newMessageId(domain, random, now) {
  * The line put above a message sent on to the admins instead of being
  * passed on, saying why.
  */
-function notPassedOnIntro(reason) {
+function notPassedOnNote(reason) {
   return `[Not passed on: ${reason}]\n`;
 }
 
@@ -590,16 +601,17 @@ function plainTextOf(payload) {
 }
 
 /**
- * A message's body rebuilt from Gmail's "full" format, with the intro at
- * the top of its first plain-text part and of its first HTML part (a
- * list's footer goes at the end of the first text part, so it comes after
- * the message, not between the intro and it): { headers, body, hasIntro }.
- * dataOf(part) gives a part's bytes; boundary() a new multipart boundary.
- * Every part is written as base64, and one given the intro as UTF-8.
- * hasIntro is false when there's no text part it could go in (then
- * buildMessage puts it in a part of its own, before the body).
+ * A message's body rebuilt from Gmail's "full" format, with the note in
+ * its first plain-text part and its first HTML part, after the message's
+ * own text and before what it quotes (see textWithNote, htmlWithNote), or
+ * at their top if atTop: { headers, body, hasNote }. The note goes inside
+ * the message's own text because a list puts its footer at the end of the
+ * first text part. dataOf(part) gives a part's bytes; boundary() a new
+ * multipart boundary. Every part is written as base64, and one given the
+ * note as UTF-8. hasNote is false when there's no text part it could go in
+ * (then buildMessage puts it in a part of its own, after the body).
  */
-function rebuildEntity(payload, dataOf, intro, boundary) {
+function rebuildEntity(payload, dataOf, note, boundary, atTop) {
   const added = { 'text/plain': false, 'text/html': false };
   const build = part => {
     const type = String(part.mimeType || 'text/plain').toLowerCase();
@@ -622,7 +634,8 @@ function rebuildEntity(payload, dataOf, intro, boundary) {
     if (type in added && !added[type] && !isAttachmentPart(part)) {
       const text = decodeText(bytes, headerValue(headers, 'Content-Type'));
       if (text !== null) {
-        bytes = utf8Encode(type === 'text/plain' ? `${intro}\n${text}` : htmlWithIntro(text, intro));
+        bytes = utf8Encode(type === 'text/plain' ? textWithNote(text, note, atTop)
+          : htmlWithNote(text, note, atTop));
         const i = headers.findIndex(([n]) => /^content-type$/i.test(n));
         headers[i] = ['Content-Type', `${type}; charset="UTF-8"`];
         added[type] = true;
@@ -632,8 +645,38 @@ function rebuildEntity(payload, dataOf, intro, boundary) {
     return { headers, body: asciiBytes(base64Encode(bytes, 76)) };
   };
   const entity = build(payload);
-  entity.hasIntro = added['text/plain'] || added['text/html'];
+  entity.hasNote = added['text/plain'] || added['text/html'];
   return entity;
+}
+
+/**
+ * Where a reply's quoted earlier messages start in its plain text (an
+ * index into it; its length if there are none): at an "On … wrote:" line,
+ * "-----Original Message-----", Outlook's "From:" block, or the lines
+ * quoted with ">" at its end.
+ */
+function quoteStart(text) {
+  const lines = String(text).split('\n');
+  let start = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*On\b.*\bwrote:\s*$/.test(line) ||
+        (/^\s*On\b/.test(line) && i + 1 < lines.length && /\bwrote:\s*$/.test(lines[i + 1]) &&
+          !/^\s*>/.test(lines[i + 1])) ||
+        /^\s*-{2,}\s*Original Message\s*-{2,}\s*$/i.test(line) ||
+        (/^_{10,}\s*$/.test(line) && i + 1 < lines.length && /^From:/i.test(lines[i + 1]))) {
+      start = i;
+      break;
+    }
+  }
+  if (start === lines.length) {
+    // The quoted lines at the end, and the blank lines among them.
+    let i = lines.length;
+    while (i > 0 && /^\s*(>.*)?$/.test(lines[i - 1])) i--;
+    while (i < lines.length && !/^\s*>/.test(lines[i])) i++;
+    if (i < lines.length) start = i;
+  }
+  return lines.slice(0, start).join('\n').length + (start > 0 && start < lines.length ? 1 : 0);
 }
 
 /**
@@ -648,7 +691,7 @@ function referencesFor(ids) {
 /**
  * The line put above a reply passed on to the thread.
  */
-function replyIntro(sender, people) {
+function replyNote(sender, people) {
   return `[${formatPerson(sender)} replied. In this thread: ${formatPeople(people, ', ')}. ` +
     'Replies go to all of them. To stop getting this thread\'s replies, reply with just ' +
     'the word "stop".]\n';
@@ -726,6 +769,20 @@ function taggedSubject(subject) {
     clean = next;
   }
   return `[thread] ${clean || '(no subject)'}`;
+}
+
+/**
+ * Plain text with the note put after its own text, before the quoted
+ * earlier messages of a reply (see quoteStart); at the top if atTop.
+ */
+function textWithNote(text, note, atTop) {
+  const clean = String(note).trim();
+  if (atTop) return `${clean}\n\n${text}`;
+  const body = String(text).replace(/\r\n/g, '\n');
+  const at = quoteStart(body);
+  const own = body.slice(0, at).replace(/\s+$/, '');
+  const quoted = body.slice(at);
+  return `${own}${own ? '\n\n' : ''}${clean}\n${quoted ? `\n${quoted}` : ''}`;
 }
 
 /**

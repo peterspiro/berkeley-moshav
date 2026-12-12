@@ -141,14 +141,15 @@ class TestNewThread:
         assert box.labels("in1") == ["UNREAD", "Label_1"]
         assert box.props["historyId"] == "600"
 
-    def test_intro_is_at_the_top_of_the_message_text(self):
+    def test_note_is_after_the_message_in_its_text(self):
         # A list adds its footer to the end of the first text part, so the
-        # intro and the message must be one part, or the footer goes between.
+        # note and the message must be one part, or the footer goes between.
         box = Box()
         first, _ = start(box)
         assert first.get_content_type() == "text/plain"
         text = first.get_content()
-        assert text.startswith("[Dana Smith") and text.rstrip().endswith("Anyone going Friday?")
+        assert text.startswith("Anyone going Friday?\n\n[Dana Smith")
+        assert text.rstrip().endswith("then each new one.]")
 
     def test_html_and_attachment_kept(self):
         box = Box()
@@ -161,10 +162,10 @@ class TestNewThread:
         assert first.get_content_type() == "multipart/mixed"
         body, attachment = first.iter_parts()
         plain, html = body.iter_parts()
-        assert plain.get_content().startswith("[Dana Smith") and "Plain version" in plain.get_content()
+        assert plain.get_content().startswith("Plain version\n\n[Dana Smith")
         html_text = html.get_content()
-        assert html_text.index("started this thread") < html_text.index("<p>HTML <b>version</b></p>")
-        assert html_text.index("<body>") < html_text.index("started this thread")
+        assert html_text.index("<p>HTML <b>version</b></p>") < html_text.index("started this thread")
+        assert html_text.index("started this thread") < html_text.index("</body>")
         assert attachment.get_filename() == "map.pdf"
         assert attachment.get_payload(decode=True) == b"%PDF-1.4 fake"
 
@@ -226,6 +227,22 @@ class TestReplies:
         assert "Anyone going Friday?" in body_text(summary)
         assert "I'm going too" not in body_text(summary)
         assert SAM in box.threads()[0][5]
+
+    def test_note_goes_before_what_a_reply_quotes(self):
+        box = Box()
+        first, code = start(box)
+        msg = mail(f"Sam Lee <{SAM}>", f"thread+{code}@{DOMAIN}", body=(
+            "I'm going too\n\nOn Tue, Dana Smith wrote:\n> Anyone going Friday?\n"))
+        msg.add_alternative('<div>I\'m going too</div><div class="gmail_quote">'
+                            '<div class="gmail_attr">On Tue, Dana wrote:</div><blockquote>'
+                            'Anyone going Friday?</blockquote></div>', subtype="html")
+        box.deliver(msg)
+        passed, _ = box.run("processMail")
+        plain, html = passed.iter_parts()
+        text = plain.get_content()
+        assert text.index("I'm going too") < text.index("[Sam Lee") < text.index("On Tue")
+        h = html.get_content()
+        assert h.index("I'm going too") < h.index("Sam Lee") < h.index("gmail_quote")
 
     def test_reply_all_to_the_first_message_isnt_sent_twice(self):
         box = Box()
