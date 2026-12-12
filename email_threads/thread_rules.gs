@@ -728,8 +728,7 @@ function startingPeople(sender, addressed, isExcluded) {
  * The note sent to someone who's left a thread.
  */
 function stopNote() {
-  return 'You\'ve left this thread, and won\'t get its replies any more. If you reply ' +
-    'to it again, you\'ll be back in it.\n';
+  return 'You\'ve left this thread and won\'t get its replies. Reply "follow" to rejoin.\n';
 }
 
 /**

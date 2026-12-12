@@ -57,8 +57,9 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   - Someone not yet in the thread joins it, and is sent one email with the
     thread's messages so far (their text only, without what each quoted).
   - A reply of just `stop` takes its sender out of the thread; they're
-    sent a note saying so. Replying again puts them back in. The summary
-    a newcomer gets says so; the thread's messages don't.
+    sent a note saying so, and that replying "follow" puts them back in
+    (any other reply does too). The summary a newcomer gets says how to
+    leave; the thread's messages don't.
   - A reply of just `follow` isn't passed on: its sender joins the thread
     and is sent the summary, as if they'd replied. From someone already in
     the thread, it does nothing.

@@ -179,6 +179,10 @@ class TestText:
         assert js("firstNote()") == ('[Replies go only to the sender and others who reply. '
                                      'Reply "follow" to get them without posting.]\n')
 
+    def test_stop_note(self):
+        assert js("stopNote()") == \
+            'You\'ve left this thread and won\'t get its replies. Reply "follow" to rejoin.\n'
+
     def test_summary(self):
         text = js("summaryText(e)", e=[{"from": "Dana", "date": "Mon", "text": "First\n"},
                                        {"from": "Alex", "date": "Tue", "text": "Second"}])
