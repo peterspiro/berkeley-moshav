@@ -194,6 +194,13 @@ a likely real answer ("Anyone want to join us for dinner?") and would be
 swallowed. The others in the thread aren't told who's following; the
 threads sheet shows it.
 
+Nor are they told when someone leaves. People can't see who's in a
+thread anyway (followers and those Cc'd on the first message aren't
+announced), a notice would make leaving awkward and might keep people
+from replying `stop`, and it would add mail for everyone just as someone
+asked for less. If people come to need to know who's in a thread, see
+"Possible later".
+
 ---
 
 ## Where things are kept
@@ -269,6 +276,40 @@ Before `thread@` is turned on:
   must not replace the Reply-To; both to be checked before turning an
   alias on. `berkeley.moshav@`, outside the Workspace, is set up there,
   and needs `thread-everyone@` allowed as a sender (see "Aliases").
+
+---
+
+## Possible later
+
+Not built; to add only if people turn out to need it.
+
+### Asking who's in a thread
+
+For when someone wants to know whether a reply will reach a particular
+person ("will Sam see this?"), now that leaving isn't announced:
+
+- Someone in a thread replies with a single word, and the script sends
+  them, and only them, the people in it, by name and without addresses:
+  "In this thread: Dana Smith (started it), Alex Green, Sam Lee." The
+  reply isn't passed on or added to the thread's messages, and doesn't
+  count as activity for closing the thread.
+- The word should be one unlikely to be a real reply: "people", not
+  "who" ("Someone's giving away a couch." "Who?"). It's recognised the
+  way `stop` and `follow` are (`isOneWordReply`).
+- From someone not in the thread, it's ignored, or gets a note that they
+  aren't in it, so the list only goes to those already getting the
+  replies.
+- The summary says how to use it, next to `stop`; the first message's
+  note stays as it is.
+- Someone without a name in the thread's People is shown as "someone",
+  rather than by address.
+- Cost: followers, who joined without posting, become visible to the
+  others in the thread. Say so in the summary a follower gets ("Others in
+  the thread can see you're in it."), so that following stays a choice
+  made knowing it.
+- Tests: the list goes only to the asker, is passed on to nobody, shows
+  names only; a longer reply starting with the word is passed on as
+  usual.
 
 ---
 
