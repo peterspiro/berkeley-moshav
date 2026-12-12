@@ -744,7 +744,7 @@ function stripQuoted(text) {
 function summaryText(entries) {
   const parts = ['You\'ve joined this thread by replying, and your reply has been passed on ' +
     'to the others in it. Here are its messages so far, oldest first; you\'ll be sent ' +
-    'each new reply.\n'];
+    'each new reply. To leave the thread, reply "stop".\n'];
   for (const entry of entries) {
     parts.push(`----------\nFrom: ${entry.from}\nDate: ${entry.date}\n\n${entry.text.trim()}\n`);
   }

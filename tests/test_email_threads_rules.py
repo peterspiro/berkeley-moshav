@@ -177,6 +177,7 @@ class TestText:
                                        {"from": "Alex", "date": "Tue", "text": "Second"}])
         assert text.index("From: Dana") < text.index("From: Alex")
         assert "First\n" in text and "Second" in text
+        assert 'To leave the thread, reply "stop".' in text
 
 
 class TestThreads:
