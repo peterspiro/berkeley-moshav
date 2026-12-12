@@ -277,23 +277,33 @@ class TestBuildMessage:
         assert msg.get_content().strip() == "Intro ✓"
         assert str(msg["From"]) == "Dana Smith via thread <thread@example.org>"
 
-    def test_passes_on_body_unchanged(self):
-        original = (b"Content-Type: multipart/alternative; boundary=\"x\"\r\n\r\n"
-                    b"--x\r\nContent-Type: text/plain; charset=utf-8\r\n"
-                    b"Content-Transfer-Encoding: 8bit\r\n\r\nCaf\xc3\xa9\r\n--x--\r\n")
-        h = headers(original.split(b"\r\n\r\n")[0].decode())
-        body = list(original.split(b"\r\n\r\n", 1)[1])
-        signed = [b - 256 if b > 127 else b for b in body]
-        msg = self.build({"headers": js("entityHeaders(h)", h=h), "body": signed})
-        assert msg.get_content_type() == "multipart/mixed"
-        intro, passed = msg.get_payload()
+    def test_entity_without_a_text_part_gets_the_intro_in_its_own_part(self):
+        entity = js("rebuildEntity(p, part => [104, 105], 'Intro', (() => { let n = 0; return () => 'B' + n++; })())",
+                    p={"mimeType": "image/png", "filename": "a.png", "headers": [
+                        {"name": "Content-Type", "value": "image/png; name=a.png"},
+                        {"name": "Content-Disposition", "value": "attachment; filename=a.png"}],
+                       "body": {"attachmentId": "x"}})
+        assert entity["hasIntro"] is False
+        msg = self.build(entity)
+        intro, image = msg.get_payload()
         assert intro.get_content().strip() == "Intro ✓"
-        assert passed.get_content_type() == "multipart/alternative"
-        assert passed.get_payload()[0].get_content().strip() == "Café"
+        assert image.get_filename() == "a.png" and image.get_payload(decode=True) == b"hi"
 
-    def test_plain_message_without_content_type(self):
-        msg = self.build({"headers": js("entityHeaders([])"), "body": list(b"Just text\r\n")})
-        assert msg.get_payload()[1].get_content().strip() == "Just text"
+    def test_rebuild_puts_intro_in_text_and_keeps_charset_text(self):
+        latin = list("Renée".encode("latin-1"))
+        payload = {"mimeType": "multipart/alternative", "headers": [], "parts": [
+            {"mimeType": "text/plain", "headers": [
+                {"name": "Content-Type", "value": "text/plain; charset=iso-8859-1"}],
+             "body": {"data": "x"}},
+            {"mimeType": "text/html", "headers": [], "body": {"data": "y"}}]}
+        entity = js("rebuildEntity(p, part => part.body.data === 'x' ? l : "
+                    "utf8Encode('<p>Hi</p>'), 'Intro', (() => { let n = 0; return () => 'B' + n++; })())",
+                    p=payload, l=latin)
+        assert entity["hasIntro"] is True
+        msg = self.build(entity)
+        plain, html = msg.get_payload()
+        assert plain.get_content() == "Intro\nRenée"
+        assert html.get_content().startswith('<div style="color:#555">Intro</div><br><p>Hi</p>')
 
     def test_non_ascii_subject_and_name(self):
         msg = self.build(subject="Café night — who's in?")

@@ -25,9 +25,10 @@
  * from a list, and posts to a list an alias is a member of, are left alone. Each message handled is labelled "Threads"
  * and taken out of the inbox; other mail to admin@ isn't touched.
  *
- * The messages passed on keep their body (text, formatting, attachments)
- * unchanged, after a line saying who sent it and who's in the thread (see
- * buildMessage and the intros in thread_rules.gs).
+ * The messages passed on keep their text, formatting, and attachments, with
+ * a line at the top saying who sent it and who's in the thread (see
+ * rebuildEntity and the intros in thread_rules.gs). The line goes inside
+ * the message's own text, so a list's footer comes after the message.
  *
  * Setup: see README.md in this folder.
  */
@@ -450,7 +451,21 @@ function oldestFirst(ids) {
 }
 
 /**
- * Sends a message on, its body unchanged, under a line of intro, from the
+ * A part's bytes (Gmail's "full" format): its data, or its attachment,
+ * fetched.
+ */
+function partData(messageId, part) {
+  const body = part.body || {};
+  let data = body.data;
+  if (!data && body.attachmentId) {
+    data = Gmail.Users.Messages.Attachments.get('me', messageId, body.attachmentId).data;
+  }
+  if (!data) return [];
+  return typeof data === 'string' ? base64Decode(data) : Array.from(data);
+}
+
+/**
+ * Sends a message on, with a line of intro at the top of its text, from the
  * alias with the sender's name; returns the Message-ID it went with.
  * opts: { from, alias, to, bcc, replyTo, subject, inReplyTo, references,
  * intro }.
@@ -469,10 +484,13 @@ function passOnMessage(msg, opts, ctx) {
   if (opts.references && opts.references.length) {
     headers.push(['References', opts.references.join('\r\n ')]);
   }
+  const tag = Utilities.getUuid().replace(/-/g, '');
+  let parts = 0;
+  const boundary = () => `=_thread_${tag}_${parts++}`;
   const bytes = buildMessage({
     headers, intro: opts.intro,
-    entity: { headers: entityHeaders(msg.headers), body: msg.bytes.slice(msg.bodyStart) },
-    boundary: `=_thread_${Utilities.getUuid().replace(/-/g, '')}`,
+    entity: rebuildEntity(msg.payload, part => partData(msg.id, part), opts.intro, boundary),
+    boundary: boundary(),
   });
   return sendBytes(bytes, messageId);
 }
@@ -533,13 +551,14 @@ function processMail() {
 function readMessage(id) {
   const raw = Gmail.Users.Messages.get('me', id, { format: 'raw' }).raw;
   const bytes = typeof raw === 'string' ? base64Decode(raw) : Array.from(raw);
-  const { headerEnd, bodyStart } = findHeaderEnd(bytes);
+  const { headerEnd } = findHeaderEnd(bytes);
   const headers = parseHeaders(utf8Decode(bytes.slice(0, headerEnd)));
+  const payload = Gmail.Users.Messages.get('me', id, { format: 'full' }).payload;
   return {
-    id, bytes, bodyStart, headers,
+    id, headers, payload,
     subject: decodeWords(headerValue(headers, 'Subject') || ''),
     from: decodeWords(headerValue(headers, 'From') || ''),
-    text: plainTextOf(Gmail.Users.Messages.get('me', id, { format: 'full' }).payload),
+    text: plainTextOf(payload),
   };
 }
 

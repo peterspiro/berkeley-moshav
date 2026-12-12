@@ -3,7 +3,8 @@
  * Gmail, the Admin SDK, the Sheets API, and the script's
  * properties (tests/test_email_threads.py).
  *
- * Reads JSON on stdin: { mailbox: [{ id, raw (base64url), text, labels,
+ * Reads JSON on stdin: { mailbox: [{ id, raw (base64url), payload (as
+ * Gmail's "full" format gives it), attachments ({ id: base64url }), labels,
  * new }], groups: { address: [member addresses] } (the Workspace's),
  * sendAs: [addresses], props: {}, sheets: { tab: rows }, now (ISO),
  * run: [function names] }.
@@ -61,13 +62,13 @@ const Gmail = {
       get: (user, id, opts) => {
         const m = find(id);
         if (opts.format === 'raw') return { id, raw: m.raw, labelIds: m.labels };
-        if (opts.format === 'full') {
-          return { id, labelIds: m.labels, payload: { mimeType: 'text/plain', headers: [],
-            body: { data: Buffer.from(m.text || '').toString('base64url') } } };
-        }
+        if (opts.format === 'full') return { id, labelIds: m.labels, payload: m.payload };
         const wanted = (opts.metadataHeaders || []).map(h => h.toLowerCase());
         return { id, labelIds: m.labels, payload: { headers: headersOf(m.raw)
           .filter(h => wanted.includes(h.name.toLowerCase())) } };
+      },
+      Attachments: {
+        get: (user, id, attachmentId) => ({ data: find(id).attachments[attachmentId] }),
       },
       list: () => ({ messages: mailbox.filter(m => !(m.labels || []).includes('Label_1'))
         .map(m => ({ id: m.id })) }),
@@ -80,7 +81,7 @@ const Gmail = {
         const id = (nextId++).toString(16);
         // Gmail delivers by To, Cc, and Bcc, and keeps Bcc out of what it stores.
         sent.push({ id, raw: resource.raw });
-        mailbox.push({ id, raw: resource.raw, labels: ['SENT'], text: '' });
+        mailbox.push({ id, raw: resource.raw, labels: ['SENT'], payload: { mimeType: 'text/plain' } });
         return { id };
       },
     },

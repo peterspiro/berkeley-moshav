@@ -45,8 +45,9 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   first message, for example), by its In-Reply-To and References headers,
   or else by the code in its subject. It's passed on to everyone in the
   thread except the sender and anyone it was already addressed to, with a
-  line naming everyone in the thread. Its body (text, formatting,
-  attachments) is passed on unchanged.
+  line naming everyone in the thread. Its text, formatting, and
+  attachments are passed on; the line goes at the top of its text, so a
+  list's footer (on a first message) comes after the message.
   - Someone not yet in the thread joins it, and is sent one email with the
     thread's messages so far (their text only, without what each quoted).
   - A reply of just `stop` takes its sender out of the thread; they're

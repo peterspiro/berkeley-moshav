@@ -48,6 +48,25 @@ def mail(frm, to, subject="Ride to the airport?", body="Anyone going Friday?", c
     return msg
 
 
+def gmail_payload(part, attachments):
+    """A message part as the Gmail API's "full" format gives it, attachments'
+    data kept in attachments (by ID) as Gmail keeps them apart."""
+    out = {"mimeType": part.get_content_type(), "filename": part.get_filename() or "",
+           "headers": [{"name": k, "value": str(v)} for k, v in part.items()]}
+    if part.is_multipart():
+        out["parts"] = [gmail_payload(p, attachments) for p in part.iter_parts()]
+        out["body"] = {"size": 0}
+        return out
+    data = base64.urlsafe_b64encode(part.get_payload(decode=True) or b"").decode()
+    if out["filename"]:
+        key = f"att{len(attachments) + 1}"
+        attachments[key] = data
+        out["body"] = {"attachmentId": key}
+    else:
+        out["body"] = {"data": data}
+    return out
+
+
 class Box:
     """A mailbox and sheet carried from one run of the script to the next."""
 
@@ -56,11 +75,13 @@ class Box:
         self.groups = kw.get("groups", GROUPS)
         self.n = 0
 
-    def deliver(self, msg, text=None):
+    def deliver(self, msg):
         self.n += 1
         raw = base64.urlsafe_b64encode(bytes(msg)).decode().rstrip("=")
+        attachments = {}
+        payload = gmail_payload(msg, attachments)
         self.mailbox.append({"id": f"in{self.n}", "raw": raw, "labels": ["INBOX", "UNREAD"],
-                             "text": text if text is not None else msg.get_content(), "new": True})
+                             "payload": payload, "attachments": attachments, "new": True})
         return f"in{self.n}"
 
     def run(self, *functions, now=NOW):
@@ -119,6 +140,33 @@ class TestNewThread:
         assert row[5] == f"Dana Smith <{DANA}>\nAlex Green <{ALEX}>"
         assert box.labels("in1") == ["UNREAD", "Label_1"]
         assert box.props["historyId"] == "600"
+
+    def test_intro_is_at_the_top_of_the_message_text(self):
+        # A list adds its footer to the end of the first text part, so the
+        # intro and the message must be one part, or the footer goes between.
+        box = Box()
+        first, _ = start(box)
+        assert first.get_content_type() == "text/plain"
+        text = first.get_content()
+        assert text.startswith("[Dana Smith") and text.rstrip().endswith("Anyone going Friday?")
+
+    def test_html_and_attachment_kept(self):
+        box = Box()
+        msg = mail(f"Dana Smith <{DANA}>", THREAD, body="Plain version")
+        msg.add_alternative("<html><body><p>HTML <b>version</b></p></body></html>", subtype="html")
+        msg.add_attachment(b"%PDF-1.4 fake", maintype="application", subtype="pdf",
+                           filename="map.pdf")
+        box.deliver(msg)
+        (first,) = box.run("processMail")
+        assert first.get_content_type() == "multipart/mixed"
+        body, attachment = first.iter_parts()
+        plain, html = body.iter_parts()
+        assert plain.get_content().startswith("[Dana Smith") and "Plain version" in plain.get_content()
+        html_text = html.get_content()
+        assert html_text.index("started this thread") < html_text.index("<p>HTML <b>version</b></p>")
+        assert html_text.index("<body>") < html_text.index("started this thread")
+        assert attachment.get_filename() == "map.pdf"
+        assert attachment.get_payload(decode=True) == b"%PDF-1.4 fake"
 
     def test_non_member_goes_to_the_admins(self):
         box = Box()

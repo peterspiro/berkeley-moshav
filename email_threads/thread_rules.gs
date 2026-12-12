@@ -10,8 +10,8 @@
  *   - deciding who's in a thread and who gets a reply;
  *   - writing the emails: the line put above each message passed on, the
  *     summary for someone joining, and the notes back to a sender; and
- *     building a message, with the original's body passed on unchanged,
- *     as bytes to send.
+ *     building a message to send, with the original's text and formatting
+ *     (the intro put at the top of it) and its attachments.
  *
  * Bytes are arrays of numbers; signed ones (as Apps Script's Utilities give
  * them) are read as unsigned, and what's built is unsigned.
@@ -135,11 +135,13 @@ function base64Encode(bytes, lineLength, urlSafe) {
  * A message as bytes. opts:
  *   headers   [[name, value]], already encoded (see encodePhrase,
  *             encodeSubject, formatAddress)
- *   intro     text for a first text/plain part (UTF-8)
+ *   intro     text for the message, or for a first text/plain part (UTF-8)
  *   entity    optional: the original message's body to pass on, as
- *             { headers: [[name, value]] (its Content-* headers), body: bytes };
- *             it follows the intro in a multipart/mixed message, unchanged
- *   boundary  the multipart boundary
+ *             { headers: [[name, value]] (its Content-* headers), body: bytes,
+ *             hasIntro }. With hasIntro (see rebuildEntity), the intro is
+ *             already in it, and it's the message's body as it is;
+ *             otherwise it follows the intro in a multipart/mixed message
+ *   boundary  the multipart boundary, for an entity without the intro
  * Without an entity, the message is the intro alone, as text/plain.
  */
 function buildMessage(opts) {
@@ -150,6 +152,14 @@ function buildMessage(opts) {
     'Content-Transfer-Encoding: base64'];
   if (!opts.entity) {
     return asciiBytes([...head, ...textHeaders, '', introBody, ''].join('\r\n'));
+  }
+  if (opts.entity.hasIntro) {
+    const out = asciiBytes(head.join('\r\n') + '\r\n');
+    const entityHead = utf8Encode(
+      opts.entity.headers.map(([name, value]) => `${name}: ${value}`).join('\r\n') + '\r\n\r\n');
+    for (const b of entityHead) out.push(b);
+    for (const b of opts.entity.body) out.push(b & 0xff);
+    return out;
   }
   const boundary = opts.boundary;
   const encoding = (headerValue(opts.entity.headers, 'Content-Transfer-Encoding') || '')
@@ -173,6 +183,21 @@ function closedNote(aliasAddress) {
   return `This thread closed after ${CLOSE_AFTER_DAYS} days without a message, so your ` +
     'reply wasn\'t passed on to anyone.\n\n' +
     `To take it up again, start a new thread by writing to ${aliasAddress}.\n`;
+}
+
+/**
+ * Text from a part's bytes, by the charset in its Content-Type value:
+ * UTF-8 (the default) and US-ASCII, or ISO-8859-1 and Windows-1252 (read
+ * as ISO-8859-1); null for any other.
+ */
+function decodeText(bytes, contentType) {
+  const charset = ((/charset\s*=\s*"?([^";\s]+)/i.exec(contentType || '') || [])[1] || 'utf-8')
+    .toLowerCase();
+  if (/^(utf-?8|us-ascii|ascii)$/.test(charset)) return utf8Decode(bytes);
+  if (/^(iso-8859-1|latin-?1|windows-1252|cp1252)$/.test(charset)) {
+    return bytes.map(b => String.fromCharCode(b & 0xff)).join('');
+  }
+  return null;
 }
 
 /**
@@ -243,19 +268,6 @@ function encodeWordsB(text) {
   }
   if (chunk.length) words.push(chunk);
   return words.map(bytes => `=?UTF-8?B?${base64Encode(bytes)}?=`).join('\r\n ');
-}
-
-/**
- * The headers that describe a message's body (Content-Type and the like),
- * to go with it when it's passed on; a message with none is plain text.
- */
-function entityHeaders(headers) {
-  const kept = headers.filter(([name]) =>
-    /^content-(type|transfer-encoding|disposition|language)$/i.test(name));
-  if (!kept.some(([name]) => /^content-type$/i.test(name))) {
-    kept.unshift(['Content-Type', 'text/plain; charset="us-ascii"']);
-  }
-  return kept;
 }
 
 /**
@@ -347,6 +359,28 @@ function htmlToText(html) {
     .replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&amp;/gi, '&')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * HTML with the intro (plain text) put at the top of its body.
+ */
+function htmlWithIntro(html, intro) {
+  const escaped = String(intro).trim().replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+  const block = `<div style="color:#555">${escaped}</div><br>`;
+  const body = /<body\b[^>]*>/i.exec(html);
+  if (!body) return block + html;
+  const at = body.index + body[0].length;
+  return html.slice(0, at) + block + html.slice(at);
+}
+
+/**
+ * Whether a part (in Gmail's "full" format) is an attachment: it has a
+ * file name, or says so.
+ */
+function isAttachmentPart(part) {
+  return !!part.filename ||
+    /attachment/i.test(headerValue(partHeaders(part), 'Content-Disposition') || '');
 }
 
 /**
@@ -542,21 +576,64 @@ function plainTextOf(payload) {
     (part.parts || []).forEach(walk);
   };
   walk(payload);
-  const isAttachment = part => !!part.filename ||
-    /attachment/i.test(headerValue(partHeaders(part), 'Content-Disposition') || '');
   const textOf = part => {
     const data = (part.body || {}).data;
     if (!data) return '';
     const bytes = typeof data === 'string' ? base64Decode(data) : Array.from(data);
-    const type = headerValue(partHeaders(part), 'Content-Type') || '';
-    const charset = ((/charset="?([^";\s]+)/i.exec(type) || [])[1] || 'utf-8').toLowerCase();
-    return /^(utf-?8|us-ascii)$/.test(charset) ? utf8Decode(bytes)
-      : bytes.map(b => String.fromCharCode(b & 0xff)).join('');
+    const text = decodeText(bytes, headerValue(partHeaders(part), 'Content-Type'));
+    return text === null ? bytes.map(b => String.fromCharCode(b & 0xff)).join('') : text;
   };
-  const plain = parts.find(p => p.mimeType === 'text/plain' && !isAttachment(p));
+  const plain = parts.find(p => p.mimeType === 'text/plain' && !isAttachmentPart(p));
   if (plain) return textOf(plain);
-  const html = parts.find(p => p.mimeType === 'text/html' && !isAttachment(p));
+  const html = parts.find(p => p.mimeType === 'text/html' && !isAttachmentPart(p));
   return html ? htmlToText(textOf(html)) : '';
+}
+
+/**
+ * A message's body rebuilt from Gmail's "full" format, with the intro at
+ * the top of its first plain-text part and of its first HTML part (a
+ * list's footer goes at the end of the first text part, so it comes after
+ * the message, not between the intro and it): { headers, body, hasIntro }.
+ * dataOf(part) gives a part's bytes; boundary() a new multipart boundary.
+ * Every part is written as base64, and one given the intro as UTF-8.
+ * hasIntro is false when there's no text part it could go in (then
+ * buildMessage puts it in a part of its own, before the body).
+ */
+function rebuildEntity(payload, dataOf, intro, boundary) {
+  const added = { 'text/plain': false, 'text/html': false };
+  const build = part => {
+    const type = String(part.mimeType || 'text/plain').toLowerCase();
+    if (type.startsWith('multipart/')) {
+      const b = boundary();
+      const out = [];
+      const push = text => { for (const x of utf8Encode(text)) out.push(x); };
+      for (const child of (part.parts || []).map(build)) {
+        push(`--${b}\r\n${child.headers.map(([n, v]) => `${n}: ${v}`).join('\r\n')}\r\n\r\n`);
+        for (const x of child.body) out.push(x);
+        push('\r\n');
+      }
+      push(`--${b}--\r\n`);
+      return { headers: [['Content-Type', `${type}; boundary="${b}"`]], body: out };
+    }
+    const headers = partHeaders(part).filter(([n]) =>
+      /^content-(type|disposition|id|location|language|description)$/i.test(n));
+    if (!headers.some(([n]) => /^content-type$/i.test(n))) headers.unshift(['Content-Type', type]);
+    let bytes = dataOf(part);
+    if (type in added && !added[type] && !isAttachmentPart(part)) {
+      const text = decodeText(bytes, headerValue(headers, 'Content-Type'));
+      if (text !== null) {
+        bytes = utf8Encode(type === 'text/plain' ? `${intro}\n${text}` : htmlWithIntro(text, intro));
+        const i = headers.findIndex(([n]) => /^content-type$/i.test(n));
+        headers[i] = ['Content-Type', `${type}; charset="UTF-8"`];
+        added[type] = true;
+      }
+    }
+    headers.push(['Content-Transfer-Encoding', 'base64']);
+    return { headers, body: asciiBytes(base64Encode(bytes, 76)) };
+  };
+  const entity = build(payload);
+  entity.hasIntro = added['text/plain'] || added['text/html'];
+  return entity;
 }
 
 /**

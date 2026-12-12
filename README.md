@@ -1012,7 +1012,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     member of the alias's list), is sent from the alias to the list in
     Bcc, with its code in the subject and Reply-To the thread's own
     `+code` address; others get sent on to `admin-forwarding@`. Each reply
-    is passed on, body unchanged, to the others in the thread (who
+    is passed on, with its formatting and attachments, to the others in the thread (who
     started it, the others its first message was addressed to, and those
     who've replied); someone replying for the first time joins and is sent
     the messages so far; "stop" leaves a thread; a thread closes after 30
