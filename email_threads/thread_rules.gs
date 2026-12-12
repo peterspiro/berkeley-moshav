@@ -601,6 +601,36 @@ function plainTextOf(payload) {
 }
 
 /**
+ * Where a reply's quoted earlier messages start in its plain text (an
+ * index into it; its length if there are none): at an "On … wrote:" line,
+ * "-----Original Message-----", Outlook's "From:" block, or the lines
+ * quoted with ">" at its end.
+ */
+function quoteStart(text) {
+  const lines = String(text).split('\n');
+  let start = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*On\b.*\bwrote:\s*$/.test(line) ||
+        (/^\s*On\b/.test(line) && i + 1 < lines.length && /\bwrote:\s*$/.test(lines[i + 1]) &&
+          !/^\s*>/.test(lines[i + 1])) ||
+        /^\s*-{2,}\s*Original Message\s*-{2,}\s*$/i.test(line) ||
+        (/^_{10,}\s*$/.test(line) && i + 1 < lines.length && /^From:/i.test(lines[i + 1]))) {
+      start = i;
+      break;
+    }
+  }
+  if (start === lines.length) {
+    // The quoted lines at the end, and the blank lines among them.
+    let i = lines.length;
+    while (i > 0 && /^\s*(>.*)?$/.test(lines[i - 1])) i--;
+    while (i < lines.length && !/^\s*>/.test(lines[i])) i++;
+    if (i < lines.length) start = i;
+  }
+  return lines.slice(0, start).join('\n').length + (start > 0 && start < lines.length ? 1 : 0);
+}
+
+/**
  * A message's body rebuilt from Gmail's "full" format, with the note in
  * its first plain-text part and its first HTML part, after the message's
  * own text and before what it quotes (see textWithNote, htmlWithNote), or
@@ -647,36 +677,6 @@ function rebuildEntity(payload, dataOf, note, boundary, atTop) {
   const entity = build(payload);
   entity.hasNote = added['text/plain'] || added['text/html'];
   return entity;
-}
-
-/**
- * Where a reply's quoted earlier messages start in its plain text (an
- * index into it; its length if there are none): at an "On … wrote:" line,
- * "-----Original Message-----", Outlook's "From:" block, or the lines
- * quoted with ">" at its end.
- */
-function quoteStart(text) {
-  const lines = String(text).split('\n');
-  let start = lines.length;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^\s*On\b.*\bwrote:\s*$/.test(line) ||
-        (/^\s*On\b/.test(line) && i + 1 < lines.length && /\bwrote:\s*$/.test(lines[i + 1]) &&
-          !/^\s*>/.test(lines[i + 1])) ||
-        /^\s*-{2,}\s*Original Message\s*-{2,}\s*$/i.test(line) ||
-        (/^_{10,}\s*$/.test(line) && i + 1 < lines.length && /^From:/i.test(lines[i + 1]))) {
-      start = i;
-      break;
-    }
-  }
-  if (start === lines.length) {
-    // The quoted lines at the end, and the blank lines among them.
-    let i = lines.length;
-    while (i > 0 && /^\s*(>.*)?$/.test(lines[i - 1])) i--;
-    while (i < lines.length && !/^\s*>/.test(lines[i])) i++;
-    if (i < lines.length) start = i;
-  }
-  return lines.slice(0, start).join('\n').length + (start > 0 && start < lines.length ? 1 : 0);
 }
 
 /**
