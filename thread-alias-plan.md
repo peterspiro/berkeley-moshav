@@ -42,6 +42,11 @@ sits in the middle.
   initiator puts in To or Cc of the first message, besides `thread@`, are
   in the thread from the start, the same as the initiator (see "Other
   addresses on the first message").
+- **Addresses on a later reply don't join.** Someone Cc'd on a reply gets
+  it from the replier, and joins by replying to all on it, which reaches
+  the thread's address. Adding them automatically would send them every
+  reply without their having replied, against the first message's note,
+  and wouldn't be what the others who replied expected.
 
 ---
 
