@@ -152,7 +152,15 @@ function buildMessage(opts) {
   const textHeaders = ['Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64'];
   if (!opts.entity) {
-    return asciiBytes([...head, ...textHeaders, '', noteBody, ''].join('\r\n'));
+    // With an HTML version too, so mail programs flow its paragraphs to
+    // the window rather than showing the plain text's lines as they are.
+    const htmlHeaders = ['Content-Type: text/html; charset="UTF-8"',
+      'Content-Transfer-Encoding: base64'];
+    const html = base64Encode(utf8Encode(textToHtml(opts.note)), 76);
+    const b = opts.boundary || '=_thread_alt';
+    return asciiBytes([...head, `Content-Type: multipart/alternative; boundary="${b}"`, '',
+      `--${b}`, ...textHeaders, '', noteBody, `--${b}`, ...htmlHeaders, '', html, `--${b}--`, '']
+      .join('\r\n'));
   }
   if (opts.entity.hasNote) {
     const out = asciiBytes(head.join('\r\n') + '\r\n');
@@ -288,15 +296,10 @@ function findHeaderEnd(bytes) {
 }
 
 /**
- * The line put above a thread's first message, for its audience.
+ * The note put after a thread's first message, for its audience.
  */
-function firstNote(sender, aliasAddress, others) {
-  let text = `[${formatPerson(sender)} started this thread by writing to ${aliasAddress}. ` +
-    `Replies go only to ${sender.name || sender.email} and to the others who reply, ` +
-    'not to the whole list. If you reply, you\'ll be sent the replies so far, and then ' +
-    'each new one.';
-  if (others.length) text += ` Also in the thread from the start: ${formatPeople(others, ', ')}.`;
-  return text + ']\n';
+function firstNote() {
+  return '[Replies to this thread go only to the original sender and to anyone who replies.]\n';
 }
 
 /**
@@ -643,6 +646,7 @@ function quoteStart(text) {
  */
 function rebuildEntity(payload, dataOf, note, boundary, atTop) {
   const added = { 'text/plain': false, 'text/html': false };
+  if (!note) added['text/plain'] = added['text/html'] = true;  // Nothing to add.
   const build = part => {
     const type = String(part.mimeType || 'text/plain').toLowerCase();
     if (type.startsWith('multipart/')) {
@@ -686,15 +690,6 @@ function rebuildEntity(payload, dataOf, note, boundary, atTop) {
 function referencesFor(ids) {
   if (ids.length <= 10) return ids.slice();
   return [ids[0], ...ids.slice(-9)];
-}
-
-/**
- * The line put above a reply passed on to the thread.
- */
-function replyNote(sender, people) {
-  return `[${formatPerson(sender)} replied. In this thread: ${formatPeople(people, ', ')}. ` +
-    'Replies go to all of them. To stop getting this thread\'s replies, reply with just ' +
-    'the word "stop".]\n';
 }
 
 /**
@@ -769,6 +764,16 @@ function taggedSubject(subject) {
     clean = next;
   }
   return `[thread] ${clean || '(no subject)'}`;
+}
+
+/**
+ * Plain text as simple HTML: each paragraph (separated by a blank line) a
+ * <p>, and the line breaks within it kept.
+ */
+function textToHtml(text) {
+  const escape = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(text).replace(/\r\n/g, '\n').trim().split(/\n{2,}/)
+    .map(p => `<p>${escape(p).replace(/\n/g, '<br>')}</p>`).join('\n');
 }
 
 /**

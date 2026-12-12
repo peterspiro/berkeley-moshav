@@ -297,7 +297,7 @@ function handleNewThread(msg, alias, from, ctx) {
   const original = headerValue(msg.headers, 'Message-ID');
   const sentId = passOnMessage(msg, {
     from, alias, to: threadAddress, bcc: [alias.audience], replyTo: threadAddress, subject,
-    references: messageIdList(original), note: firstNote(from, alias.address, people.slice(1)),
+    references: messageIdList(original), note: firstNote(),
   }, ctx);
   const thread = {
     code, alias: alias.address, subject, started: ctx.now, initiator: from.email, people,
@@ -353,7 +353,7 @@ function handleReply(msg, alias, thread, from, ctx) {
       subject: `Re: ${thread.subject}`, inReplyTo,
       references: referencesFor(thread.messageIds.filter(id => isOwnMessageId(id, DOMAIN) ||
         id === thread.messageIds[0])),
-      note: replyNote(from, thread.people),
+      note: '',
     }, ctx));
   }
   if (summary) note(summary);
@@ -605,7 +605,10 @@ function sendText(opts) {
   headers.push(['Subject', encodeSubject(opts.subject)], ['Message-ID', messageId],
     ['Auto-Submitted', 'auto-generated']);
   if (opts.inReplyTo) headers.push(['In-Reply-To', opts.inReplyTo], ['References', opts.inReplyTo]);
-  return sendBytes(buildMessage({ headers, note: opts.text }), messageId);
+  return sendBytes(buildMessage({
+    headers, note: opts.text,
+    boundary: `=_thread_${Utilities.getUuid().replace(/-/g, '')}`,
+  }), messageId);
 }
 
 /**

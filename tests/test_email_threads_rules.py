@@ -169,14 +169,8 @@ class TestText:
         assert js("taggedSubject(s)", s="Fwd: [thread] Hi") == "[thread] Hi"
         assert js("taggedSubject('')") == "[thread] (no subject)"
 
-    def test_intros_name_people_and_addresses(self):
-        intro = js("firstNote(s, 'thread@example.org', o)", s=SENDER,
-                   o=[{"name": "Alex Green", "email": "alex@example.org"}])
-        assert "Dana Smith <dana@example.org> started this thread" in intro
-        assert "Also in the thread from the start: Alex Green <alex@example.org>" in intro
-        reply = js("replyNote(s, p)", s=SENDER, p=[SENDER, {"name": "", "email": "x@example.org"}])
-        assert "In this thread: Dana Smith <dana@example.org>, x@example.org." in reply
-        assert '"stop"' in reply
+    def test_first_note(self):
+        assert js("firstNote()") == "[Replies to this thread go only to the original sender and to anyone who replies.]\n"
 
     def test_summary(self):
         text = js("summaryText(e)", e=[{"from": "Dana", "date": "Mon", "text": "First\n"},
@@ -264,10 +258,23 @@ class TestBuildMessage:
                  h=h, e=entity)
         return email.message_from_bytes(bytes(raw), policy=policy.default)
 
-    def test_text_only(self):
+    def test_text_only_has_an_html_version_that_flows(self):
         msg = self.build()
-        assert msg.get_content_type() == "text/plain"
-        assert msg.get_content().strip() == "Intro ✓"
+        assert msg.get_content_type() == "multipart/alternative"
+        plain, html = msg.get_payload()
+        assert plain.get_content().strip() == "Intro ✓"
+        assert html.get_content().strip() == "<p>Intro ✓</p>"
+
+    def test_text_to_html(self):
+        assert js("textToHtml(t)", t="One long line\n\nFrom: <a@x>\nSecond") == \
+            "<p>One long line</p>\n<p>From: &lt;a@x&gt;<br>Second</p>"
+
+    def test_no_note_leaves_the_text_alone(self):
+        entity = js("rebuildEntity({mimeType: 'text/plain', headers: []}, p => utf8Encode('Hi'), '', "
+                    "() => 'B')")
+        assert entity["hasNote"] is True
+        msg = self.build(entity)
+        assert msg.get_content() == "Hi"
         assert str(msg["From"]) == "Dana Smith via thread <thread@example.org>"
 
     def test_entity_without_a_text_part_gets_the_intro_in_its_own_part(self):

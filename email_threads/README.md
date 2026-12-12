@@ -5,8 +5,8 @@ list while its replies don't. The design, and why, is in
 `../thread-alias-plan.md`.
 
 A member writes to one of the aliases below. The script sends the message
-on to the alias's audience, with a note after it saying that replies go
-only to the sender and to the others who reply. Replies come back to the
+on to the alias's audience, with a note after it: "[Replies to this
+thread go only to the original sender and to anyone who replies.]" Replies come back to the
 script, which passes each on to the people in the thread: the person who
 started it, the others the first message was addressed to, and everyone
 who's replied. Someone who replies for the first time joins the thread,
@@ -43,18 +43,21 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
 - **A reply** is matched to its thread by the code in the address it was
   sent to, or, if it was sent to the bare alias (by a Reply-all to the
   first message, for example), by its In-Reply-To and References headers.
-  It's passed on to everyone in the
-  thread except the sender and anyone it was already addressed to, with a
-  note naming everyone in the thread. Its text, formatting, and
-  attachments are passed on. The note, in square brackets, goes after the
-  sender's own text and before anything the reply quotes (so it isn't
-  hidden in the collapsed quote), and inside the message's own text, so a
-  list's footer (on a first message) comes after it. On a message sent to
-  the admins instead, the note saying why goes at the top.
+  It's passed on, as it is (its text, formatting, and attachments, with
+  no note added), to everyone in the thread except the sender and anyone
+  it was already addressed to, from "<sender's name> via <alias>".
+
+  The first message's note goes after the sender's own text, inside it,
+  so a list's footer comes after the note. On a message sent to the
+  admins instead, the note saying why goes at the top.
+- **The script's own emails** (the summary, and the notes about leaving
+  or a closed thread) are sent with an HTML version as well as plain
+  text, so mail programs flow their paragraphs to the window.
   - Someone not yet in the thread joins it, and is sent one email with the
     thread's messages so far (their text only, without what each quoted).
   - A reply of just `stop` takes its sender out of the thread; they're
-    sent a note saying so. Replying again puts them back in.
+    sent a note saying so. Replying again puts them back in. (Nothing in
+    the thread's messages mentions this.)
   - A thread with no message for 30 days is closed. A reply to it isn't
     passed on, and its sender gets a note saying so.
   - A reply with a code that no thread has goes to `admin-forwarding@`.
