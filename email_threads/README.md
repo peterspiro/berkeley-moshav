@@ -56,8 +56,8 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   - Someone not yet in the thread joins it, and is sent one email with the
     thread's messages so far (their text only, without what each quoted).
   - A reply of just `stop` takes its sender out of the thread; they're
-    sent a note saying so. Replying again puts them back in. (Nothing in
-    the thread's messages mentions this.)
+    sent a note saying so. Replying again puts them back in. The summary
+    a newcomer gets says so; the thread's messages don't.
   - A thread with no message for 30 days is closed. A reply to it isn't
     passed on, and its sender gets a note saying so.
   - A reply with a code that no thread has goes to `admin-forwarding@`.
