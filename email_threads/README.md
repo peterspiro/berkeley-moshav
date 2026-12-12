@@ -6,8 +6,8 @@ list while its replies don't. The design, and why, is in
 
 A member writes to one of the aliases below. The script sends the message
 on to the alias's audience, with a note after it: "[Replies go only to
-the sender and others who reply. To follow without replying, reply
-"follow".]" Replies come back to the
+the sender and others who reply. Reply "follow" to get them without
+posting.]" Replies come back to the
 script, which passes each on to the people in the thread: the person who
 started it, the others the first message was addressed to, and everyone
 who's replied. Someone who replies for the first time joins the thread,

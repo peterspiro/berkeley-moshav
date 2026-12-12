@@ -132,8 +132,8 @@ class TestNewThread:
         assert str(first["Bcc"]) == ALL
         assert str(first["Subject"]) == "[thread] Ride to the airport?"
         text = body_text(first)
-        assert ('[Replies go only to the sender and others who reply. To follow without '
-                'replying, reply "follow".]') in text
+        assert ('[Replies go only to the sender and others who reply. Reply "follow" to '
+                'get them without posting.]') in text
         assert "Anyone going Friday?" in text
         row = box.threads()[0]
         assert row[1] == THREAD and row[4] == DANA and row[8] == "open"
@@ -149,7 +149,7 @@ class TestNewThread:
         assert first.get_content_type() == "text/plain"
         text = first.get_content()
         assert text == ('Anyone going Friday?\n\n[Replies go only to the sender and others who '
-                        'reply. To follow without replying, reply "follow".]\n')
+                        'reply. Reply "follow" to get them without posting.]\n')
 
     def test_html_and_attachment_kept(self):
         box = Box()

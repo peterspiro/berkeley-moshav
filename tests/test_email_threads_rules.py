@@ -177,7 +177,7 @@ class TestText:
 
     def test_first_note(self):
         assert js("firstNote()") == ('[Replies go only to the sender and others who reply. '
-                                     'To follow without replying, reply "follow".]\n')
+                                     'Reply "follow" to get them without posting.]\n')
 
     def test_summary(self):
         text = js("summaryText(e)", e=[{"from": "Dana", "date": "Mon", "text": "First\n"},

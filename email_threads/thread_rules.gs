@@ -299,8 +299,8 @@ function findHeaderEnd(bytes) {
  * The note put after a thread's first message, for its audience.
  */
 function firstNote() {
-  return '[Replies go only to the sender and others who reply. To follow without ' +
-    'replying, reply "follow".]\n';
+  return '[Replies go only to the sender and others who reply. Reply "follow" to ' +
+    'get them without posting.]\n';
 }
 
 /**

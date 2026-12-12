@@ -113,8 +113,8 @@ isn't a reply to a thread, the script:
      a last resort; it was dropped as clutter. Gmail keeps threads apart by
      their In-Reply-To and References, which the script sets.)
    - A note after the message, in its own text so a list's footer comes
-     after it: "[Replies go only to the sender and others who reply. To
-     follow without replying, reply "follow".]"
+     after it: "[Replies go only to the sender and others who reply. Reply
+     "follow" to get them without posting.]"
      (It was first above the message, and
      named the sender and the others in the thread from the start.)
 
