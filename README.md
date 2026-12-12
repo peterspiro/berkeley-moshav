@@ -1010,13 +1010,14 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   - **`email_threads/email_threads.gs`** runs every minute. Each new
     message to an alias that starts a thread, from someone who may (a
     member of the alias's list), is sent from the alias to the list in
-    Bcc, with its code in the subject and Reply-To the thread's own
-    `+code` address; others get sent on to `admin-forwarding@`. Each reply
-    is passed on, with its formatting and attachments, to the others in the thread (who
-    started it, the others its first message was addressed to, and those
-    who've replied); someone replying for the first time joins and is sent
-    the messages so far; "stop" leaves a thread; a thread closes after 30
-    quiet days. Threads are kept in an "Email threads" sheet in `admin@`'s
+    Bcc, with "[thread]" at the start of its subject and Reply-To the
+    thread's own `+code` address; others get sent on to
+    `admin-forwarding@`. Each reply is passed on, with its formatting and
+    attachments, to the others in the thread (who started it, the others
+    its first message was addressed to, and those who've replied); someone
+    replying for the first time joins and is sent the messages so far;
+    "follow" joins without being passed on, and "stop" leaves; a thread
+    closes after 30 quiet days. Threads are kept in an "Email threads" sheet in `admin@`'s
     Drive, and the messages handled are labelled Threads in its Gmail.
   - **`email_threads/thread_rules.gs`** holds its rules (reading a
     message's headers and addresses, finding its thread, who gets a reply)

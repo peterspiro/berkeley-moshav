@@ -299,7 +299,8 @@ function findHeaderEnd(bytes) {
  * The note put after a thread's first message, for its audience.
  */
 function firstNote() {
-  return '[Replies go only to the sender and others who reply.]\n';
+  return '[Replies go only to the sender and others who reply. To follow without ' +
+    'replying, reply "follow".]\n';
 }
 
 /**
@@ -427,6 +428,25 @@ function isClosed(thread, now) {
 }
 
 /**
+ * Whether a reply asks to follow the thread without being passed on: its
+ * own text is the word "follow" alone, or with a short signature after it.
+ */
+function isFollowReply(text) {
+  return isOneWordReply(text, 'follow');
+}
+
+/**
+ * Whether a reply's own text (without the quoted part) is word alone, or
+ * with a short signature after it.
+ */
+function isOneWordReply(text, word) {
+  const own = stripQuoted(text).trim();
+  const lines = own.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  return lines.length > 0 && new RegExp(`^${word}[.!]?$`, 'i').test(lines[0]) &&
+    own.length <= 200;
+}
+
+/**
  * Whether a Message-ID is one this script made (see newMessageId).
  */
 function isOwnMessageId(id, domain) {
@@ -439,9 +459,7 @@ function isOwnMessageId(id, domain) {
  * quoted part) is the word "stop" alone, or with a short signature after it.
  */
 function isStopReply(text) {
-  const own = stripQuoted(text).trim();
-  const lines = own.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  return lines.length > 0 && /^stop[.!]?$/i.test(lines[0]) && own.length <= 200;
+  return isOneWordReply(text, 'stop');
 }
 
 /**
@@ -739,11 +757,15 @@ function stripQuoted(text) {
 
 /**
  * The summary sent to someone joining a thread: entries are
- * { from, date, text } (date already formatted), oldest first.
+ * { from, date, text } (date already formatted), oldest first. following:
+ * whether they joined by replying "follow" rather than with a reply that
+ * was passed on.
  */
-function summaryText(entries) {
-  const parts = ['You\'ve joined this thread by replying, and your reply has been passed on ' +
-    'to the others in it. Here are its messages so far, oldest first; you\'ll be sent ' +
+function summaryText(entries, following) {
+  const joined = following ? 'You\'re following this thread.'
+    : 'You\'ve joined this thread by replying, and your reply has been passed on to the ' +
+      'others in it.';
+  const parts = [`${joined} Here are its messages so far, oldest first; you'll be sent ` +
     'each new reply. To leave the thread, reply "stop".\n'];
   for (const entry of entries) {
     parts.push(`----------\nFrom: ${entry.from}\nDate: ${entry.date}\n\n${entry.text.trim()}\n`);

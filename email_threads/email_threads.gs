@@ -311,7 +311,8 @@ function handleNewThread(msg, alias, from, ctx) {
 
 /**
  * Passes on a reply to the rest of its thread; a newcomer joins it and is
- * sent the messages so far. Handles "stop", and replies to closed threads.
+ * sent the messages so far. Handles "stop" and "follow", and replies to
+ * closed threads.
  */
 function handleReply(msg, alias, thread, from, ctx) {
   const threadAddress = `${alias.local}+${thread.code}@${DOMAIN}`;
@@ -337,6 +338,17 @@ function handleReply(msg, alias, thread, from, ctx) {
     saveThread(thread, ctx);
     note(stopNote());
     console.log(`${from.email} left ${thread.code}`);
+    return;
+  }
+  if (isFollowReply(msg.text)) {
+    // Not passed on; a newcomer joins and gets the summary, as with a reply.
+    if (!hasPerson(thread.people, from.email)) {
+      const summary = summaryFor(thread.code, ctx, true);
+      thread.people.push(from);
+      saveThread(thread, ctx);
+      note(summary);
+      console.log(`${from.email} is following ${thread.code}`);
+    }
     return;
   }
 
@@ -642,9 +654,9 @@ function sheetUrl(sheetId) {
 
 /**
  * The summary for someone joining a thread: its messages so far, from the
- * Messages tab.
+ * Messages tab. following: whether they joined by replying "follow".
  */
-function summaryFor(code, ctx) {
+function summaryFor(code, ctx, following) {
   const zone = Session.getScriptTimeZone();
   const entries = sheetRows(ctx.sheetId, MESSAGES_TAB)
     .filter(row => String(row[0]) === code)
@@ -653,5 +665,5 @@ function summaryFor(code, ctx) {
       date: Utilities.formatDate(new Date(row[1]), zone, 'EEE d MMM yyyy, h:mm a'),
       text: String(row[3] || ''),
     }));
-  return summaryText(entries);
+  return summaryText(entries, following);
 }

@@ -6,7 +6,8 @@ list while its replies don't. The design, and why, is in
 
 A member writes to one of the aliases below. The script sends the message
 on to the alias's audience, with a note after it: "[Replies go only to
-the sender and others who reply.]" Replies come back to the
+the sender and others who reply. To follow without replying, reply
+"follow".]" Replies come back to the
 script, which passes each on to the people in the thread: the person who
 started it, the others the first message was addressed to, and everyone
 who's replied. Someone who replies for the first time joins the thread,
@@ -58,6 +59,9 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   - A reply of just `stop` takes its sender out of the thread; they're
     sent a note saying so. Replying again puts them back in. The summary
     a newcomer gets says so; the thread's messages don't.
+  - A reply of just `follow` isn't passed on: its sender joins the thread
+    and is sent the summary, as if they'd replied. From someone already in
+    the thread, it does nothing.
   - Someone the replier put in To or Cc doesn't join the thread: they get
     that reply from the replier, and join by replying to all on it.
   - A thread with no message for 30 days is closed. A reply to it isn't
@@ -238,7 +242,8 @@ from members' own accounts, not `admin@`:
    to you and to `thread-testing@`. The third address should get it, and
    you shouldn't get it a second time.
 4. From the third address, reply "stop": it should get a note, and leave
-   People.
+   People. Then reply "follow": it should get the summary, nobody else
+   should get anything, and it should be back in People.
 5. From an address not in `testing@`, write to `thread-testing@`:
    `admin-forwarding@` should get it, marked "Not passed on".
 6. Turn on an out-of-office reply on one of the addresses and reply: the

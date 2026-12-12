@@ -132,7 +132,8 @@ class TestNewThread:
         assert str(first["Bcc"]) == ALL
         assert str(first["Subject"]) == "[thread] Ride to the airport?"
         text = body_text(first)
-        assert "[Replies go only to the sender and others who reply.]" in text
+        assert ('[Replies go only to the sender and others who reply. To follow without '
+                'replying, reply "follow".]') in text
         assert "Anyone going Friday?" in text
         row = box.threads()[0]
         assert row[1] == THREAD and row[4] == DANA and row[8] == "open"
@@ -147,7 +148,8 @@ class TestNewThread:
         first, _ = start(box)
         assert first.get_content_type() == "text/plain"
         text = first.get_content()
-        assert text == "Anyone going Friday?\n\n[Replies go only to the sender and others who reply.]\n"
+        assert text == ('Anyone going Friday?\n\n[Replies go only to the sender and others who '
+                        'reply. To follow without replying, reply "follow".]\n')
 
     def test_html_and_attachment_kept(self):
         box = Box()
@@ -266,6 +268,48 @@ class TestReplies:
         assert SAM not in box.threads()[0][5]
         box.deliver(mail(f"Dana <{DANA}>", address, body="Still going?"))
         assert box.run("processMail") == []  # Nobody else left to send it to.
+
+    def test_follow_joins_without_being_passed_on(self):
+        box = Box()
+        _, code = start(box)
+        address = f"thread+{code}@{DOMAIN}"
+        box.deliver(mail(f"Sam Lee <{SAM}>", address, body="Follow\n\nSent from my phone"))
+        (summary,) = box.run("processMail")  # Nothing passed on to Dana.
+        assert str(summary["To"]) == SAM
+        text = body_text(summary)
+        assert text.startswith("You're following this thread. Here are its messages so far")
+        assert "Anyone going Friday?" in text
+        assert SAM in box.threads()[0][5]
+        box.deliver(mail(f"Dana <{DANA}>", address, body="Still going?"))
+        (passed,) = box.run("processMail")
+        assert str(passed["Bcc"]) == SAM
+
+    def test_follow_from_someone_in_the_thread_does_nothing(self):
+        box = Box()
+        _, code = start(box)
+        box.deliver(mail(f"Dana <{DANA}>", f"thread+{code}@{DOMAIN}", body="follow"))
+        assert box.run("processMail") == []
+
+    def test_follow_after_stop_rejoins(self):
+        box = Box()
+        _, code = start(box)
+        address = f"thread+{code}@{DOMAIN}"
+        box.deliver(mail(f"Sam <{SAM}>", address, body="Me too"))
+        box.run("processMail")
+        box.deliver(mail(f"Sam <{SAM}>", address, body="stop"))
+        box.run("processMail")
+        box.deliver(mail(f"Sam <{SAM}>", address, body="follow"))
+        (summary,) = box.run("processMail")
+        assert str(summary["To"]) == SAM and "Me too" in body_text(summary)
+        assert SAM in box.threads()[0][5]
+
+    def test_reply_saying_more_than_follow_is_passed_on(self):
+        box = Box()
+        _, code = start(box)
+        box.deliver(mail(f"Sam <{SAM}>", f"thread+{code}@{DOMAIN}", body="Follow the signs"))
+        passed, summary = box.run("processMail")
+        assert str(passed["Bcc"]) == DANA and "Follow the signs" in body_text(passed)
+        assert body_text(summary).startswith("You've joined this thread by replying")
 
     def test_closed_thread(self):
         box = Box()

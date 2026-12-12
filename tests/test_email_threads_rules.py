@@ -139,6 +139,12 @@ class TestText:
         assert not js("isStopReply(t)", t="Stop by at five if you can.")
         assert not js("isStopReply(t)", t="I can bring chairs")
 
+    def test_follow(self):
+        assert js("isFollowReply(t)", t="Follow\n\nOn Mon, Alex wrote:\n> hi")
+        assert js("isFollowReply(t)", t="follow!")
+        assert not js("isFollowReply(t)", t="Follow the signs to the park.")
+        assert not js("isFollowReply(t)", t="stop")
+
     def test_plain_text_prefers_text_part(self):
         b64 = lambda t, enc="utf-8": base64.urlsafe_b64encode(t.encode(enc)).decode().rstrip("=")
         payload = {"mimeType": "multipart/mixed", "parts": [
@@ -170,7 +176,8 @@ class TestText:
         assert js("taggedSubject('')") == "[thread] (no subject)"
 
     def test_first_note(self):
-        assert js("firstNote()") == "[Replies go only to the sender and others who reply.]\n"
+        assert js("firstNote()") == ('[Replies go only to the sender and others who reply. '
+                                     'To follow without replying, reply "follow".]\n')
 
     def test_summary(self):
         text = js("summaryText(e)", e=[{"from": "Dana", "date": "Mon", "text": "First\n"},
@@ -178,6 +185,8 @@ class TestText:
         assert text.index("From: Dana") < text.index("From: Alex")
         assert "First\n" in text and "Second" in text
         assert 'To leave the thread, reply "stop".' in text
+        assert text.startswith("You've joined this thread by replying")
+        assert js("summaryText([], true)").startswith("You're following this thread. Here are")
 
 
 class TestThreads:

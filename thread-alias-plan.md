@@ -113,7 +113,8 @@ isn't a reply to a thread, the script:
      a last resort; it was dropped as clutter. Gmail keeps threads apart by
      their In-Reply-To and References, which the script sets.)
    - A note after the message, in its own text so a list's footer comes
-     after it: "[Replies go only to the sender and others who reply.]"
+     after it: "[Replies go only to the sender and others who reply. To
+     follow without replying, reply "follow".]"
      (It was first above the message, and
      named the sender and the others in the thread from the start.)
 
@@ -182,6 +183,14 @@ so they aren't sent it again.
 A thread closes 30 days after its last message. A reply to a closed thread
 gets a short note back saying so, and suggesting a new thread. Someone
 who replies `stop` alone leaves the thread and gets no more of its replies.
+
+Someone who replies `follow` alone joins the thread without their reply
+being passed on: they get the summary ("You're following this thread.
+…") and then every reply, so they can follow a thread without sending
+everyone a "me too". The word is "follow", not "join", because "join" is
+a likely real answer ("Anyone want to join us for dinner?") and would be
+swallowed. The others in the thread aren't told who's following; the
+threads sheet shows it.
 
 ---
 
