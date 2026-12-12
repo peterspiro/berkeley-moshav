@@ -1017,7 +1017,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     its first message was addressed to, and those who've replied); someone
     replying for the first time joins and is sent the messages so far;
     "follow" joins without being passed on, and "stop" leaves; a thread
-    closes after 30 quiet days. Threads are kept in an "Email threads" sheet in `admin@`'s
+    closes after 90 quiet days. Threads are kept in an "Email threads" sheet in `admin@`'s
     Drive, and the messages handled are labelled Threads in its Gmail.
   - **`email_threads/thread_rules.gs`** holds its rules (reading a
     message's headers and addresses, finding its thread, who gets a reply)

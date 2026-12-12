@@ -230,10 +230,10 @@ class TestThreads:
         assert js("threadForMessage(t, {references: ['<other@x>']}, 'thread@example.org')",
                   t=threads) is None
 
-    def test_closed_after_30_days(self):
+    def test_closed_after_90_days(self):
         t = self.thread(lastMessage="2026-11-01T00:00:00Z")
-        assert js("isClosed(t, new Date('2026-12-02T00:00:00Z'))", t=t) is True
-        assert js("isClosed(t, new Date('2026-11-30T00:00:00Z'))", t=t) is False
+        assert js("isClosed(t, new Date('2027-01-31T00:00:00Z'))", t=t) is True
+        assert js("isClosed(t, new Date('2027-01-29T00:00:00Z'))", t=t) is False
         assert js("isClosed(t, new Date('2026-11-02T00:00:00Z'))", t=self.thread(
             lastMessage="2026-11-01T00:00:00Z", status="closed")) is True
 

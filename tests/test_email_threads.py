@@ -315,7 +315,7 @@ class TestReplies:
         box = Box()
         _, code = start(box)
         box.deliver(mail(f"Sam <{SAM}>", f"thread+{code}@{DOMAIN}", body="Late reply"))
-        (note,) = box.run("processMail", now="2027-01-20T00:00:00Z")
+        (note,) = box.run("processMail", now="2027-03-20T00:00:00Z")
         assert str(note["To"]) == SAM and "closed" in body_text(note)
         assert box.threads()[0][8] == "closed"
 

@@ -20,7 +20,7 @@
  *      the thread who it wasn't already addressed to; someone replying for
  *      the first time joins the thread and is sent one email of the
  *      messages so far. A reply of just "stop" leaves the thread. A reply
- *      to a thread quiet for 30 days gets a note that it's closed.
+ *      to a thread quiet for 90 days gets a note that it's closed.
  * Automatic replies and bounces, the script's own messages coming back
  * from a list, and posts to a list an alias is a member of, are left alone. Each message handled is labelled "Threads"
  * and taken out of the inbox; other mail to admin@ isn't touched.

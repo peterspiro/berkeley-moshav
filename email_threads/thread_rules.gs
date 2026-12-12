@@ -18,7 +18,7 @@
  */
 
 // A thread closes this long after its last message.
-const CLOSE_AFTER_DAYS = 30;
+const CLOSE_AFTER_DAYS = 90;
 // Thread codes: no letters and digits that are easy to confuse (l, 1, o, 0, i).
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const CODE_LENGTH = 4;

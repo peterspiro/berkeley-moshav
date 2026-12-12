@@ -180,7 +180,9 @@ so they aren't sent it again.
 
 ### Closing threads
 
-A thread closes 30 days after its last message. A reply to a closed thread
+A thread closes 90 days after its last message. (It was 30 days at first,
+which seemed too short for questions that get useful late answers, such as
+asking for a recommendation.) A reply to a closed thread
 gets a short note back saying so, and suggesting a new thread. Someone
 who replies `stop` alone leaves the thread and gets no more of its replies.
 
@@ -245,7 +247,7 @@ Before `thread@` is turned on:
 
 - **Alias:** add the new alias to the account and to the aliases list,
   and keep the old one on the account, marked in the list as for replies
-  only, until its threads have closed (30 days), so replies to them still
+  only, until its threads have closed (90 days), so replies to them still
   arrive. A new name that doesn't start with `thread` also needs the
   compliance rule's regex changed.
 - **Account:** move the alias (or aliases) to the new account in the
