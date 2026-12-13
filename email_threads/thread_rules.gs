@@ -368,10 +368,9 @@ function htmlToText(html) {
 }
 
 /**
- * HTML with the note (plain text) put after its own text: before the
- * quoted earlier messages of a reply (Gmail's, Apple Mail's, or
- * Outlook's), or else at the end of its body; at the top of its body if
- * atTop.
+ * HTML with the note (plain text) put at the end of its body, after
+ * everything in it, quoted or forwarded messages included; at the top of
+ * its body if atTop.
  */
 function htmlWithNote(html, note, atTop) {
   const escaped = String(note).trim().replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -382,10 +381,8 @@ function htmlWithNote(html, note, atTop) {
     const at = body ? body.index + body[0].length : 0;
     return html.slice(0, at) + block + '<br>' + html.slice(at);
   }
-  const quote = /<div[^>]*class="?[^">]*gmail_quote|<blockquote|<div[^>]*id="?(divRplyFwdMsg|appendonsend)/i
-    .exec(html);
   const end = /<\/body>/i.exec(html);
-  const at = quote ? quote.index : end ? end.index : html.length;
+  const at = end ? end.index : html.length;
   return html.slice(0, at) + '<br>' + block + '<br>' + html.slice(at);
 }
 
@@ -622,40 +619,9 @@ function plainTextOf(payload) {
 }
 
 /**
- * Where a reply's quoted earlier messages start in its plain text (an
- * index into it; its length if there are none): at an "On … wrote:" line,
- * "-----Original Message-----", Outlook's "From:" block, or the lines
- * quoted with ">" at its end.
- */
-function quoteStart(text) {
-  const lines = String(text).split('\n');
-  let start = lines.length;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^\s*On\b.*\bwrote:\s*$/.test(line) ||
-        (/^\s*On\b/.test(line) && i + 1 < lines.length && /\bwrote:\s*$/.test(lines[i + 1]) &&
-          !/^\s*>/.test(lines[i + 1])) ||
-        /^\s*-{2,}\s*Original Message\s*-{2,}\s*$/i.test(line) ||
-        (/^_{10,}\s*$/.test(line) && i + 1 < lines.length && /^From:/i.test(lines[i + 1]))) {
-      start = i;
-      break;
-    }
-  }
-  if (start === lines.length) {
-    // The quoted lines at the end, and the blank lines among them.
-    let i = lines.length;
-    while (i > 0 && /^\s*(>.*)?$/.test(lines[i - 1])) i--;
-    while (i < lines.length && !/^\s*>/.test(lines[i])) i++;
-    if (i < lines.length) start = i;
-  }
-  return lines.slice(0, start).join('\n').length + (start > 0 && start < lines.length ? 1 : 0);
-}
-
-/**
  * A message's body rebuilt from Gmail's "full" format, with the note in
- * its first plain-text part and its first HTML part, after the message's
- * own text and before what it quotes (see textWithNote, htmlWithNote), or
- * at their top if atTop: { headers, body, hasNote }. The note goes inside
+ * its first plain-text part and its first HTML part, at their end (see
+ * textWithNote, htmlWithNote), or at their top if atTop: { headers, body, hasNote }. The note goes inside
  * the message's own text because a list puts its footer at the end of the
  * first text part. dataOf(part) gives a part's bytes; boundary() a new
  * multipart boundary. Every part is written as base64, and one given the
@@ -798,17 +764,14 @@ function textToHtml(text) {
 }
 
 /**
- * Plain text with the note put after its own text, before the quoted
- * earlier messages of a reply (see quoteStart); at the top if atTop.
+ * Plain text with the note put at the end, after everything in it,
+ * quoted or forwarded messages included; at the top if atTop.
  */
 function textWithNote(text, note, atTop) {
   const clean = String(note).trim();
   if (atTop) return `${clean}\n\n${text}`;
-  const body = String(text).replace(/\r\n/g, '\n');
-  const at = quoteStart(body);
-  const own = body.slice(0, at).replace(/\s+$/, '');
-  const quoted = body.slice(at);
-  return `${own}${own ? '\n\n' : ''}${clean}\n${quoted ? `\n${quoted}` : ''}`;
+  const own = String(text).replace(/\r\n/g, '\n').replace(/\s+$/, '');
+  return `${own}${own ? '\n\n' : ''}${clean}\n`;
 }
 
 /**

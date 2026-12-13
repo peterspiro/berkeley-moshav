@@ -324,23 +324,22 @@ class TestBuildMessage:
         assert js("htmlWithNote('<body><p>Hi</p></body>', 'Note', true)") == \
             '<body><div style="color:#555">Note</div><br><p>Hi</p></body>'
 
-    @pytest.mark.parametrize("text, own", [
-        ("Yes\n\nOn Mon, Alex wrote:\n> hi\n", "Yes"),
-        ("Yes\n-----Original Message-----\nFrom: x\n", "Yes"),
-        ("Yes please\n\n> earlier\n>\n> more\n", "Yes please"),
-        ("Just a note\n", "Just a note"),
-        ("> inline quote\nmy answer\n", "> inline quote\nmy answer"),
+    @pytest.mark.parametrize("text", [
+        "Yes\n\nOn Mon, Alex wrote:\n> hi\n",
+        "---------- Forwarded message ---------\nFrom: Alex\n\nPotluck Sunday\n",
+        "Just a note\n",
     ])
-    def test_text_note_before_the_quote(self, text, own):
-        got = js("textWithNote(t, '[N]')", t=text)
-        assert got.startswith(own + "\n\n[N]\n")
-        assert got.replace(own + "\n\n[N]\n", "", 1).strip() == text[len(own):].strip()
+    def test_text_note_at_the_end(self, text):
+        assert js("textWithNote(t, '[N]')", t=text) == text.rstrip() + "\n\n[N]\n"
+        assert js("textWithNote('', '[N]')") == "[N]\n"
 
-    def test_html_note_before_outlook_and_apple_quotes(self):
+    def test_html_note_at_the_end_after_quotes_and_forwards(self):
+        block = '<br><div style="color:#555">N</div><br>'
         assert js("htmlWithNote('<p>A</p><blockquote type=\"cite\">old</blockquote>', 'N')") == \
-            '<p>A</p><br><div style="color:#555">N</div><br><blockquote type="cite">old</blockquote>'
-        assert js("htmlWithNote('<p>A</p><div id=\"divRplyFwdMsg\">old</div></body>', 'N')").index(
-            'N</div>') < js("htmlWithNote('<p>A</p><div id=\"divRplyFwdMsg\">old</div></body>', 'N')").index('divRply')
+            '<p>A</p><blockquote type="cite">old</blockquote>' + block
+        fwd = ('<html><body><div class="gmail_quote">---------- Forwarded message ---------'
+               '<p>Potluck Sunday</p></div></body></html>')
+        assert js("htmlWithNote(h, 'N')", h=fwd) == fwd.replace("</body>", block + "</body>")
 
     def test_non_ascii_subject_and_name(self):
         msg = self.build(subject="Café night — who's in?")

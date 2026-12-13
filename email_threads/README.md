@@ -48,9 +48,11 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   no note added), to everyone in the thread except the sender and anyone
   it was already addressed to, from "<sender's name> via <alias>".
 
-  The first message's note goes after the sender's own text, inside it,
-  so a list's footer comes after the note. On a message sent to the
-  admins instead, the note saying why goes at the top.
+  The first message's note goes at the end of the message, after
+  everything in it, including anything it quotes or forwards. It's put
+  inside the message's own text, so a list's footer comes after the note.
+  On a message sent to the admins instead, the note saying why goes at the
+  top.
 - **The script's own emails** (the summary, and the notes about leaving
   or a closed thread) are sent with an HTML version as well as plain
   text, so mail programs flow their paragraphs to the window.

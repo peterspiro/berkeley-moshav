@@ -115,8 +115,12 @@ isn't a reply to a thread, the script:
    - A note after the message, in its own text so a list's footer comes
      after it: "[Replies go only to the sender and others who reply. Reply
      "follow" to get them without posting.]"
-     (It was first above the message, and
-     named the sender and the others in the thread from the start.)
+     It goes at the very end, after anything the message quotes or
+     forwards. (It was first above the message, and named the sender and
+     the others in the thread from the start. Then it went after the
+     sender's own text and before any quote, but a forwarded message
+     counts as a quote in Gmail, so a forward with nothing typed above it
+     got the note at the top.)
 
 ### Replies
 
