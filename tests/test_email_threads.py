@@ -30,7 +30,7 @@ ALEX = "alex@example.org"
 SAM = "sam@example.org"
 EVE = "eve@example.net"
 NOW = "2026-12-09T18:00:00Z"
-GROUPS = {ALL: [DANA, ALEX, SAM], f"testing@{DOMAIN}": [DANA], f"tech@{DOMAIN}": [DANA, ALEX]}
+GROUPS = {ALL: [DANA, ALEX, SAM], f"testing@{DOMAIN}": [DANA], f"technology-circle@{DOMAIN}": [DANA, ALEX]}
 
 
 def mail(frm, to, subject="Ride to the airport?", body="Anyone going Friday?", cc=None,
@@ -185,7 +185,7 @@ class TestNewThread:
         assert str(sent["To"]) == FORWARDING
         box.deliver(mail(f"Dana <{DANA}>", f"thread-tech@{DOMAIN}"))
         (sent,) = box.run("processMail")
-        assert str(sent["Bcc"]) == f"tech@{DOMAIN}"
+        assert str(sent["Bcc"]) == f"technology-circle@{DOMAIN}"
         assert str(sent["Subject"]).startswith("[thread] ")
 
     def test_everyone_alias_started_by_all_members(self):

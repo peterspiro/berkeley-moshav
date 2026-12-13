@@ -53,7 +53,7 @@ const DEFAULT_ALIASES = [
     starters: ['all.members'],
   },
   { alias: 'thread-testing', audience: 'testing', starters: ['testing'] },
-  { alias: 'thread-tech', audience: 'tech', starters: ['tech'] },
+  { alias: 'thread-tech', audience: 'technology-circle', starters: ['technology-circle'] },
 ];
 // The Gmail label put on each message handled.
 const LABEL_NAME = 'Threads';

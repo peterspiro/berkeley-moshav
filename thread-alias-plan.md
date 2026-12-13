@@ -59,7 +59,7 @@ Each alias sends a new thread's first message to its own audience:
 | `thread@` | `all.members@`, the community | members of `all.members@` |
 | `thread-everyone@` | `berkeley.moshav@` at urbanmoshav.org, a broader list outside the Workspace | members of `all.members@` (below) |
 | `thread-testing@` | `testing@` | members of `testing@` |
-| `thread-tech@` | `tech@`, for slightly broader testing | members of `tech@` |
+| `thread-tech@` | `technology-circle@` (also called `tech-circle@`), for slightly broader testing | members of `technology-circle@` |
 
 A thread's replies use its own alias's `+code` address
 (`thread-tech+k7q3@`), and its first message is sent from that alias. The

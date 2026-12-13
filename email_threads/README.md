@@ -18,7 +18,7 @@ and is sent one email with the messages so far.
 | `thread@` | `all.members@` | members of `all.members@` |
 | `thread-everyone@` | `berkeley.moshav@` (at urbanmoshav.org) | members of `all.members@` (the list's members can't be read; anyone on it can still reply) |
 | `thread-testing@` | `testing@` | members of `testing@` |
-| `thread-tech@` | `tech@` | members of `tech@` |
+| `thread-tech@` | `technology-circle@` (also called `tech-circle@`) | members of `technology-circle@` |
 
 ## How it works
 
@@ -101,7 +101,7 @@ for example:
 
 ```json
 [{"alias": "thread", "audience": "all.members", "starters": ["all.members"]},
- {"alias": "thread-tech", "audience": "tech"}]
+ {"alias": "thread-tech", "audience": "technology-circle"}]
 ```
 
 A name without `@` is at berkeleymoshav.org. `starters` defaults to the
@@ -165,7 +165,7 @@ the Reply-To that sends replies to the thread's `+code` address: "Reply to
 the group" would send every reply to the whole list, and "Reply to the
 author" to the bare alias, where a reply is matched to its thread only by
 its headers or subject. Check
-`all.members@`, `testing@`, and `tech@` in the Workspace. The
+`all.members@`, `testing@`, and `technology-circle@` in the Workspace. The
 urbanmoshav.org list is set up there: someone who manages it must let
 `thread-everyone@` post, and check its reply setting. If that's done by
 making `thread-everyone@` a member, set its delivery to **No email**: the
