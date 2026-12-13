@@ -11,7 +11,9 @@
  * its attendance, then one table (see meetingTable in build_template.gs):
  * a row of column headings; one row per item, in the columns COL names
  * (start time, duration in minutes, description, notes), and among them (just above Action Items Recap) the row of the
- * meeting's links; then the closing round; then the end time.
+ * meeting's links; then the closing round; then the end time. Each topic's
+ * description ends with a link that continues it at the next meeting (see
+ * continue_topics.gs).
  *
  * A meeting is found by its ID, which is in its links' addresses. Adding a
  * meeting removes the links from the meetings that are over.
@@ -28,22 +30,16 @@
 const NEW_ITEM_MINUTES = 5;
 const PENDING_MEETING_SECONDS = 600;
 
-// Adds a topic (with a Presenter dropdown, if the meeting has one, and
-// bulleted lists), with a duration of NEW_ITEM_MINUTES, just above the links
-// (or, without them, Action Items Recap, or the closing round), so the links
-// stay just below the new item, and updates the times.
+// Adds a topic (with a Presenter dropdown, if the meeting has one, bulleted
+// lists, and a "→ Continue at next meeting" link), with a duration of
+// NEW_ITEM_MINUTES, where newItemIndex says, and updates the times.
 function addItem(docId, meetingId) {
   const doc = DocumentApp.openById(docId);
   const found = findMeeting(doc, meetingId);
   if (!found) return notFound();
   const {table, tabId} = found;
 
-  const closing = table.getNumRows() - 2;
-  let at = linksRowIndex(table);
-  for (let r = MEETING_HEADER_ROWS; r < closing && at < 0; r++) {
-    if (table.getCell(r, COL.description).getText().trim().startsWith('Action Items Recap')) at = r;
-  }
-  if (at < 0) at = closing;
+  const at = newItemIndex(table);
   const presenters = presenterDropdownId(meetingId);
   const hasPresenters = presenters in dropdownDefinitions(docId, tabId);
   // As many cells as the meeting's own columns (older meetings have fewer).
@@ -53,7 +49,7 @@ function addItem(docId, meetingId) {
   for (let c = 0; c < columns; c++) writeCell(row.getCell(c), [[]]);
   writeCell(row.getCell(COL.duration), [[[String(NEW_ITEM_MINUTES), MUTED]]]);
   padRow(row);
-  writeCell(row.getCell(COL.description), topicLines(hasPresenters ? presenters : null));
+  writeCell(row.getCell(COL.description), topicLines(hasPresenters ? presenters : null, docId));
   writeCell(row.getCell(COL.notes), [[[token('bullet')]]]);
   if (columns > COL.followUp) writeCell(row.getCell(COL.followUp), [[[token('bullet')]]]);
   shadeFollowUp(table, at);
@@ -132,6 +128,22 @@ function alignListIndents(docId, meetingId, tabId) {
 function allTabs(doc) {
   const flatten = tabs => tabs.flatMap(tab => [tab, ...flatten(tab.getChildTabs())]);
   return flatten(doc.getTabs());
+}
+
+// The meeting tabs among a doc's tabs (from the Docs API), for
+// newMeetingPlan and continueTarget: [{title, tabId, built, start, end}]:
+// built, whether it has a table yet; start, its minutes, and end,
+// milliseconds since 1970, from its "Time … Duration …" line, or null if
+// they can't be read.
+function apiMeetingTabs(tabs) {
+  return tabs.filter(t => meetingTabDate(t.tabProperties.title))
+    .map(t => {
+      const content = t.documentTab.body.content || [];
+      const line = apiTimeLineText(content);
+      return {title: t.tabProperties.title, tabId: t.tabProperties.tabId,
+        built: content.some(se => se.table), start: parseTime(headerTimeText(line)),
+        end: meetingEnd(t.tabProperties.title, line)};
+    });
 }
 
 // The text of the "Time … Duration … Place …" line above a meeting's table,
@@ -339,6 +351,18 @@ function meetingTableIn(body) {
     if (meetingIdOf(table) || isMeetingTable(table)) return table;
   }
   return null;
+}
+
+// Where a new item goes in a meeting's table (the index of the row it's
+// inserted at): just above the links (or, without them, Action Items
+// Recap, or the closing round), so the links stay just below it.
+function newItemIndex(table) {
+  const closing = table.getNumRows() - 2;
+  let at = linksRowIndex(table);
+  for (let r = MEETING_HEADER_ROWS; r < closing && at < 0; r++) {
+    if (table.getCell(r, COL.description).getText().trim().startsWith('Action Items Recap')) at = r;
+  }
+  return at < 0 ? closing : at;
 }
 
 function newMeetingId() {
@@ -558,14 +582,7 @@ function startNewMeeting(docId) {
   // (Two clicks at once can't both add the tab: the web app's runLocked
   // handles one click at a time, so the second finds the first's tab.)
   const api = apiDoc(docId, {includeTabsContent: true});
-  const meetingTabs = api.tabs.filter(t => meetingTabDate(t.tabProperties.title))
-    .map(t => {
-      const content = t.documentTab.body.content || [];
-      const line = apiTimeLineText(content);
-      return {title: t.tabProperties.title, tabId: t.tabProperties.tabId,
-        built: content.some(se => se.table), start: parseTime(headerTimeText(line)),
-        end: meetingEnd(t.tabProperties.title, line)};
-    });
+  const meetingTabs = apiMeetingTabs(api.tabs);
   const plan = newMeetingPlan(meetingTabs,
     {date, startText, start: parseTime(startText), now: now.getTime()});
   if (plan.existing) {
@@ -610,13 +627,20 @@ function timeLineText(body) {
 }
 
 // Updates a meeting's times, and its tab's title, if its date chip has been
-// changed; lines up its table's lists (see alignListIndents); and brings
-// its "✉ Announce agenda" link up to date (see refreshAnnounceLink).
+// changed; lines up its table's lists (see alignListIndents); brings
+// its "✉ Announce agenda" link up to date (see refreshAnnounceLink); and
+// gives each topic without a "→ Continue at next meeting" link one (see
+// addContinueLinksToTable).
 function updateTimes(docId, meetingId) {
   const doc = DocumentApp.openById(docId);
   const found = findMeeting(doc, meetingId);
   if (!found) return notFound();
   const messages = recalculate(found.table);
+  const linked = addContinueLinksToTable(found.table, docId);
+  if (linked) {
+    messages.push('Added a "' + CONTINUE_LABEL + '" link to ' + linked +
+      (linked === 1 ? ' topic.' : ' topics.'));
+  }
   doc.saveAndClose();
   alignListIndents(docId, meetingId, found.tabId);
   const retitled = matchTabTitleToDate(docId, found.tabId);

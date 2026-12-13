@@ -76,8 +76,10 @@ const CLOSING_ROUND = {title: 'Closing Round / Check-out', kind: 'round', perAtt
   note: ' What went well? What can we improve? (Evaluate meeting, facilitation, group ' +
     'effectiveness.)'};
 // A topic, which a new meeting has as many of as fit, each TOPIC_MINUTES
-// long (agenda_rules.gs): a Presenter dropdown and a bulleted list under
-// the title.
+// long (agenda_rules.gs): a Presenter dropdown, a bulleted list, and a
+// "→ Continue at next meeting" link (see continue_topics.gs) under the
+// title. (Its title is TOPIC_TITLE, agenda_rules.gs, which a constant here
+// can't use: another file's constants may not be set yet.)
 const TOPIC = {title: 'Topic', topic: true, followUp: true};
 // A meeting table's columns.
 // Every column has a fixed width (in points), the narrow ones with narrow
@@ -127,6 +129,9 @@ const ATTENDEES_PER_COLUMN = 4;
 const ROLES_DROPDOWN_ID = 'kix.roles';
 
 const ANNOUNCE_LABEL = '✉ Announce agenda';
+// The ID of the "Presenter" choice, the default, in each meeting's
+// Presenter dropdown.
+const PRESENTER_PLACEHOLDER_ID = 'dropdownItem.presenter';
 // The space between a meeting's links.
 const LINK_GAP = '    ';
 
@@ -421,6 +426,12 @@ function finishWithApi(docId, members) {
   backlogTab(docId);
 }
 
+// Whether a dropdown's list of choices (by its ID) is a meeting's
+// Presenter dropdown's (see presenterDropdownId).
+function isPresenterDropdownId(id) {
+  return /^kix\.p[0-9a-f]{12}$/.test(id || '');
+}
+
 // Lays out the template's first tab. It has no meetings: each gets a tab of
 // its own, added by "+ New meeting".
 function layOut(body, docId) {
@@ -554,7 +565,7 @@ function meetingTable(body, docId, details) {
       const lines = [[[item.title, BOLD], ...(item.note ? [[item.note, MUTED]] : [])]];
       if (carryOver.length) lines.push(...carryOver.map(text => [[token(item.actions)], [text]]));
       else if (item.actions) lines.push([[token(item.actions)]]);
-      if (item.topic) lines.push(...topicLines(presenters).slice(1));
+      if (item.topic) lines.push(...topicLines(presenters, docId).slice(1));
       writeCell(description, lines);
     }
     const attendees = details.attendees || [];
@@ -609,7 +620,7 @@ function presenterDropdownRequest(meetingId, attendees, tabId) {
   return {createDropdownDefinition: {tabId, dropdownDefinition: {
     dropdownDefinitionId: presenterDropdownId(meetingId),
     dropdownDefinitionProperties: {title: 'Presenter', options: [
-      {optionId: 'dropdownItem.presenter', displayValue: 'Presenter'},
+      {optionId: PRESENTER_PLACEHOLDER_ID, displayValue: 'Presenter'},
       ...attendees.slice(0, 49).map((name, i) =>
         ({optionId: 'dropdownItem.p' + i, displayValue: name})),
     ]},
@@ -745,7 +756,7 @@ function tokenRequest(t, tabId) {
   }
   if (kind === 'presenter') {
     return {insertDropdown: {location, dropdownDefinitionId: args[0],
-      selectedOptionId: 'dropdownItem.presenter'}};
+      selectedOptionId: PRESENTER_PLACEHOLDER_ID}};
   }
   if (kind === 'date') return {insertDate: {location, dateElementProperties: dateChip(args[0])}};
   if (kind === 'checkbox' || kind === 'bullet') {
@@ -757,13 +768,15 @@ function tokenRequest(t, tabId) {
   throw new Error('Unknown token ' + t.text);
 }
 
-// A topic's description: its title, a Presenter dropdown (if presenters,
-// its list of choices, is given), and a bulleted list.
-function topicLines(presenters) {
+// A topic's description, in a doc: its title, a Presenter dropdown (if
+// presenters, its list of choices, is given), a bulleted list, and its
+// "→ Continue at next meeting" link (see continueRuns).
+function topicLines(presenters, docId) {
   return [
-    [['Topic', BOLD]],
+    [[TOPIC_TITLE, BOLD]],
     ...(presenters ? [[[token('presenter', presenters)]]] : []),
     [[token('bullet')]],
+    continueRuns(docId, newTopicId()),
   ];
 }
 

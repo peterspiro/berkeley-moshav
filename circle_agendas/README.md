@@ -6,10 +6,14 @@ Circle Structure, the tree of circles and working groups.
 
 - `build_template.gs` — builds an agenda doc (a circle's, or a preview)
   from a blank doc, entirely from code
-- `web_app.gs` — the web app: takes a link's action, doc, and meeting, and
-  shows a page saying what it did
+- `web_app.gs` — the web app: takes a link's action, doc, and meeting (or
+  topic), and shows a page saying what it did
 - `meetings.gs` — what the web app does: add the circle's next meeting,
   and, to a meeting, update its times or add an agenda item
+- `continue_topics.gs` — what a topic's "→ Continue at next meeting" link
+  does: copy the topic to the next meeting that hasn't been held; and
+  giving the topics of meetings added before there were such links one
+  each (see "Continuing a topic" below)
 - `circle_docs.gs` — builds each circle's and working group's agenda doc,
   which the Python scripts create empty and label
 - `circles.gs` — which circle a doc belongs to (from the Google Groups'
@@ -176,6 +180,12 @@ so they stay just below where new items go.
   Someone whose mail isn't Gmail can copy the agenda tab's link (the
   address bar, with that tab open) into an email of their own.
 
+- **→ Continue at next meeting**, a grey line at the bottom of each
+  topic's Description, copies the topic to the next meeting; see
+  "Continuing a topic" below.
+- **↻ Update times** also gives each of the meeting's topics that has no
+  **→ Continue at next meeting** link one.
+
 Each but **✉ Announce agenda** opens a tab that says what it did, and to
 close it to return to the agenda, which already shows the change.
 For anyone who can edit the doc, clicking a link shows a small box with its
@@ -189,7 +199,93 @@ To try the actions without the web app, run **`tryUpdateTimes`** or
 **`tryAddItem`** (on the newest meeting of the latest preview), or
 **`tryAddMeeting`** and then **`tryFinishMeeting`** (the two runs of a new
 meeting), in the editor; each logs what it returned. For a new meeting,
-the preview must be in a circle's folder.
+the preview must be in a circle's folder. (And **`tryContinueTopic`**: see
+"Continuing a topic".)
+
+## Continuing a topic
+
+Each topic (the rows a new meeting starts with between Action Items
+Accountability and Action Items Recap, and those **+ Add item** adds) ends
+with a grey **→ Continue at next meeting** link. Clicking it copies the
+topic to the next meeting that hasn't been held yet (one under way
+counts), however many meetings back the topic is: from the Dec 6 meeting,
+with the Dec 13 meeting held since, it goes to the Dec 20 meeting. That
+meeting must already have its tab: if it hasn't been added, the page says
+to click **+ New meeting** first, and then the link again. A topic is never
+copied to an earlier meeting, or to one that's over.
+
+- **Where it goes:** in place of the next meeting's first topic that no one
+  has used (still titled "Topic", with nothing written in it or its
+  Notes or Follow-up, and no Presenter chosen), or, if it has none, just
+  above its links, as **+ Add item** does. Its times are then updated.
+- **What's copied:** the Description (title, bullets, formatting), and the
+  duration. The Presenter dropdown becomes the next meeting's, showing the
+  same name; if the name isn't one of its choices (a guest), it shows
+  "Presenter", with the name after it. Notes and Follow-up start empty:
+  the notes are the record of the meeting they were taken at, and the
+  Follow-up items already reach the next meeting's Action Items
+  Accountability.
+- **The copy** has a grey "↩ Continued from Dec 6" line under its title,
+  linking the meeting it came from, and a **→ Continue at next meeting**
+  link of its own, so it can be continued again.
+- **The link that was clicked** becomes "→ Continued on Sat Dec 20",
+  linking the meeting it went to, so it can't be clicked twice.
+
+The links stay in meetings that are over (unlike the links row, which "+
+New meeting" removes from them). Each link names its topic by an ID of its
+own (`?action=continue&doc=<doc ID>&topic=<topic ID>`), not its meeting's.
+
+It needs a new version of the web app deployed (see "Deploying the web
+app"), and no new permissions.
+
+### Trying it on the preview
+
+With the preview in a circle's folder (so it can add meetings), and the
+web app's new version deployed:
+
+1. Run **`previewTemplate`** to build the preview again, so it has the new
+   links, and add a meeting with its **+ New meeting** link.
+2. Make that meeting one that's over: change its date chip to an earlier
+   day, and click its **↻ Update times**, which retitles its tab with that
+   date.
+3. Click **+ New meeting** again, which adds the next meeting on the
+   calendar.
+4. In the older meeting, give a topic a title, a Presenter, and a bullet or
+   two, and something in Notes; click its **→ Continue at next meeting**
+   (or run **`tryContinueTopic`**, which continues the first topic in the
+   newest meeting that's over). The newer meeting's first topic should now
+   be the copy, without the notes, and the link should read "→ Continued
+   on …". Continue a second topic, and give the newer meeting's next topic
+   a Presenter first, to see it pass over a topic in use.
+5. Click **→ Continue at next meeting** in the newer meeting, which isn't
+   over: the page should say there's no next meeting yet.
+
+### Links for meetings added before
+
+Meetings added before these links existed have none. To give their topics
+one (the rows between Action Items Accountability and Action Items Recap,
+but for empty ones), in every meeting in a doc:
+
+1. On the preview: delete a few topics' **→ Continue at next meeting**
+   lines by hand, and run **`tryAddContinueLinks`**, which adds them back
+   (and logs how many).
+2. On a circle's doc: **`tryAddContinueLinksOnCopy`** copies the first
+   circle's doc that has topics without a link into your My Drive (taking
+   its labels off, so no script acts on it), gives the copy's topics their
+   links, and logs the copy's link, to look at. (Its links act on the copy,
+   which the web app won't change, so it's only to look at.) Delete the
+   copy after.
+3. **`countMissingContinueLinks`** logs how many topics in each circle's
+   doc have no link, changing nothing.
+4. **`addContinueLinksToCircleDocs`** gives them their links, in every
+   circle's doc, and logs how many each got. Run it once; it's safe to run
+   again (if it runs out of time, say), as it passes over a topic that has
+   a link.
+
+A meeting whose rows were rearranged by hand may have a row that isn't a
+topic between Action Items Accountability and Action Items Recap; its
+link can be deleted by hand. After this, **↻ Update times** gives a link to
+any topic added by hand without one.
 
 ## Building a doc
 

@@ -88,6 +88,15 @@ const LIST_LEVEL_STEP_PT = 0.25 * 72;
 // the meetings on one day can be told apart.
 const MEETING_TAB_TITLE_RE = /^(\d{4}-\d{2}-\d{2})(?: (\d{1,2}:\d{2} [AP]M))?$/;
 
+// A topic's title in a new meeting, and the grey lines at the bottom of a
+// topic's Description (see continue_topics.gs): the link that continues
+// it at the next meeting; what that link becomes once clicked; and, in the
+// copy, the line linking the meeting it was continued from.
+const TOPIC_TITLE = 'Topic';
+const CONTINUE_LABEL = '→ Continue at next meeting';
+const CONTINUED_ON_PREFIX = '→ Continued on ';
+const CONTINUED_FROM_PREFIX = '↩ Continued from ';
+
 // A row's label (its label cell's first line), with old names of the Drive
 // folder row given their new one.
 function aboutLabel(text) {
@@ -196,6 +205,24 @@ function calendarUrl(calendarId) {
     encodeURIComponent(base64NoPadding(calendarId));
 }
 
+// The meeting a topic in the meeting in the tab titled sourceTitle is
+// continued at, given a doc's meeting tabs ([{title, built, end}], as for
+// newMeetingPlan) and now (milliseconds since 1970): the earliest built
+// meeting after it that isn't over, however many meetings later it is.
+// {target: tab}, or {why}: 'source' (sourceTitle isn't a meeting tab's),
+// 'none' (no such meeting), or 'unreadable', with the tab, if the earliest
+// such meeting's Time or Duration can't be read, so whether it's over
+// can't be told.
+function continueTarget(tabs, sourceTitle, now) {
+  const from = meetingTabSortKey(sourceTitle);
+  if (!from) return {why: 'source'};
+  const later = tabs.filter(t => t.built && meetingTabSortKey(t.title) &&
+      meetingTabSortKey(t.title) > from && (t.end == null || t.end > now))
+    .sort((a, b) => meetingTabSortKey(a.title).localeCompare(meetingTabSortKey(b.title)));
+  if (!later.length) return {why: 'none'};
+  return later[0].end == null ? {why: 'unreadable', tab: later[0]} : {target: later[0]};
+}
+
 function dateFromDisplayText(text) {
   const t = String(text || '').trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
@@ -254,6 +281,25 @@ function headerTimeText(line) {
 // Whether a link's address is an "✉ Announce agenda" link's.
 function isAnnounceUrl(url) {
   return String(url || '').startsWith(GMAIL_COMPOSE_URL);
+}
+
+// Whether a line of a topic's Description is one of the grey lines at its
+// bottom (its Continue link, or what that became), or the line linking
+// the meeting it was continued from.
+function isContinueLine(text) {
+  const t = String(text || '').trim();
+  return [CONTINUE_LABEL, CONTINUED_ON_PREFIX.trim(), CONTINUED_FROM_PREFIX.trim()]
+    .some(prefix => t.startsWith(prefix));
+}
+
+// Whether a topic is one a new meeting started with and no one has used:
+// its Description's lines (descriptionLines) are only its title,
+// TOPIC_TITLE, besides empty ones and isContinueLine's, and its other
+// cells' text (otherText: Notes and Follow-up) is empty. (Whether a
+// Presenter has been chosen is for the caller to check.)
+function isUnusedTopic(descriptionLines, otherText) {
+  const lines = descriptionLines.map(l => String(l).trim()).filter(l => l && !isContinueLine(l));
+  return lines.length === 1 && lines[0] === TOPIC_TITLE && !String(otherText || '').trim();
 }
 
 // The list paragraphs (each {start, end, level, firstLine, indentStart},
@@ -462,6 +508,34 @@ function termEnded(date, today) {
 function topicCount(totalMinutes, otherMinutes) {
   const spare = totalMinutes - otherMinutes - MIN_CLOSING_MINUTES;
   return spare > 0 ? Math.floor(spare / TOPIC_MINUTES) : 0;
+}
+
+// The topic ID in a "→ Continue at next meeting" link's address
+// (?action=continue&doc=…&topic=…), or null if it isn't one.
+function topicIdFromUrl(url) {
+  const u = String(url || '');
+  if (!/[?&]action=continue(?:&|$)/.test(u)) return null;
+  const m = /[?&]topic=([\w-]+)/.exec(u);
+  return m ? m[1] : null;
+}
+
+// Which of a meeting's rows are topics, from each row's Description text
+// (texts, from the first row after the headings to the one before the
+// closing round; null for a row to pass over, such as the links): the
+// rows after Action Items Accountability, up to Action Items Recap (or the
+// end), but for empty ones. Their indices in texts; none if there's no
+// Action Items Accountability.
+function topicRowIndices(texts) {
+  const first = t => String(t || '').trim().split('\n')[0].trim();
+  const start = texts.findIndex(t => t !== null && first(t).startsWith('Action Items Accountability'));
+  if (start < 0) return [];
+  const rows = [];
+  for (let i = start + 1; i < texts.length; i++) {
+    if (texts[i] === null) continue;
+    if (first(texts[i]).startsWith('Action Items Recap')) break;
+    if (first(texts[i])) rows.push(i);
+  }
+  return rows;
 }
 
 // The Roles dropdown's choices brought up to date with the circle's
