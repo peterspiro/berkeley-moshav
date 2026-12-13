@@ -306,10 +306,11 @@ Their credential files are what each admin gets in step 4 above.
 - **Google APIs**: the scripts' Google app is a Desktop OAuth 2.0 client
   in the Google Cloud project **Google-Gather Integration**, and its JSON
   is `client_secret.json`. The project also has the Drive, Admin SDK
-  (Directory), Groups Settings, Google Calendar, Gmail, and Google Docs
-  APIs enabled (Gmail sends the email telling a group about its new
+  (Directory), Groups Settings, Google Calendar, Gmail, Google Docs, and
+  Cloud Identity APIs enabled (Gmail sends the email telling a group about its new
   calendar; Docs makes the maintenance tracker's start-here Doc
-  pageless). To set it up again, create a project, enable those APIs,
+  pageless; Cloud Identity lets `compare_member_lists.py` read groups as
+  a member). To set it up again, create a project, enable those APIs,
   and create the client.
 
   Google asks two things of a script before it acts. Which app is
@@ -319,8 +320,9 @@ Their credential files are what each admin gets in step 4 above.
   5), where an account allows the app to act as it, with that account's
   access and no more. The saved sign-in is the two together, so neither
   works alone: the file reaches nothing without a sign-in, and a sign-in
-  needs the app to ask for it. The account is always `admin@`, which owns
-  the group calendars; the file never chooses it.
+  needs the app to ask for it. The account is `admin@`, which owns the
+  group calendars, except for `compare_member_lists.py`, which signs in as
+  a member; the file never chooses it.
 
   The Apps Script projects don't use any of this: they're set to the
   "Default" Google Cloud project, a hidden one Google makes and manages
@@ -744,6 +746,26 @@ status line as "calendar (members can view, not edit)".
   Gather membership, Drive permissions, and Google Group membership disagree,
   plus setup problems and anyone else with access to its Drive item
   (for every group, or one given with `-g`, like `add_new_group.py`'s `-p`).
+- **`compare_member_lists.py`** is a read-only report of everyone who isn't
+  on all four whole-community email lists: `all.members@`,
+  `members-and-explorers@` (counted as the members of `all.members@` and
+  `explorers@` together, which is what it's made of), and `berkeley.moshav@`
+  and `berkeley.llc@` at urbanmoshav.org. It prints each list's size, then a
+  ✓/✗ table of those addresses, with `explorers@` as a column of its own.
+  Gmail's ignored dots and "+suffix" count as the same address, and a member
+  that is itself a group is replaced by its members. It signs in as a member
+  of the lists (a personal Google account), not as `admin@`, which can't see
+  the urbanmoshav.org groups, and reads them through the Cloud Identity
+  Groups API, which shows a member a group's members if the group's "Who can
+  view members" setting includes them; a list it can't read is reported and
+  left out. The sign-in is saved to `~/.google_member_token.json`; delete it
+  to sign in as someone else. It asks only for "See any Cloud Identity groups
+  that you can access, including group members and their emails"
+  (`cloud-identity.groups.readonly`), which can't change anything. It needs
+  the Cloud Identity API enabled in the Google Cloud project, and the
+  project's OAuth consent screen open to accounts outside the Workspace
+  (External, with the account added as a test user while the app is in
+  Testing): an Internal app refuses a personal account's sign-in.
 - **`add_group_wiki_page.py`** creates a wiki page for one group, given
   by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old
@@ -1061,7 +1083,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
 - **`gdrive_config.py`**: Gather's `/gdrive/config` page, Shared Drive folder
   lookup and creation, and folder naming
 - **`google_group_utils.py`**: Google sign-in, group naming and addresses,
-  and Directory and Groups Settings API helpers
+  matching addresses as Gmail does, and Directory and Groups Settings API helpers
 - **`google_group_footer.py`**: reading and writing the auto-managed footer
   links
 - **`hierarchy_wiki.py`**: reading the old Circle Structure wiki page (for

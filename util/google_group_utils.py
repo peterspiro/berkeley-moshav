@@ -162,6 +162,23 @@ def is_in_domain(email: str, domain: str = DOMAIN) -> bool:
     parts = email.split("@")
     return len(parts) == 2 and parts[1].lower() == domain.lower()
 
+_GMAIL_DOMAINS = {"gmail.com", "googlemail.com"}
+
+
+def normalize_email(email: str) -> str:
+    """Lowercase, and for Gmail addresses drop the dots and any "+suffix"
+    in the local part (Gmail ignores both), so equivalent spellings of one
+    address compare equal."""
+    email = (email or "").strip().lower()
+    local, sep, domain = email.partition("@")
+    if not sep:
+        return email
+    if domain in _GMAIL_DOMAINS:
+        local = local.split("+", 1)[0].replace(".", "")
+        domain = "gmail.com"
+    return f"{local}@{domain}"
+
+
 def group_display_name(folder_name: str) -> str:
     return normalize_ampersand(strip_parens(folder_name))
 
