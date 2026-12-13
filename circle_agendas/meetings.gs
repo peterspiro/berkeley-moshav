@@ -141,6 +141,21 @@ function apiTimeLineText(content) {
   return line ? paraText(line.paragraph) : '';
 }
 
+// The text of each non-empty paragraph and list item in a table cell, from
+// its child at index `from` (1 skips a heading such as "Action Items Recap").
+function cellItems(cell, from) {
+  const items = [];
+  for (let i = from; i < cell.getNumChildren(); i++) {
+    const el = cell.getChild(i);
+    const type = el.getType();
+    if (type === DocumentApp.ElementType.LIST_ITEM || type === DocumentApp.ElementType.PARAGRAPH) {
+      const text = el.getText().trim();
+      if (text) items.push(text);
+    }
+  }
+  return items;
+}
+
 // A tab's dropdowns' lists of choices, by ID (each tab has its own).
 function dropdownDefinitions(docId, tabId) {
   const tab = apiDoc(docId, {includeTabsContent: true}).tabs
@@ -179,7 +194,9 @@ function finishNewMeeting(key) {
   if (details.previousTabId) {
     const previousTab = doc.getTab(details.previousTabId);
     const previous = previousTab && meetingTableIn(previousTab.asDocumentTab().getBody());
-    if (previous) details.carryOver = recapItems(previous);
+    if (previous) {
+      details.carryOver = [...new Set([...recapItems(previous), ...followUpItems(previous)])];
+    }
   }
   details.facilitator = roleHolder(docId, 'Facilitator');
   details.secretary = roleHolder(docId, 'Secretary');
@@ -224,6 +241,18 @@ function finishNewMeeting(key) {
 function firstApiTab(docId) {
   const tab = apiDoc(docId, {includeTabsContent: true}).tabs[0].documentTab;
   return {content: tab.body.content || [], dropdownDefinitions: tab.dropdownDefinitions || {}};
+}
+
+// The text of each non-empty item in a meeting's Follow-up column, row by
+// row (none in a meeting added before there was one, or in a row, such as
+// the links', with fewer cells).
+function followUpItems(table) {
+  const items = [];
+  for (let r = MEETING_HEADER_ROWS; r < table.getNumRows(); r++) {
+    const row = table.getRow(r);
+    if (row.getNumCells() > COL.followUp) items.push(...cellItems(row.getCell(COL.followUp), 0));
+  }
+  return items;
 }
 
 function isMeetingTable(table) {
@@ -382,16 +411,7 @@ function recapItems(table) {
   for (let r = MEETING_HEADER_ROWS; r < table.getNumRows(); r++) {
     const cell = table.getCell(r, COL.description);
     if (!cell.getText().trim().startsWith('Action Items Recap')) continue;
-    const items = [];
-    for (let i = 1; i < cell.getNumChildren(); i++) {
-      const el = cell.getChild(i);
-      const type = el.getType();
-      if (type === DocumentApp.ElementType.LIST_ITEM || type === DocumentApp.ElementType.PARAGRAPH) {
-        const text = el.getText().trim();
-        if (text) items.push(text);
-      }
-    }
-    return items;
+    return cellItems(cell, 1);
   }
   return [];
 }
@@ -505,9 +525,10 @@ function roleHolderIn(content, role, definitions) {
 // the circle's Zoom room; its attendance list is the circle's members; its
 // Administrative matters link the previous meeting's tab (its minutes) and
 // give the event after as the next meeting; and the
-// previous meeting's Action Items Recap is copied to its Action Items
-// Accountability (the previous meeting is the newest one before it: see
-// newMeetingPlan). The Circle Info tab's Roles dropdowns get the
+// items of the previous meeting's Action Items Recap, then those of its
+// Follow-up column, are copied to its Action Items Accountability (an
+// item in both, once; the previous meeting is the newest one before it:
+// see newMeetingPlan). The Circle Info tab's Roles dropdowns get the
 // members as their choices (see updateRoleDropdowns).
 function startNewMeeting(docId) {
   const circle = circleForDoc(docId);

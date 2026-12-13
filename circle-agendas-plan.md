@@ -56,8 +56,9 @@ don't reach docs already built, and will take their own scripts (see
   can then be edited; if the doc already has it, nothing is added. Its Place is the circle's Zoom room, its Minutes a link to
   the previous meeting's tab, and its Next meeting the following calendar
   event.
-  The previous meeting's Action Items Recap, a bulleted list, becomes its
-  Action Items Accountability's checklist (each item's text only). Adding
+  The previous meeting's Action Items Recap, a bulleted list, and then the
+  items in its Follow-up column become its Action Items Accountability's
+  checklist (each item's text only, and an item in both only once). Adding
   it removes the links from the meetings that are over, which are not to
   be changed.
 - **Layout**: each meeting's tab has its date; a line with its start time,
