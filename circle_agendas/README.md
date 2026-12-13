@@ -120,8 +120,9 @@ The links:
   and links "Minutes of last meeting" to the previous meeting's tab (the
   newest meeting dated before it); and
   the items of the previous meeting's
-  Action Items Recap (a bulleted list) become the checklist of its Action
-  Items Accountability (their text only). The meetings that are over
+  Action Items Recap (a bulleted list), then those of its Follow-up
+  column, row by row, become the checklist of its Action Items
+  Accountability (their text only, and an item in both only once). The meetings that are over
   lose their links, so they're no longer changed. Members are named by
   first name, with their last initial (no period: "Ada L") if another
   community member shares it; the closing round has a line for each attendee's feedback. The circle is the Google Group whose footer links the
