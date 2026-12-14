@@ -1,6 +1,7 @@
 """
 Tests for compare_member_lists.py: reading groups (nested groups, unreadable
-ones), the members-and-explorers@ union, and the comparison.
+ones), the members-and-explorers@ union, the contact list and Gather
+directory, and the comparison by person.
 
 All addresses are fictional.
 """
@@ -9,21 +10,29 @@ from types import SimpleNamespace
 
 from googleapiclient.errors import HttpError
 
+from datetime import date
+
 from compare_member_lists import (
     ALL_MEMBERS,
     BERKELEY_LLC,
     BERKELEY_MOSHAV,
     CHECK,
+    CONTACTS,
     CROSS,
     EXPLORERS,
+    GATHER,
     MEMBERS_AND_EXPLORERS,
     NA,
-    GroupMembers,
+    Source,
     comparison_rows,
     format_report,
+    gather_source,
+    read_contacts,
     read_group,
     union,
 )
+from util.gather_utils import GatherUser
+from util.google_group_utils import normalize_email
 
 
 class _Call:
@@ -63,7 +72,7 @@ class FakeCloudIdentity:
 
 
 def _members(*addresses):
-    return {a.lower(): a for a in addresses}
+    return {normalize_email(a): a for a in addresses}
 
 
 def test_read_group_expands_nested_groups():
@@ -100,50 +109,58 @@ def test_read_group_normalizes_gmail():
 
 
 def test_union_unreadable_if_a_part_is():
-    a = GroupMembers("a@example.org", _members("dana@example.org"))
-    b = GroupMembers("b@example.org", error="HTTP 403")
-    assert union(a, b, email="ab@example.org").error
-    c = GroupMembers("c@example.org", _members("sam@example.org"))
-    assert set(union(a, c, email="ac@example.org").members) == {
+    a = Source("a@example.org", _members("dana@example.org"))
+    b = Source("b@example.org", error="HTTP 403")
+    assert union(a, b, label="ab@example.org").error
+    c = Source("c@example.org", _members("sam@example.org"))
+    assert set(union(a, c, label="ac@example.org").members) == {
         "dana@example.org", "sam@example.org"}
 
 
-def _lists(all_members, explorers, moshav, llc):
+def _lists(all_members, explorers, moshav, llc, *others):
     lists = {
         ALL_MEMBERS: all_members,
         EXPLORERS: explorers,
         BERKELEY_MOSHAV: moshav,
         BERKELEY_LLC: llc,
     }
-    lists[MEMBERS_AND_EXPLORERS] = union(all_members, explorers, email=MEMBERS_AND_EXPLORERS)
+    lists[MEMBERS_AND_EXPLORERS] = union(all_members, explorers, label=MEMBERS_AND_EXPLORERS)
+    for s in others:
+        lists[s.label] = s
     return lists
 
 
+def _rows(lists):
+    return {addresses: marks for _, addresses, marks in comparison_rows(lists)}
+
+
+# Columns: all.members, explorers, members-and-explorers, berkeley.moshav,
+# berkeley.llc, contacts, gather.
+
 def test_comparison_lists_only_those_missing_somewhere():
     lists = _lists(
-        GroupMembers(ALL_MEMBERS, _members("dana@example.org", "sam@example.org")),
-        GroupMembers(EXPLORERS, _members("pat@example.org")),
-        GroupMembers(BERKELEY_MOSHAV, _members("dana@example.org", "sam@example.org",
-                                               "pat@example.org")),
-        GroupMembers(BERKELEY_LLC, _members("dana@example.org", "pat@example.org")),
+        Source(ALL_MEMBERS, _members("dana@example.org", "sam@example.org")),
+        Source(EXPLORERS, _members("pat@example.org")),
+        Source(BERKELEY_MOSHAV, _members("dana@example.org", "sam@example.org",
+                                         "pat@example.org")),
+        Source(BERKELEY_LLC, _members("dana@example.org", "pat@example.org")),
     )
-    rows = dict(comparison_rows(lists))
+    rows = _rows(lists)
     assert "dana@example.org" not in rows
-    # Columns: all.members, explorers, members-and-explorers, berkeley.moshav, berkeley.llc
-    assert rows["sam@example.org"] == [CHECK, CROSS, CHECK, CHECK, CROSS]
-    assert rows["pat@example.org"] == [CROSS, CHECK, CHECK, CHECK, CHECK]
+    assert rows["sam@example.org"] == [CHECK, CROSS, CHECK, CHECK, CROSS, NA, NA]
+    assert rows["pat@example.org"] == [CROSS, CHECK, CHECK, CHECK, CHECK, NA, NA]
 
 
 def test_comparison_skips_unreadable_list():
     lists = _lists(
-        GroupMembers(ALL_MEMBERS, _members("dana@example.org")),
-        GroupMembers(EXPLORERS, {}),
-        GroupMembers(BERKELEY_MOSHAV, error="HTTP 403"),
-        GroupMembers(BERKELEY_LLC, _members("dana@example.org", "sam@example.org")),
+        Source(ALL_MEMBERS, _members("dana@example.org")),
+        Source(EXPLORERS, {}),
+        Source(BERKELEY_MOSHAV, error="HTTP 403"),
+        Source(BERKELEY_LLC, _members("dana@example.org", "sam@example.org")),
     )
-    rows = dict(comparison_rows(lists))
+    rows = _rows(lists)
     assert "dana@example.org" not in rows
-    assert rows["sam@example.org"] == [CROSS, CROSS, CROSS, NA, CHECK]
+    assert rows["sam@example.org"] == [CROSS, CROSS, CROSS, NA, CHECK, NA, NA]
     report = format_report(lists)
     assert "can't be read (HTTP 403)" in report
     assert "sam@example.org" in report
@@ -151,6 +168,73 @@ def test_comparison_skips_unreadable_list():
 
 def test_report_when_everyone_matches():
     same = _members("dana@example.org")
-    lists = _lists(GroupMembers(ALL_MEMBERS, same), GroupMembers(EXPLORERS, {}),
-                   GroupMembers(BERKELEY_MOSHAV, same), GroupMembers(BERKELEY_LLC, same))
-    assert "Everyone is on all of" in format_report(lists)
+    lists = _lists(Source(ALL_MEMBERS, same), Source(EXPLORERS, {}),
+                   Source(BERKELEY_MOSHAV, same), Source(BERKELEY_LLC, same))
+    assert "Everyone is in all of" in format_report(lists)
+
+
+def test_read_contacts_finds_email_columns_and_names():
+    text = ("First Name\tLast Name\tEmail\tOther email\tPhone\n"
+            "Dana\tSmith\tdana@example.org\tDana.Smith@gmail.com\t555-0101\n"
+            "Sam\tLee\tsam@example.org; sam.lee@example.net\t\t\n"
+            "Pat\tJones\t\t\t\n")
+    c = read_contacts(text)
+    assert c.error is None
+    assert set(c.members) == {"dana@example.org", "danasmith@gmail.com",
+                              "sam@example.org", "sam.lee@example.net"}
+    assert {"dana@example.org", "danasmith@gmail.com"} in c.people
+    assert c.names["sam.lee@example.net"] == "Sam Lee"
+    assert any("1 rows with a name but no address" in n for n in c.notes)
+
+
+def test_read_contacts_csv_with_name_column():
+    c = read_contacts('Name,E-mail address\n"Green, Alex",alex@example.org\n')
+    assert c.names == {"alex@example.org": "Green, Alex"}
+
+
+def test_read_contacts_without_email_column():
+    assert "no column" in read_contacts("Name,Phone\nDana,555-0101\n").error
+
+
+def test_gather_source_keeps_adults_who_have_not_left():
+    users = [
+        GatherUser("1", "Dana", "Smith", "Dana Smith", email="dana@example.org",
+                   google_email="dana.smith@gmail.com"),
+        GatherUser("2", "Kit", "Smith", "Kit Smith", child=True, email="kit@example.org"),
+        GatherUser("3", "Sam", "Lee", "Sam Lee", email="sam@example.org",
+                   departure_date="2026-01-31"),
+        GatherUser("4", "Pat", "Jones", "Pat Jones", email="pat@example.org",
+                   departure_date="2027-06-30"),
+        GatherUser("5", "Alex", "Green", "Alex Green"),
+    ]
+    g = gather_source(users, date(2026, 12, 14))
+    assert set(g.members) == {"dana@example.org", "danasmith@gmail.com", "pat@example.org"}
+    assert {"dana@example.org", "danasmith@gmail.com"} in g.people
+    assert any("1 adults without an address" in n for n in g.notes)
+
+
+def test_comparison_matches_people_by_any_of_their_addresses():
+    gather = Source(GATHER)
+    gather.add_person(["dana@example.org", "dana.smith@gmail.com"], "Dana Smith")
+    gather.add_person(["sam@example.org"], "Sam Lee")
+    contacts = Source(CONTACTS)
+    contacts.add_person(["dana@example.org"], "Dana Smith")
+    lists = _lists(
+        Source(ALL_MEMBERS, _members("dana.smith@gmail.com")),
+        Source(EXPLORERS, {}),
+        Source(BERKELEY_MOSHAV, _members("danasmith@gmail.com")),
+        Source(BERKELEY_LLC, _members("dana.smith@gmail.com", "sam@example.org")),
+        contacts, gather,
+    )
+    rows = comparison_rows(lists)
+    assert [name for name, _, _ in rows] == ["Sam Lee"]
+    name, addresses, marks = rows[0]
+    assert addresses == "sam@example.org"
+    assert marks == [CROSS, CROSS, CROSS, CROSS, CHECK, CROSS, CHECK]
+
+
+def test_comparison_marks_sources_not_given():
+    lists = _lists(Source(ALL_MEMBERS, _members("dana@example.org")), Source(EXPLORERS, {}),
+                   Source(BERKELEY_MOSHAV, {}), Source(BERKELEY_LLC, {}))
+    assert _rows(lists)["dana@example.org"][5:] == [NA, NA]
+    assert "contact list: not read" in format_report(lists)

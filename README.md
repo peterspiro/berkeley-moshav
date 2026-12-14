@@ -747,25 +747,35 @@ status line as "calendar (members can view, not edit)".
   plus setup problems and anyone else with access to its Drive item
   (for every group, or one given with `-g`, like `add_new_group.py`'s `-p`).
 - **`compare_member_lists.py`** is a read-only report of everyone who isn't
-  on all four whole-community email lists: `all.members@`,
-  `members-and-explorers@` (counted as the members of `all.members@` and
-  `explorers@` together, which is what it's made of), and `berkeley.moshav@`
-  and `berkeley.llc@` at urbanmoshav.org. It prints each list's size, then a
-  ✓/✗ table of those addresses, with `explorers@` as a column of its own.
-  Gmail's ignored dots and "+suffix" count as the same address, and a member
-  that is itself a group is replaced by its members. It signs in as a member
-  of the lists (a personal Google account), not as `admin@`, which can't see
-  the urbanmoshav.org groups, and reads them through the Cloud Identity
-  Groups API, which shows a member a group's members if the group's "Who can
-  view members" setting includes them; a list it can't read is reported and
-  left out. The sign-in is saved to `~/.google_member_token.json`; delete it
-  to sign in as someone else. It asks only for "See any Cloud Identity groups
-  that you can access, including group members and their emails"
-  (`cloud-identity.groups.readonly`), which can't change anything. It needs
-  the Cloud Identity API enabled in the Google Cloud project, and the
-  project's OAuth consent screen open to accounts outside the Workspace
-  (External, with the account added as a test user while the app is in
-  Testing): an Internal app refuses a personal account's sign-in.
+  in all of the community's whole-community sources: the four email lists
+  (`all.members@`, `members-and-explorers@`, and `berkeley.moshav@` and
+  `berkeley.llc@` at urbanmoshav.org), the contact list spreadsheet, and the
+  Gather directory's adults who haven't left. `members-and-explorers@` is
+  counted as the members of `all.members@` and `explorers@` together, which
+  is what it's made of. It prints each source's size, then a ✓/✗ table of
+  those people, with their names and addresses and `explorers@` as a column
+  of its own. It compares people, not addresses: the addresses in one row of
+  the contact list, or of one Gather member (Email and Google Email), are
+  one person's, who is in a source if any of them is; Gmail's ignored dots
+  and "+suffix" count as the same address, and a list's member that is
+  itself a group is replaced by its members. The contact list is a CSV or
+  TSV file downloaded from the sheet (`-c`; left out without it), with its
+  addresses in every column whose heading contains "email". Gather is read
+  with the login in `~/.gather` (`--no-gather` leaves it out). The lists
+  are read as a member of them (a personal Google account), not as
+  `admin@`, which can't see the urbanmoshav.org groups, through the Cloud
+  Identity Groups API, which shows a member a group's members if the
+  group's "Who can view members" setting includes them; a source it can't
+  read is reported and left out. The sign-in is saved to
+  `~/.google_member_token.json`; delete it to sign in as someone else. It
+  asks only for "See any Cloud Identity groups that you can access,
+  including group members and their emails"
+  (`cloud-identity.groups.readonly`), which can't change anything; reading
+  the sheet from a downloaded file needs no permission at all. It needs the
+  Cloud Identity API enabled in the Google Cloud project, and the project's
+  OAuth consent screen open to accounts outside the Workspace (External,
+  with the account added as a test user while the app is in Testing): an
+  Internal app refuses a personal account's sign-in.
 - **`add_group_wiki_page.py`** creates a wiki page for one group, given
   by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old
