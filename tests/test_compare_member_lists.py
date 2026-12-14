@@ -132,7 +132,7 @@ def _lists(all_members, explorers, moshav, llc, *others):
 
 
 def _rows(lists):
-    return {addresses: marks for _, addresses, marks in comparison_rows(lists)}
+    return {address: marks for _, address, _, marks in comparison_rows(lists)}
 
 
 # Columns: all.members, explorers, members-and-explorers, berkeley.moshav,
@@ -234,7 +234,7 @@ def test_comparison_by_address_with_names():
         Source(BERKELEY_LLC, _members("dana.smith@gmail.com", "sam@example.org")),
         contacts, gather,
     )
-    rows = {address: (name, marks) for name, address, marks in comparison_rows(lists)}
+    rows = {address: (name, marks) for name, address, _, marks in comparison_rows(lists)}
     # Dana's Gmail address is everywhere but the contact list; their other
     # address is only in Gather and the contact list. Gather's name wins.
     assert rows["dana.smith@gmail.com"] == ("Dana Smith", [CHECK, CROSS, CHECK, CHECK, CHECK, CROSS, CHECK])
@@ -263,3 +263,18 @@ def test_comparison_marks_sources_not_given():
                    Source(BERKELEY_MOSHAV, {}), Source(BERKELEY_LLC, {}))
     assert _rows(lists)["dana@example.org"][5:] == [NA, NA]
     assert "contact list: not read" in format_report(lists)
+
+
+def test_contact_list_status_is_shown():
+    c = read_contacts("First Name\tLast Name\tEmail Address\tStatus\n"
+                      "Alex\tGreen\talex@example.org\tExplorer\n"
+                      "Dana\tSmith\tdana@example.org\t\n")
+    assert c.statuses == {"alex@example.org": "Explorer"}
+    lists = _lists(Source(ALL_MEMBERS, {}), Source(EXPLORERS, _members("alex@example.org")),
+                   Source(BERKELEY_MOSHAV, {}), Source(BERKELEY_LLC, {}), c)
+    rows = {address: status for _, address, status, _ in comparison_rows(lists)}
+    assert rows == {"alex@example.org": "Explorer", "dana@example.org": ""}
+    report = format_report(lists)
+    assert "Status" in report
+    line = next(l for l in report.splitlines() if l.startswith("alex@"))
+    assert line.endswith("Explorer  Alex Green")

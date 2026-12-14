@@ -30,7 +30,8 @@ git-ignored sheet_urls file (see README.md), since the sheet is shared as
 link or a downloaded CSV or TSV file instead. Its addresses are in every
 column whose heading contains "email" or "e-mail" (a cell may hold
 several); its names, if any, in a "Name" column or "First Name" and "Last
-Name" columns. The Gather directory is read with the
+Name" columns; and each address's Status (Member, Explorer, ...), if it has
+a "Status" column, is shown in the report. The Gather directory is read with the
 Gather login in ~/.gather, like the other scripts; a member there may have
 two addresses (Email and Google Email).
 
@@ -102,22 +103,25 @@ CHECK, CROSS, NA = "✓", "✗", "–"
 @dataclass
 class Source:
     """A source's addresses, keyed by normalize_email, each with the
-    spelling first seen, and a name for an address where the source gives
-    one. `error` says why it couldn't be read (and the rest is then empty);
+    spelling first seen, and a name and a status (the contact list's
+    Status) for an address where the source gives them. `error` says why it couldn't be read (and the rest is then empty);
     `notes` are worth reporting alongside its size."""
     label: str
     members: dict[str, str] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
+    statuses: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     notes: list[str] = field(default_factory=list)
 
-    def add(self, addresses: list[str], name: str = "") -> None:
-        """Adds one person's addresses, with their name if known."""
+    def add(self, addresses: list[str], name: str = "", status: str = "") -> None:
+        """Adds one person's addresses, with their name and status if known."""
         for a in addresses:
             key = normalize_email(a)
             self.members.setdefault(key, a)
             if name:
                 self.names.setdefault(key, name)
+            if status:
+                self.statuses.setdefault(key, status)
 
 
 # ── Google sign-in ────────────────────────────────────────────────────────────
@@ -245,8 +249,9 @@ def read_contacts(text: str) -> Source:
         else:
             name = " ".join((row.get(lowered[h]) or "").strip()
                             for h in ("first name", "last name") if h in lowered).strip()
+        status = (row.get(lowered["status"]) or "").strip() if "status" in lowered else ""
         if addresses:
-            result.add(addresses, name)
+            result.add(addresses, name, status)
         elif name:
             without += 1
     if without:
@@ -312,11 +317,12 @@ def read_gather(today: date) -> Source:
 
 # ── Comparison ────────────────────────────────────────────────────────────────
 
-def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, list[str]]]:
-    """(name, address, a mark per COLUMNS) for every address missing from
+def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, str, list[str]]]:
+    """(name, address, status, a mark per COLUMNS) for every address missing from
     at least one readable source in COMPARED, sorted by which sources it's
     in, then name and address. The name is the Gather directory's for the
-    address, or else the contact list's, or "". A source that couldn't be
+    address, or else the contact list's, or ""; the status is the contact
+    list's Status for the address, or "". A source that couldn't be
     read, or wasn't given (not in `sources`), is marked NA."""
     present = {label: s for label, s in sources.items() if not s.error}
     readable = [label for label in COMPARED if label in present]
@@ -331,11 +337,12 @@ def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, list[str
             continue
         name = next((present[label].names[key] for label in (GATHER, CONTACTS)
                      if label in present and key in present[label].names), "")
+        status = present[CONTACTS].statuses.get(key, "") if CONTACTS in present else ""
         marks = [NA if label not in present
                  else CHECK if key in present[label].members else CROSS
                  for label in COLUMNS]
-        rows.append((name, address, marks))
-    rows.sort(key=lambda r: ([m != CHECK for m in r[2]], not r[0], r[0].lower(), r[1].lower()))
+        rows.append((name, address, status, marks))
+    rows.sort(key=lambda r: ([m != CHECK for m in r[3]], not r[0], r[0].lower(), r[1].lower()))
     return rows
 
 
@@ -363,11 +370,14 @@ def format_report(sources: dict[str, Source]) -> str:
     lines.append(f"{len(rows)} addresses aren't in all of: {', '.join(readable)}.")
     lines.append("")
     headers = [HEADERS.get(label, label.split("@")[0]) for label in COLUMNS]
-    address_width = max(len("Address"), *(len(a) for _, a, _ in rows))
-    lines.append("  ".join(["Address".ljust(address_width)] + headers + ["Name"]))
-    for name, address, marks in rows:
+    address_width = max(len("Address"), *(len(a) for _, a, _, _ in rows))
+    status_width = max(len("Status"), *(len(s) for _, _, s, _ in rows))
+    lines.append("  ".join(["Address".ljust(address_width)] + headers
+                           + ["Status".ljust(status_width), "Name"]))
+    for name, address, status, marks in rows:
         cells = [m.center(len(h)) for m, h in zip(marks, headers)]
-        lines.append("  ".join([address.ljust(address_width)] + cells + [name]).rstrip())
+        lines.append("  ".join([address.ljust(address_width)] + cells
+                               + [status.ljust(status_width), name]).rstrip())
     return "\n".join(lines)
 
 
