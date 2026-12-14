@@ -275,10 +275,14 @@ A new admin needs only the first.
    - `airtable_credentials`, the Airtable token, only if you'll run the
      maintenance tracker's scripts (see "Airtable API" below);
    - `sheet_urls`, the links of the community's spreadsheets that scripts
-     read (for now, `contact_list = <link>`, for
-     `compare_member_lists.py`). The sheets are shared as "anyone with the
-     link can view", so a link is as good as a password to them: it stays
-     out of the repo, which is public.
+     read, one `name = link` a line: `contact_list` (for
+     `compare_member_lists.py`, and the archived `import_directory.py` and
+     `import_photos.py`), and, for the archived scripts that read them,
+     `circles` (`import_groups.py`, `cleanup_wiki.py`) and `member_roster`
+     (`sync_group_memberships_from_sheet.py`). The sheets are shared as
+     "anyone with the link can view", so a link is as good as a password to
+     them: it stays out of the repo, which is public. Each script's
+     `--sheet-url` (`-c` in `compare_member_lists.py`) gives another link.
 
    Don't make new ones in their place: regenerating the Zoom app's
    secret or the Airtable token breaks every other admin's copy. ("Once,

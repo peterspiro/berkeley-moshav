@@ -193,6 +193,12 @@ def test_read_contacts_csv_with_name_column():
     assert c.names == {"alex@example.org": "Green, Alex"}
 
 
+def test_read_contacts_skips_rows_above_the_headings():
+    c = read_contacts("Contact list\t\t\nupdated monthly\t\t\n"
+                      "First Name\tLast Name\tEmail\nAlex\tGreen\talex@example.org\n")
+    assert c.names == {"alex@example.org": "Alex Green"}
+
+
 def test_read_contacts_without_email_column():
     assert "no column" in read_contacts("Name,Phone\nDana,555-0101\n").error
 

@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from playwright.sync_api import Page, sync_playwright
 
-from util.credentials import load_credentials
+from util.credentials import load_credentials, require_sheet_url
 from util.gather_utils import (
     GatherGroup,
     GatherGroupMember,
@@ -63,10 +63,8 @@ from util.hierarchy_wiki import (
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-DEFAULT_SHEET_URL = (
-    "https://docs.google.com/spreadsheets/d/"
-    "1pgiAffsTAkOv68zVANaE5Skc73gdcFY8BdOZCDAD-Ak/edit?gid=0#gid=0"
-)
+# The sheet's link, named in the repo's sheet_urls file (see README.md).
+SHEET_NAME = "circles"
 
 MAX_DESC = 255
 _REPO_ROOT = Path(__file__).parent.parent.parent
@@ -1006,7 +1004,7 @@ def process(
     base_url: str,
     email: str,
     password: str,
-    sheet_url: str = DEFAULT_SHEET_URL,
+    sheet_url: Optional[str] = None,
     dry_run: bool = False,
     circle_prefix: Optional[str] = None,
     create_lists: bool = False,
@@ -1015,6 +1013,7 @@ def process(
     init_log()
     log("INFO", "start", f"base_url={base_url} dry_run={dry_run}")
 
+    sheet_url = sheet_url or require_sheet_url(SHEET_NAME)
     log("INFO", "fetch_sheet", sheet_url)
     csv_text = fetch_sheet(sheet_url)
     circles = parse_sheet(csv_text)
@@ -1342,8 +1341,8 @@ def cli():
     )
 
     parser.add_argument(
-        "-s", "--sheet-url", default=DEFAULT_SHEET_URL,
-        help="Google Sheets URL (edit or export format)",
+        "-s", "--sheet-url", default=None,
+        help="Google Sheets URL, edit or export format (default: circles in sheet_urls)",
     )
     parser.add_argument(
         "-n", "--dry-run", action="store_true",

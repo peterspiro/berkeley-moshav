@@ -216,20 +216,27 @@ def union(*sources: Source, label: str) -> Source:
 _ADDRESS = re.compile(r"[^\s,;<>()\"']+@[^\s,;<>()\"']+\.[^\s,;<>()\"']+")
 
 
+def _is_email_heading(heading: str) -> bool:
+    return "email" in re.sub(r"[\s_-]", "", heading.lower())
+
+
 def read_contacts(text: str) -> Source:
     """The contact list, from its CSV or TSV text: each row one person, with
     the addresses in every column whose heading contains "email" or
-    "e-mail"."""
+    "e-mail". The headings are the first row with such a heading, so rows
+    above it (a title, say) are skipped."""
     result = Source(CONTACTS)
-    first_line = text.split("\n", 1)[0]
-    reader = csv.DictReader(io.StringIO(text), delimiter="\t" if "\t" in first_line else ",")
-    headings = reader.fieldnames or []
-    email_columns = [h for h in headings if "email" in re.sub(r"[\s_-]", "", (h or "").lower())]
-    if not email_columns:
-        result.error = "no column with \"email\" in its heading (" + ", ".join(headings) + ")"
+    rows = list(csv.reader(io.StringIO(text), delimiter="\t" if "\t" in text else ","))
+    header_index = next((i for i, row in enumerate(rows)
+                         if any(_is_email_heading(c) for c in row)), None)
+    if header_index is None:
+        result.error = "no column with \"email\" in its heading"
         return result
-    lowered = {(h or "").strip().lower(): h for h in headings}
+    headings = [c.strip() for c in rows[header_index]]
+    email_columns = [h for h in headings if _is_email_heading(h)]
+    lowered = {h.lower(): h for h in headings if h}
     result.notes.append("addresses from: " + ", ".join(email_columns))
+    reader = (dict(zip(headings, raw)) for raw in rows[header_index + 1:])
     without = 0
     for row in reader:
         addresses = [a for h in email_columns for a in _ADDRESS.findall(row.get(h) or "")]

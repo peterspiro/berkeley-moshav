@@ -62,3 +62,10 @@ def test_load_sheet_url(tmp_path):
     path.write_text("contact_list = https://docs.example/sheet\n")
     path.chmod(0o600)
     assert load_sheet_url("contact_list", path) == "https://docs.example/sheet"
+
+
+def test_require_sheet_url_exits_without_the_file(tmp_path):
+    import pytest
+    from util.credentials import require_sheet_url
+    with pytest.raises(SystemExit):
+        require_sheet_url("circles", tmp_path / "missing")

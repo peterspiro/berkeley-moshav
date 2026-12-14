@@ -82,6 +82,15 @@ def load_sheet_url(name: str, path: Path = SHEET_URLS_FILE) -> str | None:
     return read_key_value_file(path, (name,))[name]
 
 
+def require_sheet_url(name: str, path: Path = SHEET_URLS_FILE) -> str:
+    """load_sheet_url, exiting with a message if there's no sheet_urls file."""
+    url = load_sheet_url(name, path)
+    if url is None:
+        sys.exit(f"Error: {path} not found. Get it from the admins' 1Password vault "
+                 f"(see README.md), or pass the sheet's link with --sheet-url.")
+    return url
+
+
 # The project's Airtable personal access token, kept like zoom_credentials.
 AIRTABLE_CREDENTIALS_FILE = Path(__file__).parent.parent / "airtable_credentials"
 AIRTABLE_TOKEN_VARIABLE = "AIRTABLE_TOKEN"

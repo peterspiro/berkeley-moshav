@@ -609,8 +609,9 @@ def _bounded_close(close, profile_dir: str):
 
 # ── Sheet fetching ────────────────────────────────────────────────────────────
 
-def to_csv_export_url(url: str) -> str:
-    """Convert a Google Sheets edit URL to a CSV export URL.
+def to_csv_export_url(url: str, fmt: str = "csv") -> str:
+    """Convert a Google Sheets edit URL to an export URL, CSV by default
+    (fmt="tsv" for TSV).
 
     URLs that already contain /export? (e.g. ?format=tsv or ?format=csv) are
     returned unchanged so their format and gid parameters are preserved.
@@ -625,12 +626,13 @@ def to_csv_export_url(url: str) -> str:
     gid = gid_m.group(1) if gid_m else "0"
     return (
         f"https://docs.google.com/spreadsheets/d/{sheet_id}"
-        f"/export?format=csv&gid={gid}"
+        f"/export?format={fmt}&gid={gid}"
     )
 
 
-def fetch_sheet(url: str) -> str:
-    """Fetch a spreadsheet as CSV text, accepting file://, plain paths, or HTTP(S) URLs."""
+def fetch_sheet(url: str, fmt: str = "csv") -> str:
+    """Fetch a spreadsheet as CSV text (or TSV, with fmt="tsv", for an edit
+    URL), accepting file://, plain paths, or HTTP(S) URLs."""
     if url.startswith("file://"):
         path = url[7:]
         with open(path, encoding="utf-8-sig") as f:
@@ -638,7 +640,7 @@ def fetch_sheet(url: str) -> str:
     if not url.startswith("http://") and not url.startswith("https://"):
         with open(url, encoding="utf-8-sig") as f:
             return f.read()
-    export_url = to_csv_export_url(url)
+    export_url = to_csv_export_url(url, fmt)
     req = urllib.request.Request(export_url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return resp.read().decode("utf-8-sig")
