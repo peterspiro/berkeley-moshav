@@ -53,3 +53,12 @@ def test_readable_by_others(tmp_path):
 def test_missing_file(tmp_path):
     with pytest.raises(SystemExit, match="not found"):
         load_zoom_credentials(tmp_path / "nope")
+
+
+def test_load_sheet_url(tmp_path):
+    from util.credentials import load_sheet_url
+    assert load_sheet_url("contact_list", tmp_path / "missing") is None
+    path = tmp_path / "sheet_urls"
+    path.write_text("contact_list = https://docs.example/sheet\n")
+    path.chmod(0o600)
+    assert load_sheet_url("contact_list", path) == "https://docs.example/sheet"

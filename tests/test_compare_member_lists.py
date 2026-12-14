@@ -1,7 +1,7 @@
 """
 Tests for compare_member_lists.py: reading groups (nested groups, unreadable
 ones), the members-and-explorers@ union, the contact list and Gather
-directory, and the comparison by person.
+directory, and the comparison by address.
 
 All addresses are fictional.
 """
@@ -27,6 +27,7 @@ from compare_member_lists import (
     comparison_rows,
     format_report,
     gather_source,
+    load_contacts,
     read_contacts,
     read_group,
     union,
@@ -170,7 +171,7 @@ def test_report_when_everyone_matches():
     same = _members("dana@example.org")
     lists = _lists(Source(ALL_MEMBERS, same), Source(EXPLORERS, {}),
                    Source(BERKELEY_MOSHAV, same), Source(BERKELEY_LLC, same))
-    assert "Everyone is in all of" in format_report(lists)
+    assert "Every address is in all of" in format_report(lists)
 
 
 def test_read_contacts_finds_email_columns_and_names():
@@ -182,7 +183,7 @@ def test_read_contacts_finds_email_columns_and_names():
     assert c.error is None
     assert set(c.members) == {"dana@example.org", "danasmith@gmail.com",
                               "sam@example.org", "sam.lee@example.net"}
-    assert {"dana@example.org", "danasmith@gmail.com"} in c.people
+    assert c.names["danasmith@gmail.com"] == "Dana Smith"
     assert c.names["sam.lee@example.net"] == "Sam Lee"
     assert any("1 rows with a name but no address" in n for n in c.notes)
 
@@ -209,16 +210,17 @@ def test_gather_source_keeps_adults_who_have_not_left():
     ]
     g = gather_source(users, date(2026, 12, 14))
     assert set(g.members) == {"dana@example.org", "danasmith@gmail.com", "pat@example.org"}
-    assert {"dana@example.org", "danasmith@gmail.com"} in g.people
+    assert g.names["danasmith@gmail.com"] == "Dana Smith"
     assert any("1 adults without an address" in n for n in g.notes)
 
 
-def test_comparison_matches_people_by_any_of_their_addresses():
+def test_comparison_by_address_with_names():
     gather = Source(GATHER)
-    gather.add_person(["dana@example.org", "dana.smith@gmail.com"], "Dana Smith")
-    gather.add_person(["sam@example.org"], "Sam Lee")
+    gather.add(["dana@example.org", "dana.smith@gmail.com"], "Dana Smith")
+    gather.add(["sam@example.org"], "Sam Lee")
     contacts = Source(CONTACTS)
-    contacts.add_person(["dana@example.org"], "Dana Smith")
+    contacts.add(["dana@example.org"], "Dana S.")
+    contacts.add(["alex@example.org"], "Alex Green")
     lists = _lists(
         Source(ALL_MEMBERS, _members("dana.smith@gmail.com")),
         Source(EXPLORERS, {}),
@@ -226,11 +228,28 @@ def test_comparison_matches_people_by_any_of_their_addresses():
         Source(BERKELEY_LLC, _members("dana.smith@gmail.com", "sam@example.org")),
         contacts, gather,
     )
-    rows = comparison_rows(lists)
-    assert [name for name, _, _ in rows] == ["Sam Lee"]
-    name, addresses, marks = rows[0]
-    assert addresses == "sam@example.org"
-    assert marks == [CROSS, CROSS, CROSS, CROSS, CHECK, CROSS, CHECK]
+    rows = {address: (name, marks) for name, address, marks in comparison_rows(lists)}
+    # Dana's Gmail address is everywhere but the contact list; their other
+    # address is only in Gather and the contact list. Gather's name wins.
+    assert rows["dana.smith@gmail.com"] == ("Dana Smith", [CHECK, CROSS, CHECK, CHECK, CHECK, CROSS, CHECK])
+    assert rows["dana@example.org"] == ("Dana Smith", [CROSS, CROSS, CROSS, CROSS, CROSS, CHECK, CHECK])
+    assert rows["sam@example.org"][0] == "Sam Lee"
+    assert rows["alex@example.org"][0] == "Alex Green"
+
+
+def test_report_shows_names_beside_addresses():
+    gather = Source(GATHER)
+    gather.add(["sam@example.org"], "Sam Lee")
+    lists = _lists(Source(ALL_MEMBERS, {}), Source(EXPLORERS, {}), Source(BERKELEY_MOSHAV, {}),
+                   Source(BERKELEY_LLC, {}), gather)
+    line = next(l for l in format_report(lists).splitlines() if l.startswith("sam@"))
+    assert line.endswith("Sam Lee")
+
+
+def test_load_contacts_reports_a_web_page(tmp_path):
+    page = tmp_path / "page.html"
+    page.write_text("<!DOCTYPE html><html>Sign in</html>")
+    assert "web page" in load_contacts(str(page)).error
 
 
 def test_comparison_marks_sources_not_given():

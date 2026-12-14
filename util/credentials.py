@@ -66,6 +66,22 @@ def load_zoom_credentials(path: Path = ZOOM_CREDENTIALS_FILE) -> dict[str, str]:
     return read_key_value_file(path, _ZOOM_KEYS)
 
 
+# The links of the community's spreadsheets that scripts read, each shared
+# as "anyone with the link can view": kept like zoom_credentials, since a
+# link in the public repo would open the sheet to anyone. Each line is
+# `name = link`.
+SHEET_URLS_FILE = Path(__file__).parent.parent / "sheet_urls"
+
+
+def load_sheet_url(name: str, path: Path = SHEET_URLS_FILE) -> str | None:
+    """The link named `name` in the repo's sheet_urls file (see README.md),
+    or None if there's no such file; exits with a message if the file is
+    readable by others or lacks the name."""
+    if not path.exists():
+        return None
+    return read_key_value_file(path, (name,))[name]
+
+
 # The project's Airtable personal access token, kept like zoom_credentials.
 AIRTABLE_CREDENTIALS_FILE = Path(__file__).parent.parent / "airtable_credentials"
 AIRTABLE_TOKEN_VARIABLE = "AIRTABLE_TOKEN"

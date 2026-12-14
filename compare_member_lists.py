@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Compares the community's four whole-community email lists, its contact
-list spreadsheet, and the Gather directory, and prints everyone who isn't
-in all of them. Read-only: changes nothing.
+list spreadsheet, and the Gather directory, and prints every address
+that isn't in all of them. Read-only: changes nothing.
 
 The sources:
 
@@ -10,7 +10,7 @@ The sources:
     members-and-explorers@ (berkeleymoshav.org)
     berkeley.moshav@       (urbanmoshav.org)
     berkeley.llc@          (urbanmoshav.org)
-    the contact list       (a CSV or TSV file downloaded from the sheet, -c)
+    the contact list       (the sheet, by its link in sheet_urls, or -c)
     the Gather directory   (adults who haven't left)
 
 members-and-explorers@ is made of all.members@ and explorers@, so it isn't
@@ -24,23 +24,27 @@ Cloud Identity Groups API, which shows a non-admin the members of a group
 whose "Who can view members" setting includes them. A list's member that is
 itself a group is replaced by that group's members, where they can be read.
 
-The contact list's addresses are in every column whose heading contains
-"email" or "e-mail" (a cell may hold several); its names, if any, in a "Name" column or
-"First Name" and "Last Name" columns. The Gather directory is read with the
+The contact list is read by its link, named contact_list in the repo's
+git-ignored sheet_urls file (see README.md), since the sheet is shared as
+"anyone with the link can view" and the repo is public; -c gives another
+link or a downloaded CSV or TSV file instead. Its addresses are in every
+column whose heading contains "email" or "e-mail" (a cell may hold
+several); its names, if any, in a "Name" column or "First Name" and "Last
+Name" columns. The Gather directory is read with the
 Gather login in ~/.gather, like the other scripts; a member there may have
 two addresses (Email and Google Email).
 
-People are compared, not addresses: the addresses in one row of the contact
-list, or of one Gather member, are taken to be one person's, who is in a
-source if any of them is. Gmail's ignored dots and "+suffix" count as the
-same address. A source that can't be read is reported and left out.
+Addresses are compared, each shown with its name from the Gather directory
+or else the contact list, so that one person's addresses are easy to spot.
+Gmail's ignored dots and "+suffix" count as the same address. A source that
+can't be read is reported and left out.
 
 The Google sign-in is saved to ~/.google_member_token.json, apart from
 admin@'s; delete it to sign in as someone else.
 
 Usage:
-    python compare_member_lists.py -c contacts.csv
-    python compare_member_lists.py --no-gather
+    python compare_member_lists.py
+    python compare_member_lists.py -c contacts.csv --no-gather
 """
 
 import argparse
@@ -59,7 +63,8 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from util.gather_utils import GatherUser
+from util.credentials import load_sheet_url
+from util.gather_utils import GatherUser, fetch_sheet
 from util.google_group_utils import (
     DEFAULT_CLIENT_SECRETS_PATH,
     DOMAIN,
@@ -97,27 +102,22 @@ CHECK, CROSS, NA = "✓", "✗", "–"
 @dataclass
 class Source:
     """A source's addresses, keyed by normalize_email, each with the
-    spelling first seen. `people` holds the addresses (keys) known to be one
-    person's, and `names` a name for an address, where the source gives
-    them. `error` says why it couldn't be read (and the rest is then empty);
+    spelling first seen, and a name for an address where the source gives
+    one. `error` says why it couldn't be read (and the rest is then empty);
     `notes` are worth reporting alongside its size."""
     label: str
     members: dict[str, str] = field(default_factory=dict)
-    people: list[set[str]] = field(default_factory=list)
     names: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     notes: list[str] = field(default_factory=list)
 
-    def add_person(self, addresses: list[str], name: str = "") -> None:
-        keys = set()
+    def add(self, addresses: list[str], name: str = "") -> None:
+        """Adds one person's addresses, with their name if known."""
         for a in addresses:
             key = normalize_email(a)
             self.members.setdefault(key, a)
             if name:
                 self.names.setdefault(key, name)
-            keys.add(key)
-        if len(keys) > 1:
-            self.people.append(keys)
 
 
 # ── Google sign-in ────────────────────────────────────────────────────────────
@@ -239,12 +239,24 @@ def read_contacts(text: str) -> Source:
             name = " ".join((row.get(lowered[h]) or "").strip()
                             for h in ("first name", "last name") if h in lowered).strip()
         if addresses:
-            result.add_person(addresses, name)
+            result.add(addresses, name)
         elif name:
             without += 1
     if without:
         result.notes.append(f"{without} rows with a name but no address (left out)")
     return result
+
+
+def load_contacts(where: str) -> Source:
+    """The contact list from a link or a file (see fetch_sheet)."""
+    try:
+        text = fetch_sheet(where)
+    except Exception as e:
+        return Source(CONTACTS, error=str(e) or type(e).__name__)
+    if text.lstrip().startswith("<"):
+        return Source(CONTACTS, error="the link gave a web page, not the sheet: "
+                                      "is it still shared as \"anyone with the link\"?")
+    return read_contacts(text)
 
 
 def gather_source(users: list[GatherUser], today: date) -> Source:
@@ -256,7 +268,7 @@ def gather_source(users: list[GatherUser], today: date) -> Source:
             continue
         addresses = [a for a in (u.email, u.google_email) if a]
         if addresses:
-            result.add_person(addresses, u.full_name)
+            result.add(addresses, u.full_name)
         else:
             without += 1
     if without:
@@ -293,57 +305,30 @@ def read_gather(today: date) -> Source:
 
 # ── Comparison ────────────────────────────────────────────────────────────────
 
-def people(sources: dict[str, Source]) -> list[set[str]]:
-    """Every address in the sources, grouped into people: addresses that a
-    contact list row or a Gather member gives together are one person's."""
-    parent: dict[str, str] = {}
-
-    def find(a: str) -> str:
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
-
-    for s in sources.values():
-        for key in s.members:
-            parent.setdefault(key, key)
-    for s in sources.values():
-        for group in s.people:
-            first, *rest = sorted(group)
-            for key in rest:
-                parent[find(key)] = find(first)
-    grouped: dict[str, set[str]] = {}
-    for key in parent:
-        grouped.setdefault(find(key), set()).add(key)
-    return list(grouped.values())
-
-
 def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, list[str]]]:
-    """(name, addresses, a mark per COLUMNS) for everyone missing from at
-    least one readable source in COMPARED, sorted by which sources they're
-    in, then name and address. A source that couldn't be read is marked NA,
-    and one not given is left out of `sources`, and marked NA too."""
+    """(name, address, a mark per COLUMNS) for every address missing from
+    at least one readable source in COMPARED, sorted by which sources it's
+    in, then name and address. The name is the Gather directory's for the
+    address, or else the contact list's, or "". A source that couldn't be
+    read, or wasn't given (not in `sources`), is marked NA."""
     present = {label: s for label, s in sources.items() if not s.error}
     readable = [label for label in COMPARED if label in present]
+    spelling: dict[str, str] = {}
+    for label in COLUMNS:
+        if label in present:
+            for key, a in present[label].members.items():
+                spelling.setdefault(key, a)
     rows = []
-    for person in people(present):
-        if all(any(k in present[label].members for k in person) for label in readable):
+    for key, address in spelling.items():
+        if all(key in present[label].members for label in readable):
             continue
-        spelling, name = {}, ""
-        for label in COLUMNS:
-            s = present.get(label)
-            if not s:
-                continue
-            for k in sorted(person):
-                if k in s.members:
-                    spelling.setdefault(k, s.members[k])
-                    name = name or s.names.get(k, "")
+        name = next((present[label].names[key] for label in (GATHER, CONTACTS)
+                     if label in present and key in present[label].names), "")
         marks = [NA if label not in present
-                 else CHECK if any(k in present[label].members for k in person) else CROSS
+                 else CHECK if key in present[label].members else CROSS
                  for label in COLUMNS]
-        addresses = ", ".join(spelling[k] for k in sorted(person, key=lambda k: spelling[k].lower()))
-        rows.append((name, addresses, marks))
-    rows.sort(key=lambda r: ([m != CHECK for m in r[2]], r[0].lower(), r[1].lower()))
+        rows.append((name, address, marks))
+    rows.sort(key=lambda r: ([m != CHECK for m in r[2]], not r[0], r[0].lower(), r[1].lower()))
     return rows
 
 
@@ -366,16 +351,16 @@ def format_report(sources: dict[str, Source]) -> str:
         return "\n".join(lines)
     rows = comparison_rows(sources)
     if not rows:
-        lines.append("Everyone is in all of: " + ", ".join(readable) + ".")
+        lines.append("Every address is in all of: " + ", ".join(readable) + ".")
         return "\n".join(lines)
-    lines.append(f"{len(rows)} people aren't in all of: {', '.join(readable)}.")
+    lines.append(f"{len(rows)} addresses aren't in all of: {', '.join(readable)}.")
     lines.append("")
     headers = [HEADERS.get(label, label.split("@")[0]) for label in COLUMNS]
-    name_width = max(len("Name"), *(len(n) for n, _, _ in rows))
-    lines.append("  ".join(["Name".ljust(name_width)] + headers + ["Addresses"]))
-    for name, addresses, marks in rows:
+    address_width = max(len("Address"), *(len(a) for _, a, _ in rows))
+    lines.append("  ".join(["Address".ljust(address_width)] + headers + ["Name"]))
+    for name, address, marks in rows:
         cells = [m.center(len(h)) for m, h in zip(marks, headers)]
-        lines.append("  ".join([name.ljust(name_width)] + cells + [addresses]))
+        lines.append("  ".join([address.ljust(address_width)] + cells + [name]).rstrip())
     return "\n".join(lines)
 
 
@@ -383,9 +368,9 @@ def main():
     parser = argparse.ArgumentParser(
         description="Show who isn't on all four whole-community email lists, the contact "
                     "list, and the Gather directory. Read-only.")
-    parser.add_argument("-c", "--contacts", metavar="FILE",
-                        help="the contact list, downloaded from its sheet as CSV or TSV "
-                             "(left out if not given)")
+    parser.add_argument("-c", "--contacts", metavar="LINK_OR_FILE",
+                        help="the contact list's link, or a CSV or TSV file downloaded "
+                             "from it (default: contact_list in sheet_urls)")
     parser.add_argument("--no-gather", action="store_true",
                         help="leave out the Gather directory")
     parser.add_argument("--client-secrets", default=str(DEFAULT_CLIENT_SECRETS_PATH),
@@ -393,8 +378,11 @@ def main():
     args = parser.parse_args()
 
     sources: dict[str, Source] = {}
-    if args.contacts:
-        sources[CONTACTS] = read_contacts(Path(args.contacts).read_text(encoding="utf-8-sig"))
+    contacts = args.contacts or load_sheet_url("contact_list")
+    if contacts:
+        sources[CONTACTS] = load_contacts(contacts)
+    else:
+        print("No sheet_urls file and no -c: leaving out the contact list.")
     if not args.no_gather:
         sources[GATHER] = read_gather(date.today())
 
