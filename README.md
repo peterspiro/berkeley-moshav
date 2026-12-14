@@ -766,7 +766,8 @@ status line as "calendar (members can view, not edit)".
   source's size, then a ✓/✗ table of those addresses, with `explorers@` as
   a column of its own, each address's Status from the contact list
   (Member, Explorer, ...), and its name from Gather (or else the contact
-  list), sorted by Status, then name. Gmail's
+  list), sorted by Status (in the order the statuses first appear in the
+  sheet), then name. Gmail's
   ignored dots and "+suffix" count as the same address, and a list's member
   that is itself a group is replaced by its members. The contact list is
   read by its link, `contact_list` in `sheet_urls` (see "Each admin" under

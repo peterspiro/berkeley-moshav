@@ -110,6 +110,8 @@ class Source:
     members: dict[str, str] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
     statuses: dict[str, str] = field(default_factory=dict)
+    # Each status, in the order it first appears in the source.
+    status_order: list[str] = field(default_factory=list)
     error: str | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -122,6 +124,8 @@ class Source:
                 self.names.setdefault(key, name)
             if status:
                 self.statuses.setdefault(key, status)
+        if status and status not in self.status_order:
+            self.status_order.append(status)
 
 
 # ── Google sign-in ────────────────────────────────────────────────────────────
@@ -319,8 +323,9 @@ def read_gather(today: date) -> Source:
 
 def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, str, list[str]]]:
     """(name, address, status, a mark per COLUMNS) for every address missing from
-    at least one readable source in COMPARED, sorted by status, then name,
-    then address, with blank statuses and names last. The name is the Gather directory's for the
+    at least one readable source in COMPARED, sorted by status, in the order
+    the statuses first appear in the contact list, then name, then address,
+    with blank statuses and names last. The name is the Gather directory's for the
     address, or else the contact list's, or ""; the status is the contact
     list's Status for the address, or "". A source that couldn't be
     read, or wasn't given (not in `sources`), is marked NA."""
@@ -342,7 +347,10 @@ def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, str, lis
                  else CHECK if key in present[label].members else CROSS
                  for label in COLUMNS]
         rows.append((name, address, status, marks))
-    rows.sort(key=lambda r: (not r[2], r[2].lower(), not r[0], r[0].lower(), r[1].lower()))
+    order = present[CONTACTS].status_order if CONTACTS in present else []
+    rank = {status: i for i, status in enumerate(order)}
+    rows.sort(key=lambda r: (not r[2], rank.get(r[2], len(order)), r[2].lower(),
+                             not r[0], r[0].lower(), r[1].lower()))
     return rows
 
 

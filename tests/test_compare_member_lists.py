@@ -283,12 +283,13 @@ def test_contact_list_status_is_shown():
 def test_rows_sorted_by_status_then_name():
     c = Source(CONTACTS)
     c.add(["d@example.org"], "Dana Smith", "Member")
-    c.add(["a@example.org"], "Alex Green", "Member")
     c.add(["s@example.org"], "Sam Lee", "Explorer")
+    c.add(["a@example.org"], "Alex Green", "Member")
     c.add(["x@example.org"], "", "Explorer")
     c.add(["p@example.org"], "Pat Jones")
     lists = _lists(Source(ALL_MEMBERS, {}), Source(EXPLORERS, {}), Source(BERKELEY_MOSHAV, {}),
                    Source(BERKELEY_LLC, _members("z@example.org")), c)
+    # Member first, as it is in the sheet.
     assert [a for _, a, _, _ in comparison_rows(lists)] == [
-        "s@example.org", "x@example.org", "a@example.org", "d@example.org",
+        "a@example.org", "d@example.org", "s@example.org", "x@example.org",
         "p@example.org", "z@example.org"]
