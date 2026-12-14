@@ -319,8 +319,8 @@ def read_gather(today: date) -> Source:
 
 def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, str, list[str]]]:
     """(name, address, status, a mark per COLUMNS) for every address missing from
-    at least one readable source in COMPARED, sorted by which sources it's
-    in, then name and address. The name is the Gather directory's for the
+    at least one readable source in COMPARED, sorted by status, then name,
+    then address, with blank statuses and names last. The name is the Gather directory's for the
     address, or else the contact list's, or ""; the status is the contact
     list's Status for the address, or "". A source that couldn't be
     read, or wasn't given (not in `sources`), is marked NA."""
@@ -342,7 +342,7 @@ def comparison_rows(sources: dict[str, Source]) -> list[tuple[str, str, str, lis
                  else CHECK if key in present[label].members else CROSS
                  for label in COLUMNS]
         rows.append((name, address, status, marks))
-    rows.sort(key=lambda r: ([m != CHECK for m in r[3]], not r[0], r[0].lower(), r[1].lower()))
+    rows.sort(key=lambda r: (not r[2], r[2].lower(), not r[0], r[0].lower(), r[1].lower()))
     return rows
 
 
