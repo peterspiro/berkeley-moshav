@@ -161,4 +161,7 @@ def test_csv_export_url():
     assert js("csvExportUrl(u)", u="https://docs.google.com/spreadsheets/d/ABC/edit#gid=42") == \
         "https://docs.google.com/spreadsheets/d/ABC/export?format=csv&gid=42"
     tsv = "https://docs.google.com/spreadsheets/d/ABC/export?format=tsv"
-    assert js("csvExportUrl(u)", u=tsv) == tsv
+    assert js("csvExportUrl(u)", u=tsv) == \
+        "https://docs.google.com/spreadsheets/d/ABC/export?format=csv"
+    other = "https://example.org/contacts.csv"
+    assert js("csvExportUrl(u)", u=other) == other

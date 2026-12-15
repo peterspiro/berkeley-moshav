@@ -60,11 +60,12 @@ function contactListEntries(rows) {
 
 /**
  * The CSV export link of a Google Sheets link (its first tab, or the one
- * its gid names); a link that's already an export link, or isn't a
- * Sheets link, is kept.
+ * its gid names). An export link in another format (such as the TSV one
+ * the archived Python scripts used) is changed to CSV; a link that isn't
+ * a Sheets link is kept.
  */
 function csvExportUrl(url) {
-  if (url.includes('/export?')) return url;
+  if (url.includes('/export?')) return url.replace(/([?&])format=[^&#]*/, '$1format=csv');
   const id = url.match(/spreadsheets\/d\/([^/?#\s]+)/);
   if (!id) return url;
   const gid = url.match(/[#&?]gid=(\d+)/);

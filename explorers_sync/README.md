@@ -60,7 +60,8 @@ clasp open
 
 In the editor, under **Project Settings → Script Properties**, add
 `CONTACT_LIST_URL`, set to the contact list's link (the `contact_list` line
-of `sheet_urls`; an edit link or a CSV export link). It isn't kept in the
+of `sheet_urls`: an edit link or an export link, which is read as CSV
+whatever format it names). It isn't kept in the
 repo, which is public: the sheet is shared as "anyone with the link can
 view".
 
