@@ -6,14 +6,14 @@ Circle Structure, the tree of circles and working groups.
 
 - `build_template.gs` — builds an agenda doc (a circle's, or a preview)
   from a blank doc, entirely from code
-- `web_app.gs` — the web app: takes a link's action, doc, and meeting, and
-  shows a page saying what it did
+- `web_app.gs` — the web app: takes a link's action, doc, and meeting (or
+  topic), and shows a page saying what it did
 - `meetings.gs` — what the web app does: add the circle's next meeting,
   and, to a meeting, update its times or add an agenda item
-- `continue_topics.gs` — carrying the topics marked "Continue at next
-  meeting: Yes" over to the next meeting; and giving the topics of
-  meetings added before there was such a dropdown one each (see
-  "Continuing a topic" below)
+- `continue_topics.gs` — giving the topics of every meeting but the newest
+  a "→ Continue at next meeting" link, and what that link does: copy the
+  topic to the next meeting that hasn't been held (see "Continuing a
+  topic" below)
 - `circle_docs.gs` — builds each circle's and working group's agenda doc,
   which the Python scripts create empty and label
 - `circles.gs` — which circle a doc belongs to (from the Google Groups'
@@ -159,8 +159,8 @@ so they stay just below where new items go.
   wider, indents (a script can't change a list's indents, only each
   paragraph's, and can't run when someone presses Tab).
 - **+ Add item** gives the new topic a Presenter dropdown (defaulting to
-  "Presenter") of the meeting's attendees, bulleted lists under it and
-  in Notes, and a "Continue at next meeting" dropdown.
+  "Presenter") of the meeting's attendees, and bulleted lists under it and
+  in Notes.
 - **✉ Announce agenda** opens Gmail's compose window (in a new tab, signed
   in to Gmail), with an email to the circle's list that's ready to send:
   "Agenda ready: Dec 4 Technology Circle meeting", greeting the circle
@@ -180,11 +180,9 @@ so they stay just below where new items go.
   Someone whose mail isn't Gmail can copy the agenda tab's link (the
   address bar, with that tab open) into an email of their own.
 
-- **⇣ Add continued topics** brings in the topics of earlier meetings
-  marked "Continue at next meeting: Yes"; see "Continuing a topic" below.
-  **↻ Update times** does that too, and gives each of the meeting's topics
-  without that dropdown one. Meetings added before this link existed don't
-  have it; their **↻ Update times** does the same.
+- **→ Continue at next meeting**, a grey line at the bottom of each
+  topic's Description once the meeting after it has been added, copies the
+  topic to the next meeting; see "Continuing a topic" below.
 
 Each but **✉ Announce agenda** opens a tab that says what it did, and to
 close it to return to the agenda, which already shows the change.
@@ -199,48 +197,48 @@ To try the actions without the web app, run **`tryUpdateTimes`** or
 **`tryAddItem`** (on the newest meeting of the latest preview), or
 **`tryAddMeeting`** and then **`tryFinishMeeting`** (the two runs of a new
 meeting), in the editor; each logs what it returned. For a new meeting,
-the preview must be in a circle's folder. (And **`tryAddContinuedTopics`**:
-see "Continuing a topic".)
+the preview must be in a circle's folder. (And **`tryContinueTopic`**: see
+"Continuing a topic".)
 
 ## Continuing a topic
 
-Each topic (the rows a new meeting starts with between Action Items
-Accountability and Action Items Recap, and those **+ Add item** adds) ends
-with a grey "Continue at next meeting:" line and a dropdown, **No** or
-**Yes**. To continue a topic at the next meeting, set it to **Yes**, as
-in the meeting itself. (It's a dropdown, not a checkbox, as a script
-can't tell whether a checkbox is ticked.) The topics set to Yes are
-brought into a meeting:
+Once the meeting after a meeting has been added, each of its topics (the
+rows between Action Items Accountability and Action Items Recap, but for
+empty ones) ends with a grey **→ Continue at next meeting** link:
+**+ New meeting** gives one to each topic without one, in every meeting
+but the newest. The newest meeting's topics have none, as there's no next
+meeting to continue them at yet. So a topic to continue has to be
+remembered from the meeting until its link appears (by a note in its
+Notes, say). A topic added by hand to a meeting after the meeting after it
+was added gets its link when the next meeting is added. Clicking it copies the
+topic to the next meeting that hasn't been held yet (one under way
+counts), however many meetings back the topic is: from the Dec 6 meeting,
+with the Dec 13 meeting held since, it goes to the Dec 20 meeting. That
+meeting must already have its tab: if it hasn't been added, the page says
+to click **+ New meeting** first, and then the link again. A topic is never
+copied to an earlier meeting, or to one that's over.
 
-- when the meeting is added with **+ New meeting**;
-- when its **⇣ Add continued topics** link is clicked, for a topic set to
-  Yes once the meeting was already added, or one from further back; or
-- when its **↻ Update times** link is clicked.
-
-Each brings in every topic set to Yes in any meeting before it, oldest
-first, however far back. A topic is never brought into an earlier
-meeting.
-
-- **Where it goes:** in place of the meeting's first topic that no one has
-  used (still titled "Topic", with nothing written in it or its Notes or
-  Follow-up, and no Presenter chosen), or, if it has none left, just
+- **Where it goes:** in place of the next meeting's first topic that no one
+  has used (still titled "Topic", with nothing written in it or its
+  Notes or Follow-up, and no Presenter chosen), or, if it has none, just
   above its links, as **+ Add item** does. Its times are then updated.
 - **What's copied:** the Description (title, bullets, formatting), and the
-  duration. The Presenter dropdown becomes the new meeting's, showing the
+  duration. The Presenter dropdown becomes the next meeting's, showing the
   same name; if the name isn't one of its choices (a guest), it shows
   "Presenter", with the name after it. Notes and Follow-up start empty:
   the notes are the record of the meeting they were taken at, and the
   Follow-up items already reach the next meeting's Action Items
   Accountability.
 - **The copy** has a grey "↩ Continued from Dec 6" line under its title,
-  linking the meeting it came from, and a dropdown of its own, set to
-  **No**, so it can be continued again.
-- **The topic that was continued** loses its dropdown: its line becomes
-  "→ Continued on Sat Dec 20", linking the meeting it went to, so it's
-  brought in only once.
+  linking the meeting it came from. Like the meeting's other topics, it
+  gets a **→ Continue at next meeting** link once the meeting after it is
+  added, so it can be continued again.
+- **The link that was clicked** becomes "→ Continued on Sat Dec 20",
+  linking the meeting it went to, so it can't be clicked twice.
 
-Each meeting's tab has its own list of the dropdown's choices (as each
-tab's dropdowns need), with an ID starting `kix.c`.
+The links stay in meetings that are over (unlike the links row, which "+
+New meeting" removes from them). Each link names its topic by an ID of its
+own (`?action=continue&doc=<doc ID>&topic=<topic ID>`), not its meeting's.
 
 It needs a new version of the web app deployed (see "Deploying the web
 app"), and no new permissions.
@@ -251,53 +249,51 @@ With the preview in a circle's folder (so it can add meetings), and the
 web app's new version deployed:
 
 1. Run **`previewTemplate`** to build the preview again, and add a meeting
-   with its **+ New meeting** link. Each topic should end with
-   "Continue at next meeting: No", and the links row should have
-   **⇣ Add continued topics**.
-2. In that meeting, give two topics a title, a Presenter, a bullet or two,
-   and something in Notes, and set one of them to **Yes**.
-3. Make the meeting one that's over: change its date chip to an earlier
+   with its **+ New meeting** link. Its topics should have no
+   **→ Continue at next meeting** links.
+2. Make that meeting one that's over: change its date chip to an earlier
    day, and click its **↻ Update times**, which retitles its tab with that
    date.
-4. Click **+ New meeting** again, which adds the next meeting on the
-   calendar. Its first topic should be the copy of the one set to Yes,
-   without the notes, with "↩ Continued from …" under its title and a
-   dropdown set to No; the older topic's line should read "→ Continued
-   on …".
-5. Now set the other topic in the older meeting to **Yes**, and click the
-   newer meeting's **⇣ Add continued topics** (or run
-   **`tryAddContinuedTopics`**). It should take the newer meeting's next
-   empty topic. Give that meeting's empty topics a Presenter first to see
-   it go above the links instead.
-6. Click **⇣ Add continued topics** again: the page should say there are
-   no topics to add.
+3. Click **+ New meeting** again, which adds the next meeting on the
+   calendar. Now the older meeting's topics should each end with
+   **→ Continue at next meeting**, and the newer meeting's shouldn't.
+4. In the older meeting, give a topic a title, a Presenter, and a bullet or
+   two, and something in Notes; click its **→ Continue at next meeting**
+   (or run **`tryContinueTopic`**, which continues the first topic in the
+   newest meeting that's over). The newer meeting's first topic should now
+   be the copy, without the notes, and the link should read "→ Continued
+   on …". Continue a second topic, and give the newer meeting's next topic
+   a Presenter first, to see it pass over a topic in use.
+5. Make the newer meeting one that's over too (as in step 2), and add a
+   third meeting: the newer meeting's topics, the copy among them, get
+   their links, and a topic in the oldest meeting can still be continued,
+   to the third.
 
-### Dropdowns for meetings added before
+### Links for meetings added before
 
-Meetings added before these dropdowns existed have none. To give their
-topics one (the rows between Action Items Accountability and Action Items
-Recap, but for empty ones), in every meeting in a doc:
+Meetings added before these links existed have none. To give their topics
+one, in every meeting in a doc but the newest (which **+ New meeting** will
+do anyway, the next time it's clicked):
 
-1. On the preview: delete a few topics' "Continue at next meeting" lines
-   by hand, and run **`tryAddContinueDropdowns`**, which adds them back (and
-   logs how many).
-2. On a circle's doc: **`tryAddContinueDropdownsOnCopy`** copies the first
-   circle's doc that has topics without a dropdown into your My Drive
-   (taking its labels off, so no script acts on it), gives the copy's
-   topics their dropdowns, and logs the copy's link, to look at. (Its
-   links act on the copy, which the web app won't change, so it's only to
-   look at.) Delete the copy after.
-3. **`countMissingContinueDropdowns`** logs how many topics in each circle's
-   doc have no dropdown, changing nothing.
-4. **`addContinueDropdownsToCircleDocs`** gives them their dropdowns, in
-   every circle's doc, and logs how many each got. Run it once; it's safe
-   to run again (if it runs out of time, say), as it passes over a topic
-   that has one.
+1. On the preview: delete a few topics' **→ Continue at next meeting**
+   lines by hand, and run **`tryAddContinueLinks`**, which adds them back
+   (and logs how many).
+2. On a circle's doc: **`tryAddContinueLinksOnCopy`** copies the first
+   circle's doc that has topics without a link into your My Drive (taking
+   its labels off, so no script acts on it), gives the copy's topics their
+   links, and logs the copy's link, to look at. (Its links act on the copy,
+   which the web app won't change, so it's only to look at.) Delete the
+   copy after.
+3. **`countMissingContinueLinks`** logs how many topics in each circle's
+   doc have no link, changing nothing.
+4. **`addContinueLinksToCircleDocs`** gives them their links, in every
+   circle's doc, and logs how many each got. Run it once; it's safe to run
+   again (if it runs out of time, say), as it passes over a topic that has
+   a link.
 
 A meeting whose rows were rearranged by hand may have a row that isn't a
 topic between Action Items Accountability and Action Items Recap; its
-dropdown line can be deleted by hand. After this, **↻ Update times**
-gives a dropdown to any topic added by hand without one.
+link can be deleted by hand.
 
 ## Building a doc
 

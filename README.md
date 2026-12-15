@@ -73,8 +73,8 @@ Python scripts:
 A fourth, **`circle_agendas`**, will run the circle agenda docs (see
 `circle-agendas-plan.md`): it builds each circle's agenda doc from a blank
 doc, and runs the web app that the links in an agenda doc open (so far, to add
-a meeting, add an agenda item, update a meeting's times, and bring in the
-earlier meetings' topics marked to continue); a meeting's
+a meeting, add an agenda item, update a meeting's times, and continue a
+topic at the next meeting); a meeting's
 "✉ Announce agenda" link opens an email to the circle's list in Gmail,
 announcing that its agenda is ready. It also keeps the Circle Structure (see
 above and `circle_agendas/structure.gs`).
@@ -935,7 +935,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     does it for every older row.
   - **`circle_agendas/web_app.gs`** is the web app, deployed to run as
     `admin@` for anyone with a Google account: a link in
-    an agenda doc names an action, the doc, and a meeting, and the web app
+    an agenda doc names an action, the doc, and a meeting (or a topic), and the web app
     shows a page saying what it did. It acts only on built circle agenda
     docs (and the latest preview).
   - **`circle_agendas/meetings.gs`** holds those actions: adding the
@@ -951,14 +951,13 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     action, addressed to the circle's list, announcing the agenda, with a
     link to it and its Zoom room) from the meeting's date, or adds one to a meeting that lacks it; and adding an
     agenda item just above the links, which sit above Action Items Recap.
-  - **`circle_agendas/continue_topics.gs`** carries topics over: each
-    topic ends with a "Continue at next meeting" dropdown, and each topic
-    set to Yes, in any earlier meeting, is copied (its Description, not
-    its Notes or Follow-up) to a meeting when it's added, or when its
-    "⇣ Add continued topics" or "↻ Update times" link is clicked; the
-    dropdown's line then becomes "→ Continued on …". Run by hand,
-    `addContinueDropdownsToCircleDocs` gives the topics of meetings added
-    before there was such a dropdown one each.
+  - **`circle_agendas/continue_topics.gs`** gives each topic a "→ Continue
+    at next meeting" link once the meeting after its meeting is added, and
+    is what that link does: it copies the topic's Description (not its
+    Notes or Follow-up) to the next meeting that hasn't been held yet,
+    however many meetings back the topic is, and the link becomes
+    "→ Continued on …". Run by hand, `addContinueLinksToCircleDocs` gives
+    the topics of meetings added before there were such links one each.
   - **`circle_agendas/circles.gs`** finds the circle a doc belongs to: the
     Google Group whose footer links the Drive folder (or shared drive) the
     doc is in. It reads the circle's calendar events, and its members'

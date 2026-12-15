@@ -5,15 +5,14 @@
  * shows a page saying what it did. It runs as the account that deployed it
  * (admin@), so members need no permission of their own
  * and see no "unverified app" screen; anyone signed in to a Google account
- * can use it. Each link's address names the action, the doc, and (but for
- * a new meeting) the meeting:
+ * can use it. Each link's address names the action, the doc, and the
+ * meeting or topic it acts on, if any:
  *   ?action=times&doc=<doc ID>&meeting=<meeting ID>   updates the times
  *   ?action=item&doc=<doc ID>&meeting=<meeting ID>    adds an agenda item
- *   ?action=carry&doc=<doc ID>&meeting=<meeting ID>   brings in the earlier
- *                                                     meetings' topics marked
- *                                                     to continue
- *                                                     (continue_topics.gs)
  *   ?action=meeting&doc=<doc ID>                      adds the next meeting
+ *   ?action=continue&doc=<doc ID>&topic=<topic ID>    continues a topic at
+ *                                                     the next meeting
+ *                                                     (continue_topics.gs)
  *
  * It acts only on circle agenda docs and the latest preview (isAgendaDoc).
  *
@@ -31,22 +30,22 @@
  *
  * tryUpdateTimes, tryAddItem, and tryAddMeeting (then tryFinishMeeting) run
  * the same actions on the latest preview from the editor, without the web
- * app (and tryAddContinuedTopics, in continue_topics.gs).
+ * app (and tryContinueTopic, in continue_topics.gs).
  *
  * Setup: see README.md in this folder.
  */
 
-// Each action, and the parameter naming what it acts on (a meeting's ID),
-// if any, which it's given after the doc's ID.
+// Each action, and the parameter naming what it acts on (a meeting's or
+// topic's ID), if any, which it's given after the doc's ID.
 const ACTIONS = {
   times: {run: updateTimes, param: 'meeting'},
   item: {run: addItem, param: 'meeting'},
   meeting: {run: startNewMeeting, param: null},
-  carry: {run: addContinuedTopics, param: 'meeting'},
+  continue: {run: continueTopic, param: 'topic'},
 };
 
 // The address of a link that runs action on a doc (and, for most actions,
-// on one meeting in it).
+// on one meeting in it; a topic's link adds its topic: see continueUrl).
 function actionUrl(action, docId, meetingId) {
   return webAppUrl() + '?action=' + action + '&doc=' + docId +
     (meetingId ? '&meeting=' + meetingId : '');

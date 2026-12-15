@@ -89,12 +89,11 @@ const LIST_LEVEL_STEP_PT = 0.25 * 72;
 const MEETING_TAB_TITLE_RE = /^(\d{4}-\d{2}-\d{2})(?: (\d{1,2}:\d{2} [AP]M))?$/;
 
 // A topic's title in a new meeting, and the grey lines at the bottom of a
-// topic's Description (see continue_topics.gs): the label before its
-// Continue dropdown (No or Yes); what that line becomes once the topic is
-// carried over; and, in the copy, the line linking the meeting it came
-// from.
+// topic's Description (see continue_topics.gs): the link that continues
+// it at the next meeting; what that link becomes once clicked; and, in the
+// copy, the line linking the meeting it was continued from.
 const TOPIC_TITLE = 'Topic';
-const CONTINUE_LABEL = 'Continue at next meeting: ';
+const CONTINUE_LABEL = '→ Continue at next meeting';
 const CONTINUED_ON_PREFIX = '→ Continued on ';
 const CONTINUED_FROM_PREFIX = '↩ Continued from ';
 
@@ -206,14 +205,22 @@ function calendarUrl(calendarId) {
     encodeURIComponent(base64NoPadding(calendarId));
 }
 
-// The titles of the meetings whose topics marked to continue go to the
-// meeting in the tab titled targetTitle, from a doc's tab titles: the
-// meeting tabs before it, oldest first, so their topics keep their order.
-function carrySources(titles, targetTitle) {
-  const to = meetingTabSortKey(targetTitle);
-  if (!to) return [];
-  return titles.filter(t => meetingTabSortKey(t) && meetingTabSortKey(t) < to)
-    .sort((a, b) => meetingTabSortKey(a).localeCompare(meetingTabSortKey(b)));
+// The meeting a topic in the meeting in the tab titled sourceTitle is
+// continued at, given a doc's meeting tabs ([{title, built, end}], as for
+// newMeetingPlan) and now (milliseconds since 1970): the earliest built
+// meeting after it that isn't over, however many meetings later it is.
+// {target: tab}, or {why}: 'source' (sourceTitle isn't a meeting tab's),
+// 'none' (no such meeting), or 'unreadable', with the tab, if the earliest
+// such meeting's Time or Duration can't be read, so whether it's over
+// can't be told.
+function continueTarget(tabs, sourceTitle, now) {
+  const from = meetingTabSortKey(sourceTitle);
+  if (!from) return {why: 'source'};
+  const later = tabs.filter(t => t.built && meetingTabSortKey(t.title) &&
+      meetingTabSortKey(t.title) > from && (t.end == null || t.end > now))
+    .sort((a, b) => meetingTabSortKey(a.title).localeCompare(meetingTabSortKey(b.title)));
+  if (!later.length) return {why: 'none'};
+  return later[0].end == null ? {why: 'unreadable', tab: later[0]} : {target: later[0]};
 }
 
 function dateFromDisplayText(text) {
@@ -277,11 +284,11 @@ function isAnnounceUrl(url) {
 }
 
 // Whether a line of a topic's Description is one of the grey lines at its
-// bottom (its Continue dropdown's line, or what that became), or the line
-// linking the meeting it was continued from.
+// bottom (its Continue link, or what that became), or the line linking
+// the meeting it was continued from.
 function isContinueLine(text) {
   const t = String(text || '').trim();
-  return [CONTINUE_LABEL.trim(), CONTINUED_ON_PREFIX.trim(), CONTINUED_FROM_PREFIX.trim()]
+  return [CONTINUE_LABEL, CONTINUED_ON_PREFIX.trim(), CONTINUED_FROM_PREFIX.trim()]
     .some(prefix => t.startsWith(prefix));
 }
 
@@ -338,6 +345,13 @@ function meetingTabSortKey(title) {
   const t = parseTime(m[2]);
   return m[1] + ' ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' +
     String(t % 60).padStart(2, '0');
+}
+
+// The title of the newest meeting's tab among a doc's tab titles (the
+// latest by meetingTabSortKey), or null if none is a meeting's.
+function newestMeetingTitle(titles) {
+  return titles.filter(t => meetingTabSortKey(t))
+    .sort((a, b) => meetingTabSortKey(b).localeCompare(meetingTabSortKey(a)))[0] || null;
 }
 
 // Where "+ New meeting" puts the next meeting on the calendar, event
@@ -501,6 +515,15 @@ function termEnded(date, today) {
 function topicCount(totalMinutes, otherMinutes) {
   const spare = totalMinutes - otherMinutes - MIN_CLOSING_MINUTES;
   return spare > 0 ? Math.floor(spare / TOPIC_MINUTES) : 0;
+}
+
+// The topic ID in a "→ Continue at next meeting" link's address
+// (?action=continue&doc=…&topic=…), or null if it isn't one.
+function topicIdFromUrl(url) {
+  const u = String(url || '');
+  if (!/[?&]action=continue(?:&|$)/.test(u)) return null;
+  const m = /[?&]topic=([\w-]+)/.exec(u);
+  return m ? m[1] : null;
 }
 
 // Which of a meeting's rows are topics, from each row's Description text

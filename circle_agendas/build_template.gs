@@ -76,10 +76,11 @@ const CLOSING_ROUND = {title: 'Closing Round / Check-out', kind: 'round', perAtt
   note: ' What went well? What can we improve? (Evaluate meeting, facilitation, group ' +
     'effectiveness.)'};
 // A topic, which a new meeting has as many of as fit, each TOPIC_MINUTES
-// long (agenda_rules.gs): a Presenter dropdown, a bulleted list, and a
-// "Continue at next meeting: No" dropdown (see continue_topics.gs) under
-// the title. (Its title is TOPIC_TITLE, agenda_rules.gs, which a constant here
-// can't use: another file's constants may not be set yet.)
+// long (agenda_rules.gs): a Presenter dropdown and a bulleted list under
+// the title. (Its title is TOPIC_TITLE, agenda_rules.gs, which a constant
+// here can't use: another file's constants may not be set yet.) Its
+// "→ Continue at next meeting" link comes once the meeting after it is
+// added (see continue_topics.gs).
 const TOPIC = {title: 'Topic', topic: true, followUp: true};
 // A meeting table's columns.
 // Every column has a fixed width (in points), the narrow ones with narrow
@@ -129,9 +130,6 @@ const ATTENDEES_PER_COLUMN = 4;
 const ROLES_DROPDOWN_ID = 'kix.roles';
 
 const ANNOUNCE_LABEL = '✉ Announce agenda';
-// The link that brings in the topics of earlier meetings marked to
-// continue (see continue_topics.gs).
-const CARRY_LABEL = '⇣ Add continued topics';
 // The ID of the "Presenter" choice, the default, in each meeting's
 // Presenter dropdown.
 const PRESENTER_PLACEHOLDER_ID = 'dropdownItem.presenter';
@@ -463,10 +461,9 @@ function layOut(body, docId) {
   leftover.removeFromParent();
 }
 
-// The row of links that add an item, bring in the earlier meetings' topics
-// marked to continue (see continue_topics.gs), update the times, and (if
-// details give the circle's email address and the meeting's tab) open an
-// email to the circle announcing the agenda (see announceUrl).
+// The row of links that add an item, update the times, and (if details
+// give the circle's email address and the meeting's tab) open an email to
+// the circle announcing the agenda (see announceUrl).
 function linksRow(row, docId, meetingId, details) {
   for (let c = 0; c < row.getNumCells(); c++) writeCell(row.getCell(c), [[]]);
   const announce = details && details.circleEmail && details.tabId
@@ -477,7 +474,6 @@ function linksRow(row, docId, meetingId, details) {
     : [];
   writeCell(row.getCell(COL.description), [[
     ['+ Add item', {[A.LINK_URL]: actionUrl('item', docId, meetingId)}], [LINK_GAP],
-    [CARRY_LABEL, {[A.LINK_URL]: actionUrl('carry', docId, meetingId)}], [LINK_GAP],
     ['↻ Update times', {[A.LINK_URL]: actionUrl('times', docId, meetingId)}], ...announce]]);
 }
 
@@ -570,7 +566,7 @@ function meetingTable(body, docId, details) {
       const lines = [[[item.title, BOLD], ...(item.note ? [[item.note, MUTED]] : [])]];
       if (carryOver.length) lines.push(...carryOver.map(text => [[token(item.actions)], [text]]));
       else if (item.actions) lines.push([[token(item.actions)]]);
-      if (item.topic) lines.push(...topicLines(presenters, continueDropdownId(meetingId)).slice(1));
+      if (item.topic) lines.push(...topicLines(presenters).slice(1));
       writeCell(description, lines);
     }
     const attendees = details.attendees || [];
@@ -774,15 +770,12 @@ function tokenRequest(t, tabId) {
 }
 
 // A topic's description: its title, a Presenter dropdown (if presenters,
-// its list of choices, is given), a bulleted list, and its "Continue at
-// next meeting" dropdown (continueId, its list of choices; see
-// continueRuns).
-function topicLines(presenters, continueId) {
+// its list of choices, is given), and a bulleted list.
+function topicLines(presenters) {
   return [
     [[TOPIC_TITLE, BOLD]],
     ...(presenters ? [[[token('presenter', presenters)]]] : []),
     [[token('bullet')]],
-    continueRuns(continueId),
   ];
 }
 
