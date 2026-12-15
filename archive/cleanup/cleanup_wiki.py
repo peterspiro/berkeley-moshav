@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from playwright.sync_api import sync_playwright
 
-from util.credentials import load_credentials
+from util.credentials import load_credentials, require_sheet_url
 from util.gather_utils import (
     _check_submit_errors,
     _fetch_group_detail,
@@ -46,7 +46,7 @@ from util.gather_utils import (
     screenshot,
 )
 from archive.data_import.import_groups import (
-    DEFAULT_SHEET_URL,
+    SHEET_NAME,
     _canonical_group_name,
     _group_kind,
     group_names_match,
@@ -267,7 +267,7 @@ def main(
     base_url: str,
     email: str,
     password: str,
-    sheet_url: str = DEFAULT_SHEET_URL,
+    sheet_url: str | None = None,
     dry_run: bool = False,
     circle_prefix: str | None = None,
 ):
@@ -275,7 +275,7 @@ def main(
     init_log()
     log("INFO", "start", f"base_url={base_url} dry_run={dry_run} circle={circle_prefix!r}")
 
-    csv_text = fetch_sheet(sheet_url)
+    csv_text = fetch_sheet(sheet_url or require_sheet_url(SHEET_NAME))
     circles = parse_sheet(csv_text)
     log("INFO", "parse_sheet", f"{len(circles)} circles parsed")
 
@@ -330,8 +330,8 @@ def cli():
         help="Gather base URL",
     )
     parser.add_argument(
-        "-s", "--sheet-url", default=DEFAULT_SHEET_URL,
-        help="Google Sheets URL or local CSV path",
+        "-s", "--sheet-url", default=None,
+        help="Google Sheets URL or local CSV path (default: circles in sheet_urls)",
     )
     parser.add_argument(
         "-n", "--dry-run", action="store_true",

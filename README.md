@@ -105,6 +105,11 @@ someone replying for the first time is sent the messages so far.
 other lists. The aliases are `admin@`'s, and the
 forwarding of `admin@`'s mail leaves them out (see "Admin accounts").
 
+A seventh, **`explorers_sync`**, keeps `explorers@` in step with the
+contact list spreadsheet, hourly: it adds the addresses on Explorer and
+Waitlist rows, and takes off those whose row has moved on to another
+status, without emailing them.
+
 The repo also keeps, in `archive/`, the one-off scripts that were used to
 migrate the community into Gather (members, households, groups, photos) and
 to set up the Google side, along with cleanup scripts from that migration.
@@ -273,7 +278,17 @@ A new admin needs only the first.
    - `client_secret.json`, the Google app;
    - `zoom_credentials`, the Zoom app;
    - `airtable_credentials`, the Airtable token, only if you'll run the
-     maintenance tracker's scripts (see "Airtable API" below).
+     maintenance tracker's scripts (see "Airtable API" below);
+   - `sheet_urls`, the links of the community's spreadsheets that scripts
+     read, one `name = link` a line: `contact_list` (for
+     `compare_member_lists.py`, and the archived `import_directory.py` and
+     `import_photos.py`; `explorers_sync` keeps its own copy, in a Script
+     Property), and, for the archived scripts that read them,
+     `circles` (`import_groups.py`, `cleanup_wiki.py`) and `member_roster`
+     (`sync_group_memberships_from_sheet.py`). The sheets are shared as
+     "anyone with the link can view", so a link is as good as a password to
+     them: it stays out of the repo, which is public. Each script's
+     `--sheet-url` (`-c` in `compare_member_lists.py`) gives another link.
 
    Don't make new ones in their place: regenerating the Zoom app's
    secret or the Airtable token breaks every other admin's copy. ("Once,
@@ -306,10 +321,11 @@ Their credential files are what each admin gets in step 4 above.
 - **Google APIs**: the scripts' Google app is a Desktop OAuth 2.0 client
   in the Google Cloud project **Google-Gather Integration**, and its JSON
   is `client_secret.json`. The project also has the Drive, Admin SDK
-  (Directory), Groups Settings, Google Calendar, Gmail, and Google Docs
-  APIs enabled (Gmail sends the email telling a group about its new
+  (Directory), Groups Settings, Google Calendar, Gmail, Google Docs, and
+  Cloud Identity APIs enabled (Gmail sends the email telling a group about its new
   calendar; Docs makes the maintenance tracker's start-here Doc
-  pageless). To set it up again, create a project, enable those APIs,
+  pageless; Cloud Identity lets `compare_member_lists.py` read groups as
+  a member). To set it up again, create a project, enable those APIs,
   and create the client.
 
   Google asks two things of a script before it acts. Which app is
@@ -319,8 +335,9 @@ Their credential files are what each admin gets in step 4 above.
   5), where an account allows the app to act as it, with that account's
   access and no more. The saved sign-in is the two together, so neither
   works alone: the file reaches nothing without a sign-in, and a sign-in
-  needs the app to ask for it. The account is always `admin@`, which owns
-  the group calendars; the file never chooses it.
+  needs the app to ask for it. The account is `admin@`, which owns the
+  group calendars, except for `compare_member_lists.py`, which signs in as
+  a member; the file never chooses it.
 
   The Apps Script projects don't use any of this: they're set to the
   "Default" Google Cloud project, a hidden one Google makes and manages
@@ -396,7 +413,8 @@ The admins share credentials in a 1Password vault, **Berkeley Moshav**,
 not with any one person or in email. One entry holds `admin@`'s password
 and its current set of 2-Step Verification backup codes; others hold the
 shared credential files each admin needs to run the scripts
-(`client_secret.json`, `zoom_credentials`, and `airtable_credentials`).
+(`client_secret.json`, `zoom_credentials`, `airtable_credentials`, and
+`sheet_urls`).
 When one of those is replaced, its entry is updated too.
 
 The backup codes are how an admin signs in as `admin@` (step 3 of "Each
@@ -555,6 +573,7 @@ status line as "calendar (members can view, not edit)".
 | `group_meetings/` | Apps Script project that adds Zoom rooms and guests to group calendar events, warns about overlapping meetings, and links Zoom recordings |
 | `circle_agendas/` | Apps Script project for the circle agenda docs (building them, and the web app their links run) and the Circle Structure sheet and doc |
 | `email_threads/` | Apps Script project for `thread@` and the other thread aliases: email threads sent to a whole list whose replies go only to those taking part |
+| `explorers_sync/` | Apps Script project that keeps `explorers@` in step with the contact list's Explorer and Waitlist rows |
 | `maintenance_tracker/` | The maintenance tracker: its design, the circle's guide to using it, and the parts below |
 | `maintenance_tracker/base/` | The tracker's Airtable base as files: its tables and fields, its starting rows, and the guide to setting a base up (the views, forms, and interfaces made by hand) and to using it |
 | `maintenance_tracker/apps_script/` | Apps Script project that acknowledges and follows up maintenance requests in the Airtable base, and backs it up |
@@ -744,6 +763,38 @@ status line as "calendar (members can view, not edit)".
   Gather membership, Drive permissions, and Google Group membership disagree,
   plus setup problems and anyone else with access to its Drive item
   (for every group, or one given with `-g`, like `add_new_group.py`'s `-p`).
+- **`compare_member_lists.py`** is a read-only report of every address
+  that isn't in all of the community's whole-community sources: the four
+  email lists (`all.members@`, `members-and-explorers@`, and
+  `berkeley.moshav@` and `berkeley.llc@` at urbanmoshav.org), the contact
+  list spreadsheet, and the Gather directory's adults who haven't left.
+  `members-and-explorers@` is counted as the members of `all.members@` and
+  `explorers@` together, which is what it's made of. It prints each
+  source's size, then a ✓/✗ table of those addresses, with `explorers@` as
+  a column of its own, each address's Status from the contact list
+  (Member, Explorer, ...), and its name from Gather (or else the contact
+  list), sorted by Status (in the order the statuses first appear in the
+  sheet), then name. Gmail's
+  ignored dots and "+suffix" count as the same address, and a list's member
+  that is itself a group is replaced by its members. The contact list is
+  read by its link, `contact_list` in `sheet_urls` (see "Each admin" under
+  "Setup"); `-c` gives another link, or a CSV or TSV file downloaded from
+  the sheet. Its addresses are in every column whose heading contains
+  "email". Gather is read with the login in `~/.gather` (`--no-gather`
+  leaves it out). The lists are read as a member of them (a personal Google
+  account), not as `admin@`, which can't see the urbanmoshav.org groups,
+  through the Cloud Identity Groups API, which shows a member a group's
+  members if the group's "Who can view members" setting includes them; a
+  source it can't read is reported and left out. The sign-in is saved to
+  `~/.google_member_token.json`; delete it to sign in as someone else. It
+  asks only for "See any Cloud Identity groups that you can access,
+  including group members and their emails"
+  (`cloud-identity.groups.readonly`), which can't change anything; the
+  sheet is read by its link, with no Google permission. It needs the Cloud
+  Identity API enabled in the Google Cloud project, and the project's
+  OAuth consent screen open to accounts outside the Workspace (External,
+  with the account added as a test user while the app is in Testing): an
+  Internal app refuses a personal account's sign-in.
 - **`add_group_wiki_page.py`** creates a wiki page for one group, given
   by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old
@@ -1024,6 +1075,22 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     message's headers and addresses, finding its thread, who gets a reply)
     and its wording, and builds the messages it sends, tested under Node.
 
+- **`explorers_sync/`** keeps `explorers@` in step with the contact list
+  spreadsheet, as `admin@`. See `explorers_sync/README.md` for setup, the
+  reports, and a smoke test.
+  - **`explorers_sync/explorers_sync.gs`** runs hourly. It reads the
+    contact list by its link (the `CONTACT_LIST_URL` Script Property),
+    adds to `explorers@` the addresses on Explorer and Waitlist rows, and
+    takes off members whose address the sheet lists only as Renting,
+    Member, or Member & Consultant; anyone the sheet doesn't list, and the
+    group's owners and managers, are left alone. It uses the Directory
+    API, which doesn't email the people added or taken off. It emails
+    `group-sync-alerts@` what it changed, any Status that isn't one of
+    those five, and, instead of making them, more than 10 changes at once.
+  - **`explorers_sync/explorers_rules.gs`** holds its rules (reading the
+    sheet, who to add and take off) and its report's wording, tested under
+    Node.
+
 - **`maintenance_tracker/apps_script/`** looks after the maintenance
   tracker's Airtable base. See `maintenance_tracker/apps_script/README.md`
   for deployment and the Script Properties it reads.
@@ -1062,7 +1129,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
 - **`gdrive_config.py`**: Gather's `/gdrive/config` page, Shared Drive folder
   lookup and creation, and folder naming
 - **`google_group_utils.py`**: Google sign-in, group naming and addresses,
-  and Directory and Groups Settings API helpers
+  matching addresses as Gmail does, and Directory and Groups Settings API helpers
 - **`google_group_footer.py`**: reading and writing the auto-managed footer
   links
 - **`hierarchy_wiki.py`**: reading the old Circle Structure wiki page (for
@@ -1089,8 +1156,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
 - **`zoom_conflicts.py`**: the meetings `group_meetings` checks for
   overlaps, and which would clash with a room's under each Zoom user (for
   `move_zoom_room.py`)
-- **`credentials.py`**: reading `~/.gather`, `zoom_credentials`, and the
-  Airtable token
+- **`credentials.py`**: reading `~/.gather`, `zoom_credentials`, the
+  Airtable token, and the spreadsheet links in `sheet_urls`
 - **`airtable.py`**: Airtable's API: a base's tables and fields, and its
   records, with notes on what the API can't do
 - **`maintenance_people.py`**: the maintenance tracker's People rows from
@@ -1194,6 +1261,7 @@ python -m pytest
 
 The tests of `group_meetings/event_rules.gs`,
 `group_meetings/recording_rules.gs`, `circle_agendas/agenda_rules.gs`,
-and the `maintenance_tracker/apps_script` and `email_threads` projects run
+and the `maintenance_tracker/apps_script`, `email_threads`, and
+`explorers_sync` projects run
 them under Node, and
 are skipped if `node` isn't installed.

@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from playwright.sync_api import sync_playwright
 
-from util.credentials import load_credentials
+from util.credentials import load_credentials, require_sheet_url
 from util.gather_utils import (
     GatherGroup,
     GatherUser,
@@ -47,10 +47,8 @@ from util.gather_utils import (
 )
 
 
-DEFAULT_SHEET_URL = (
-    "https://docs.google.com/spreadsheets/d/"
-    "12f7D5JEnCuc5rsQavVQLftEoQVC8jCgpdGnqH3yrkRk/edit?gid=2035578656#gid=2035578656"
-)
+# The sheet's link, named in the repo's sheet_urls file (see README.md).
+SHEET_NAME = "member_roster"
 
 _LOG_FILE = Path("debug/memberships_log.csv")
 _SCREENSHOT_DIR = Path("debug/memberships_screenshots")
@@ -415,8 +413,8 @@ def cli():
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
-        "-s", "--sheet-url", default=DEFAULT_SHEET_URL,
-        help="Google Sheets URL or local file path",
+        "-s", "--sheet-url", default=None,
+        help="Google Sheets URL or local file path (default: member_roster in sheet_urls)",
     )
     parser.add_argument(
         "-u", "--base-url", default="https://berkeley-moshav.gather.coop",
@@ -437,7 +435,7 @@ def cli():
     args = parser.parse_args()
 
     email, password = load_credentials()
-    main(args.sheet_url, args.base_url, email, password, args.dry_run, args.remove, args.member)
+    main(args.sheet_url or require_sheet_url(SHEET_NAME), args.base_url, email, password, args.dry_run, args.remove, args.member)
 
 
 if __name__ == "__main__":
