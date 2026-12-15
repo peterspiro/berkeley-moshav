@@ -157,6 +157,11 @@ class TestSyncReport:
         assert "row 7: (blank): kit@example.org" in got["body"]
 
 
+def test_csv_export_url_without_gid_is_the_first_tab():
+    assert js("csvExportUrl(u)", u="https://docs.google.com/spreadsheets/d/ABC/edit?usp=sharing") == \
+        "https://docs.google.com/spreadsheets/d/ABC/export?format=csv"
+
+
 def test_csv_export_url():
     assert js("csvExportUrl(u)", u="https://docs.google.com/spreadsheets/d/ABC/edit#gid=42") == \
         "https://docs.google.com/spreadsheets/d/ABC/export?format=csv&gid=42"

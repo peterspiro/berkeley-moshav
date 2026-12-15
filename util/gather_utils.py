@@ -611,7 +611,8 @@ def _bounded_close(close, profile_dir: str):
 
 def to_csv_export_url(url: str, fmt: str = "csv") -> str:
     """Convert a Google Sheets edit URL to an export URL, CSV by default
-    (fmt="tsv" for TSV).
+    (fmt="tsv" for TSV): of the tab its gid names, or else of the first
+    tab (not gid 0, which a sheet may no longer have).
 
     URLs that already contain /export? (e.g. ?format=tsv or ?format=csv) are
     returned unchanged so their format and gid parameters are preserved.
@@ -623,10 +624,9 @@ def to_csv_export_url(url: str, fmt: str = "csv") -> str:
         return url
     sheet_id = m.group(1)
     gid_m = re.search(r"[#&?]gid=(\d+)", url)
-    gid = gid_m.group(1) if gid_m else "0"
     return (
         f"https://docs.google.com/spreadsheets/d/{sheet_id}"
-        f"/export?format={fmt}&gid={gid}"
+        f"/export?format={fmt}" + (f"&gid={gid_m.group(1)}" if gid_m else "")
     )
 
 

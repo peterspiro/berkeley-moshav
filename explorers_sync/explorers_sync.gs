@@ -42,7 +42,13 @@ function fetchContactRows_() {
   const response = UrlFetchApp.fetch(csvExportUrl(url), { muteHttpExceptions: true });
   const code = response.getResponseCode();
   const text = response.getContentText('UTF-8');
-  if (code !== 200) throw new Error(`Reading the contact list gave HTTP ${code}.`);
+  if (code !== 200) {
+    // The link stays out of the email, but the log shows what was asked for.
+    console.log(`HTTP ${code} from ${csvExportUrl(url)}: ${text.slice(0, 500)}`);
+    throw new Error(`Reading the contact list gave HTTP ${code}. Check the ${URL_PROPERTY} ` +
+      'Script Property: it should be the sheet\'s link, with nothing before or after it. ' +
+      'The log of this run (Executions) shows the link it read and Google\'s answer.');
+  }
   if (/^\s*</.test(text)) {
     throw new Error('The contact list\'s link gave a web page, not the sheet: is it still ' +
       'shared as "anyone with the link can view"?');

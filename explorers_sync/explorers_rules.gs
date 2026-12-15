@@ -59,8 +59,10 @@ function contactListEntries(rows) {
 }
 
 /**
- * The CSV export link of a Google Sheets link (its first tab, or the one
- * its gid names). An export link in another format (such as the TSV one
+ * The CSV export link of a Google Sheets link: of the tab its gid names,
+ * or else of the first tab (which needn't be gid 0: that's only the
+ * first tab a sheet was made with, and asking for a gid the sheet doesn't
+ * have gives HTTP 400). An export link in another format (such as the TSV one
  * the archived Python scripts used) is changed to CSV; a link that isn't
  * a Sheets link is kept.
  */
@@ -69,7 +71,7 @@ function csvExportUrl(url) {
   const id = url.match(/spreadsheets\/d\/([^/?#\s]+)/);
   if (!id) return url;
   const gid = url.match(/[#&?]gid=(\d+)/);
-  return `https://docs.google.com/spreadsheets/d/${id[1]}/export?format=csv&gid=${gid ? gid[1] : '0'}`;
+  return `https://docs.google.com/spreadsheets/d/${id[1]}/export?format=csv${gid ? `&gid=${gid[1]}` : ''}`;
 }
 
 function isEmailHeading(heading) {
