@@ -1,67 +1,103 @@
 /**
  * Continue Topics
  *
- * Each topic in a meeting ends with a grey "→ Continue at next meeting"
- * link (CONTINUE_LABEL), which runs the web app's continue action
- * (continueTopic): it copies the topic's Description to the next meeting
- * that hasn't been held yet (see continueTarget, agenda_rules.gs), however
- * many meetings back the topic is, and the link becomes "→ Continued on
- * Sat Dec 27", linking that meeting's tab, so it can't be clicked twice.
- * The copy has a "↩ Continued from Dec 6" line under its title, linking
- * the meeting it came from, and a Continue link of its own; its Notes and
- * Follow-up start empty (Follow-up items already reach the next meeting's
- * Action Items Accountability).
+ * Each topic in a meeting ends with a grey "Continue at next meeting:"
+ * line and a dropdown, No or Yes (CONTINUE_LABEL). Setting it to Yes, as
+ * in the meeting, marks the topic to be carried over to the next meeting:
+ * carryContinuedTopics copies each topic marked Yes, in any meeting before
+ * a meeting, to that meeting, when it's added ("+ New meeting"), or when
+ * its "⇣ Add continued topics" or "↻ Update times" link is clicked (for a
+ * topic marked once the meeting was already added, or from further back).
+ * A topic carried over loses its dropdown: its line becomes "→ Continued
+ * on Sat Dec 27", linking the meeting it went to, so it's carried over
+ * only once. The copy has a "↩ Continued from Dec 6" line under its title,
+ * linking the meeting it came from, and a dropdown of its own, set to No;
+ * its Notes and Follow-up start empty (Follow-up items already reach the
+ * next meeting's Action Items Accountability).
  *
- * A topic's link carries an ID of its own, not its meeting's
- * (?action=continue&doc=<doc ID>&topic=<topic ID>), so it isn't mistaken
- * for the meeting's links row (found by its meeting ID), and it keeps
- * working once its meeting is over and that row is gone.
+ * A dropdown's choice can be read only through the Docs API, and a topic
+ * copied only through DocumentApp, so a topic is found by its meeting's
+ * tab and its row in the meeting's table, which both see alike.
  *
- * The topics of meetings added before there were such links get one from
- * addContinueLinksToCircleDocs, run once by hand (countMissingContinueLinks
- * says first how many each doc would get; tryAddContinueLinksOnCopy tries
- * it on a copy of a circle's doc), or, one meeting at a time, from
- * "↻ Update times". tryContinueTopic and tryAddContinueLinks try them on
- * the latest preview. See "Continuing a topic" in README.md.
+ * Each meeting's tab has its own list of the dropdown's choices
+ * (continueDropdownId), as each tab's dropdowns need.
+ *
+ * The topics of meetings added before there were such dropdowns get one
+ * from addContinueDropdownsToCircleDocs, run once by hand
+ * (countMissingContinueDropdowns says first how many each doc would get;
+ * tryAddContinueDropdownsOnCopy tries it on a copy of a circle's doc), or,
+ * one meeting at a time, from "↻ Update times". tryAddContinuedTopics and
+ * tryAddContinueDropdowns try them on the latest preview. See "Continuing
+ * a topic" in README.md.
  */
 
-// Gives each topic (see topicRowIndices) in each meeting in a doc that has
-// no "→ Continue at next meeting" link, or "→ Continued on …" line, a
-// link; with dryRun, changes nothing. Returns how many it gave (or would
-// give) one.
-function addContinueLinks(docId, dryRun) {
+// The IDs of the dropdown's two choices.
+const CONTINUE_NO_ID = 'dropdownItem.no';
+const CONTINUE_YES_ID = 'dropdownItem.yes';
+
+// Gives each topic (see topicRowIndices) in each meeting in a doc (or only
+// in the tab onlyTabId) that has neither a "Continue at next meeting"
+// dropdown nor a "→ Continued on …" line a dropdown, set to No; with
+// dryRun, changes nothing. Returns how many it gave (or would give) one.
+function addContinueDropdowns(docId, onlyTabId, dryRun) {
+  // Each tab's list of the dropdown's choices, or the ID of a new one.
+  const ids = {};
+  const lacking = {};
+  for (const t of apiDoc(docId, {includeTabsContent: true}).tabs) {
+    const tabId = t.tabProperties.tabId;
+    ids[tabId] = continueDropdownIdIn(t.documentTab.dropdownDefinitions);
+    if (!ids[tabId]) {
+      ids[tabId] = continueDropdownId(newMeetingId());
+      lacking[tabId] = true;
+    }
+  }
   const doc = DocumentApp.openById(docId);
+  const changed = [];
   let added = 0;
   for (const tab of allTabs(doc)) {
+    const tabId = tab.getId();
+    if ((onlyTabId && tabId !== onlyTabId) || !ids[tabId]) continue;
     const table = meetingTableIn(tab.asDocumentTab().getBody());
-    if (table) added += addContinueLinksToTable(table, docId, dryRun);
+    const n = table ? addContinueDropdownsToTable(table, ids[tabId], dryRun) : 0;
+    if (n) {
+      added += n;
+      changed.push(tabId);
+    }
   }
-  if (added && !dryRun) doc.saveAndClose();
+  if (!added || dryRun) return added;
+  doc.saveAndClose();
+  for (const tabId of changed) {
+    if (lacking[tabId]) {
+      Docs.Documents.batchUpdate({requests: [continueDropdownRequest(ids[tabId], tabId)]}, docId);
+    }
+    replaceTokens(docId, tabId);
+  }
   return added;
 }
 
 // Run once by hand, in the editor, after deploying the web app's new
-// version: gives the topics in every circle's doc their "→ Continue at
-// next meeting" links (see addContinueLinks), and logs how many each doc
-// got. Safe to run again (if it runs out of time, say): a topic that has
-// a link is passed over.
-function addContinueLinksToCircleDocs() {
+// version: gives the topics in every circle's doc their "Continue at next
+// meeting" dropdowns (see addContinueDropdowns), and logs how many each
+// doc's got. Safe to run again (if it runs out of time, say): a topic that
+// has one is passed over.
+function addContinueDropdownsToCircleDocs() {
   let total = 0;
   for (const file of builtCircleDocs()) {
     try {
-      const added = addContinueLinks(file.id);
+      const added = addContinueDropdowns(file.id);
       total += added;
-      if (added) Logger.log(file.name + ': gave ' + added + ' topics a link');
+      if (added) Logger.log(file.name + ': gave ' + added + ' topics a dropdown');
     } catch (e) {
-      Logger.log(file.name + ': couldn\'t add links: ' + e.message);
+      Logger.log(file.name + ': couldn\'t add dropdowns: ' + e.message);
     }
   }
-  Logger.log('Gave ' + total + ' topics in all a link.');
+  Logger.log('Gave ' + total + ' topics in all a dropdown.');
 }
 
-// addContinueLinks, in one meeting's table (in a doc that DocumentApp has
-// open, which the caller saves).
-function addContinueLinksToTable(table, docId, dryRun) {
+// addContinueDropdowns, in one meeting's table (in a doc DocumentApp has
+// open, which the caller saves; it then replaces the tokens), with the
+// dropdown's list of choices continueId.
+function addContinueDropdownsToTable(table, continueId, dryRun) {
   const links = linksRowIndex(table);
   const closing = table.getNumRows() - 2;
   const texts = [];
@@ -72,14 +108,62 @@ function addContinueLinksToTable(table, docId, dryRun) {
   let added = 0;
   for (const i of topicRowIndices(texts)) {
     const cell = table.getCell(MEETING_HEADER_ROWS + i, COL.description);
-    if (continueLinkIn(cell) ||
-        cell.getText().split('\n').some(l => l.trim().startsWith(CONTINUED_ON_PREFIX.trim()))) {
-      continue;
-    }
+    if (hasContinueLine(cell)) continue;
     added++;
-    if (!dryRun) writeRuns(cell.appendParagraph(''), continueRuns(docId, newTopicId()));
+    if (!dryRun) writeRuns(cell.appendParagraph(''), continueRuns(continueId));
   }
   return added;
+}
+
+// The web app's "⇣ Add continued topics" action: brings in the topics
+// marked to continue in the meetings before this one (see
+// carryContinuedTopics).
+function addContinuedTopics(docId, meetingId) {
+  const found = findMeeting(DocumentApp.openById(docId), meetingId);
+  if (!found) return notFound();
+  const result = carryContinuedTopics(docId, found.tabId);
+  if (!result.carried) {
+    return {done: false, title: 'No topics to add', messages: [
+      'No topic in an earlier meeting has "' + CONTINUE_LABEL.trim() + '" set to Yes. ' +
+      'Set it to Yes on each topic to continue, and click "' + CARRY_LABEL + '" again.',
+      ...result.messages]};
+  }
+  return {done: true, title: result.carried === 1 ? 'Topic added' : 'Topics added',
+    messages: result.messages};
+}
+
+// Whether a Docs API table cell's "Continue at next meeting" dropdown is
+// set to Yes.
+function apiMarkedToContinue(cell) {
+  let yes = false;
+  walkParagraphs(cell.content, para => {
+    for (const pe of para.elements || []) {
+      const props = pe.dropdown && pe.dropdown.dropdownProperties;
+      if (props && isContinueDropdownId(props.dropdownDefinitionId) &&
+          (props.selectedOptionId === CONTINUE_YES_ID || props.displayValue === 'Yes')) {
+        yes = true;
+      }
+    }
+  });
+  return yes;
+}
+
+// The meeting table in a tab's Docs API content (as meetingTableIn finds
+// it with DocumentApp: the first with a meeting's links, or with the
+// column headings), or null.
+function apiMeetingTable(content) {
+  for (const se of content || []) {
+    if (!se.table) continue;
+    if (apiMeetingId(se)) return se;
+    const rows = se.table.tableRows || [];
+    const cells = rows.length > MEETING_HEADER_ROWS
+      ? rows[MEETING_HEADER_ROWS - 1].tableCells : [];
+    if (cells.length > COL.notes &&
+        apiCellText(cells[COL.description]).trim() === MEETING_HEADINGS[COL.description]) {
+      return se;
+    }
+  }
+  return null;
 }
 
 // The Presenter dropdown in a Docs API table cell: {index, name}, the
@@ -103,49 +187,152 @@ function apiPresenter(cell, definitions) {
   return null;
 }
 
-// The cells, in the tables in a tab's Docs API content, that hold a
-// "→ Continue at next meeting" link: [{topicId, cell}].
-function apiTopicCells(content) {
-  const found = [];
-  for (const se of content || []) {
-    if (!se.table) continue;
-    for (const row of se.table.tableRows) {
-      for (const cell of row.tableCells) {
-        let topicId = null;
-        walkParagraphs(cell.content, para => {
-          for (const pe of para.elements || []) {
-            const link = pe.textRun && pe.textRun.textStyle.link;
-            if (!topicId && link) topicId = topicIdFromUrl(link.url);
-          }
-        });
-        if (topicId) found.push({topicId, cell});
-      }
-    }
+// Copies each topic marked to continue (its dropdown set to Yes) in the
+// meetings before the one in the tab targetTabId (see carrySources), oldest
+// first, to that meeting: each in place of its first topic that no one has
+// used (see isUnusedTopic, with no Presenter chosen), or, if it has none
+// left, just above its links (see newItemIndex). A copy keeps the
+// Description (but for its grey lines, which it gets anew; see
+// copyDescription) and the duration; its Presenter dropdown becomes this
+// meeting's, showing the same name (or "Presenter", with the name after it,
+// if the name isn't among its choices). Then updates the meeting's times,
+// and turns each topic's dropdown line into "→ Continued on …".
+// Returns {carried, messages}: how many it copied, and what it did.
+function carryContinuedTopics(docId, targetTabId) {
+  const api = apiDoc(docId, {includeTabsContent: true});
+  const tabOf = tabId => api.tabs.find(t => t.tabProperties.tabId === tabId);
+  const meetings = apiMeetingTabs(api.tabs);
+  const target = meetings.find(m => m.tabId === targetTabId);
+  if (!target) return {carried: 0, messages: ['This meeting\'s tab isn\'t titled with its date.']};
+  const sources = [];
+  for (const title of carrySources(meetings.map(m => m.title), target.title)) {
+    const tab = tabOf(meetings.find(m => m.title === title).tabId);
+    const table = apiMeetingTable(tab.documentTab.body.content);
+    if (!table) continue;
+    table.table.tableRows.forEach((row, r) => {
+      const cell = row.tableCells[COL.description];
+      if (r < MEETING_HEADER_ROWS || !cell || !apiMarkedToContinue(cell)) return;
+      sources.push({tabId: tab.tabProperties.tabId, title, row: r,
+        presenter: apiPresenter(cell, tab.documentTab.dropdownDefinitions)});
+    });
   }
-  return found;
-}
+  if (!sources.length) return {carried: 0, messages: []};
 
-// The "→ Continue at next meeting" link in a cell: {index, topicId}, the
-// index of the paragraph it's in, and its topic's ID; or null.
-function continueLinkIn(cell) {
-  for (let i = 0; i < cell.getNumChildren(); i++) {
-    const el = cell.getChild(i);
-    const type = el.getType();
-    if (type !== DocumentApp.ElementType.PARAGRAPH && type !== DocumentApp.ElementType.LIST_ITEM) {
+  const targetTab = tabOf(targetTabId);
+  const targetApiTable = apiMeetingTable(targetTab.documentTab.body.content);
+  if (!targetApiTable) return {carried: 0, messages: ['This meeting\'s table wasn\'t found.']};
+  const meetingId = apiMeetingId(targetApiTable);
+  const definitions = targetTab.documentTab.dropdownDefinitions || {};
+  const presenterId = meetingId ? presenterDropdownId(meetingId) : null;
+  const presenterList = presenterId ? definitions[presenterId] : undefined;
+  const continueId = continueDropdownIdIn(definitions) || continueDropdownId(newMeetingId());
+  // The rows whose topic has a Presenter chosen, so is in use.
+  const presenterChosen = new Set();
+  targetApiTable.table.tableRows.forEach((row, r) => {
+    const cell = row.tableCells[COL.description];
+    if (cell && (apiPresenter(cell, definitions) || {}).name) presenterChosen.add(r);
+  });
+
+  const doc = DocumentApp.openById(docId);
+  const table = meetingTableIn(doc.getTab(targetTabId).asDocumentTab().getBody());
+  if (!table) return {carried: 0, messages: ['This meeting\'s table wasn\'t found.']};
+  const messages = [];
+  const carried = [];
+  // Rows taken by a copy, which mustn't be taken again. (A copy put in
+  // place of a topic doesn't move the rows; one put above the links moves
+  // only the rows below, none of which is a topic.)
+  const taken = new Set();
+  for (const source of sources) {
+    const sourceTable = meetingTableIn(doc.getTab(source.tabId).asDocumentTab().getBody());
+    const from = sourceTable && source.row < sourceTable.getNumRows() &&
+      sourceTable.getRow(source.row).getNumCells() > COL.description
+      ? sourceTable.getCell(source.row, COL.description) : null;
+    if (!from || !hasContinueLine(from)) {
+      messages.push('A topic in the meeting on ' + formatShortDate(meetingTabDate(source.title)) +
+        ' was changed while this ran, so it wasn\'t brought in. Click "' + CARRY_LABEL +
+        '" again.');
       continue;
     }
-    const text = el.editAsText();
-    for (const at of text.getTextAttributeIndices()) {
-      const topicId = topicIdFromUrl(text.getLinkUrl(at));
-      if (topicId) return {index: i, topicId};
+    let at = -1;
+    for (let r = MEETING_HEADER_ROWS; r < table.getNumRows() && at < 0; r++) {
+      const row = table.getRow(r);
+      if (taken.has(r) || presenterChosen.has(r) || row.getNumCells() <= COL.notes) continue;
+      const description = row.getCell(COL.description);
+      if (!hasContinueLine(description)) continue;
+      const other = [COL.notes, COL.followUp].filter(c => c < row.getNumCells())
+        .map(c => row.getCell(c).getText()).join('');
+      if (isUnusedTopic(description.getText().split('\n'), other)) at = r;
     }
+    const replaced = at >= 0;
+    if (replaced) table.removeRow(at);
+    else at = newItemIndex(table);
+    taken.add(at);
+
+    const minutes = sourceTable.getCell(source.row, COL.duration).getText().trim();
+    const columns = table.getRow(0).getNumCells();
+    const row = table.insertTableRow(at);
+    for (let c = 0; c < columns; c++) row.appendTableCell();
+    for (let c = 0; c < columns; c++) writeCell(row.getCell(c), [[]]);
+    writeCell(row.getCell(COL.duration), [[[minutes || String(NEW_ITEM_MINUTES), MUTED]]]);
+    padRow(row);
+    copyDescription(from, row.getCell(COL.description), {
+      presenterIndex: source.presenter ? source.presenter.index : -1,
+      presenterRuns: presenterRuns(source.presenter, presenterId, presenterList),
+      fromRuns: [[CONTINUED_FROM_PREFIX + formatShortDate(meetingTabDate(source.title)),
+        {...continueStyle(), [A.LINK_URL]: tabUrl(docId, source.tabId)}]],
+      continueRuns: continueRuns(continueId),
+    });
+    writeCell(row.getCell(COL.notes), [[[token('bullet')]]]);
+    if (columns > COL.followUp) writeCell(row.getCell(COL.followUp), [[[token('bullet')]]]);
+    shadeFollowUp(table, at);
+    carried.push(source);
+    messages.push('Added "' + itemTitle(table, at) + '", from the meeting on ' +
+      formatShortDate(meetingTabDate(source.title)) + ', ' +
+      (replaced ? 'in place of an empty topic.' : 'just above the links.'));
   }
-  return null;
+  if (!carried.length) return {carried: 0, messages};
+  messages.push(...recalculate(table));
+  doc.saveAndClose();
+
+  if (!definitions[continueId]) {
+    Docs.Documents.batchUpdate({requests: [continueDropdownRequest(continueId, targetTabId)]},
+      docId);
+  }
+  replaceTokens(docId, targetTabId);
+  fixCopiedDropdowns(docId, targetTabId, [...taken], presenterId);
+  markContinued(docId, carried, targetTabId, meetingTabDate(target.title));
+  if (meetingId) alignListIndents(docId, meetingId, targetTabId);
+  return {carried: carried.length, messages};
 }
 
-// The runs of a topic's "→ Continue at next meeting" link, in a doc.
-function continueRuns(docId, topicId) {
-  return [[CONTINUE_LABEL, {...continueStyle(), [A.LINK_URL]: continueUrl(docId, topicId)}]];
+// The ID of a meeting's "Continue at next meeting" dropdown's list of
+// choices (see continueDropdownRequest), in its tab.
+function continueDropdownId(meetingId) {
+  return 'kix.c' + meetingId;
+}
+
+// The ID of the "Continue at next meeting" dropdown's list of choices in a
+// tab's dropdown definitions (from the Docs API), or null if it has none.
+function continueDropdownIdIn(definitions) {
+  return Object.keys(definitions || {}).find(isContinueDropdownId) || null;
+}
+
+// The request that creates a tab's "Continue at next meeting" dropdown's
+// list of choices: No, the default, and Yes.
+function continueDropdownRequest(id, tabId) {
+  return {createDropdownDefinition: {tabId, dropdownDefinition: {
+    dropdownDefinitionId: id,
+    dropdownDefinitionProperties: {title: 'Continue at next meeting', options: [
+      {optionId: CONTINUE_NO_ID, displayValue: 'No'},
+      {optionId: CONTINUE_YES_ID, displayValue: 'Yes'},
+    ]},
+  }}};
+}
+
+// The runs of a topic's "Continue at next meeting: No" line, its dropdown
+// (with the list of choices continueId) as a token.
+function continueRuns(continueId) {
+  return [[CONTINUE_LABEL, continueStyle()], [token('dropdown', continueId, CONTINUE_NO_ID)]];
 }
 
 // The style of the grey lines at the bottom of a topic's Description.
@@ -153,131 +340,14 @@ function continueStyle() {
   return {...MUTED, [A.BOLD]: false};
 }
 
-// What the web app's continue action does: copies the topic whose
-// "→ Continue at next meeting" link has topicId to the next meeting that
-// hasn't been held (see continueTarget): in place of its first topic that
-// no one has used (see isUnusedTopic, with no Presenter chosen), or, if
-// it has none, just above its links (see newItemIndex). The copy keeps
-// the Description (but for its grey lines, which it gets anew) and the
-// duration; its Presenter dropdown becomes the next meeting's, showing the
-// same name (or "Presenter", with the name after it, if the name isn't
-// among its choices). Then updates the next meeting's times, and turns the
-// link into "→ Continued on …".
-function continueTopic(docId, topicId) {
-  const api = apiDoc(docId, {includeTabsContent: true});
-  let source = null;
-  for (const tab of api.tabs) {
-    const found = apiTopicCells(tab.documentTab.body.content).find(c => c.topicId === topicId);
-    if (found) {
-      source = {tab, cell: found.cell};
-      break;
-    }
-  }
-  if (!source) return topicNotFound();
-  const sourceTitle = source.tab.tabProperties.title;
-  const plan = continueTarget(apiMeetingTabs(api.tabs), sourceTitle, Date.now());
-  if (plan.why) {
-    return {done: false, title: plan.why === 'none' ? 'No next meeting yet' : 'Not continued',
-      messages: [{
-      source: 'This topic\'s tab, titled ' + sourceTitle + ', isn\'t titled with its ' +
-        'meeting\'s date, so which meeting comes next can\'t be told.',
-      none: 'There\'s no meeting after this one that hasn\'t been held yet. Add the next ' +
-        'meeting with "+ New meeting", at the top of the ' + MAIN_TAB_TITLE + ' tab, and ' +
-        'click "' + CONTINUE_LABEL + '" again.',
-      unreadable: 'The Time or Duration at the top of the tab titled ' +
-        (plan.tab && plan.tab.title) + ' can\'t be read, so it isn\'t clear whether that ' +
-        'meeting is over. Correct them, and click "' + CONTINUE_LABEL + '" again.',
-    }[plan.why]]};
-  }
-  const targetTabId = plan.target.tabId;
-  const targetTab = api.tabs.find(t => t.tabProperties.tabId === targetTabId);
-  const targetContent = targetTab.documentTab.body.content || [];
-  const targetApiTable = targetContent.find(se => se.table && apiMeetingId(se));
-  const meetingId = targetApiTable ? apiMeetingId(targetApiTable) : null;
-  if (!meetingId) {
-    return {done: false, title: 'Not continued', messages: [
-      'The meeting in the tab titled ' + plan.target.title + ' has lost its row of links ' +
-      '("+ Add item" …), so the topic can\'t be added to it.']};
-  }
-  const definitions = targetTab.documentTab.dropdownDefinitions || {};
-  const presenterId = presenterDropdownId(meetingId);
-  const presenter = apiPresenter(source.cell, source.tab.documentTab.dropdownDefinitions);
-  const presenterChosen = new Set(apiTopicCells([targetApiTable])
-    .filter(c => (apiPresenter(c.cell, definitions) || {}).name).map(c => c.topicId));
-
-  const doc = DocumentApp.openById(docId);
-  const from = findTopic(doc, topicId);
-  const table = meetingTableIn(doc.getTab(targetTabId).asDocumentTab().getBody());
-  if (!from || !table) return topicNotFound();
-
-  // Where the copy goes: in place of the first unused topic, if any.
-  let at = -1;
-  for (let r = MEETING_HEADER_ROWS; r < table.getNumRows() && at < 0; r++) {
-    const row = table.getRow(r);
-    if (row.getNumCells() <= COL.notes) continue;
-    const link = continueLinkIn(row.getCell(COL.description));
-    if (!link || presenterChosen.has(link.topicId)) continue;
-    const other = [COL.notes, COL.followUp].filter(c => c < row.getNumCells())
-      .map(c => row.getCell(c).getText()).join('');
-    if (isUnusedTopic(row.getCell(COL.description).getText().split('\n'), other)) at = r;
-  }
-  const replaced = at >= 0;
-  if (replaced) table.removeRow(at);
-  else at = newItemIndex(table);
-
-  const minutes = from.table.getCell(from.row, COL.duration).getText().trim();
-  const newId = newTopicId();
-  const columns = table.getRow(0).getNumCells();
-  const row = table.insertTableRow(at);
-  for (let c = 0; c < columns; c++) row.appendTableCell();
-  for (let c = 0; c < columns; c++) writeCell(row.getCell(c), [[]]);
-  writeCell(row.getCell(COL.duration), [[[minutes || String(NEW_ITEM_MINUTES), MUTED]]]);
-  padRow(row);
-  copyDescription(from.cell, row.getCell(COL.description), {
-    presenterIndex: presenter ? presenter.index : -1,
-    presenterRuns: presenterRuns(presenter, presenterId, definitions[presenterId]),
-    fromRuns: [[CONTINUED_FROM_PREFIX + formatShortDate(meetingTabDate(sourceTitle)),
-      {...continueStyle(), [A.LINK_URL]: tabUrl(docId, source.tab.tabProperties.tabId)}]],
-    linkRuns: continueRuns(docId, newId),
-  });
-  writeCell(row.getCell(COL.notes), [[[token('bullet')]]]);
-  if (columns > COL.followUp) writeCell(row.getCell(COL.followUp), [[[token('bullet')]]]);
-  shadeFollowUp(table, at);
-  const title = itemTitle(table, at);
-
-  const targetDate = meetingTabDate(plan.target.title);
-  const linkEl = from.cell.getChild(from.linkIndex);
-  writeRuns(linkEl.getType() === DocumentApp.ElementType.LIST_ITEM
-    ? linkEl.asListItem() : linkEl.asParagraph(), [[
-    CONTINUED_ON_PREFIX + formatShortDate(targetDate, true),
-    {...continueStyle(), [A.LINK_URL]: tabUrl(docId, targetTabId)}]]);
-
-  const messages = recalculate(table);
-  doc.saveAndClose();
-  replaceTokens(docId, targetTabId);
-  fixCopiedDropdowns(docId, targetTabId, newId, presenterId);
-  alignListIndents(docId, meetingId, targetTabId);
-  return {done: true, title: 'Topic continued', messages: [
-    'Added "' + title + '" to the meeting on ' + formatShortDate(targetDate, true) +
-    ' (the tab titled ' + plan.target.title + '), ' +
-    (replaced ? 'in place of its first empty topic.' : 'just above its links.') +
-    ' Its link here now reads "' + CONTINUED_ON_PREFIX + formatShortDate(targetDate, true) + '".',
-    ...messages]};
-}
-
-// The address of a topic's "→ Continue at next meeting" link.
-function continueUrl(docId, topicId) {
-  return actionUrl('continue', docId) + '&topic=' + topicId;
-}
-
 // Copies a topic's Description cell (from) into a new one (to): each
 // paragraph, list item, and table, but for its grey lines
 // (isContinueLine); with the Presenter's paragraph (parts.presenterIndex),
 // if it holds nothing but the dropdown, replaced by parts.presenterRuns
 // (or left out, if null); then parts.fromRuns, under the first thing
-// copied (the title); and parts.linkRuns at the end. A Presenter dropdown
-// that shares its paragraph is copied as it is (fixCopiedDropdowns then
-// replaces it).
+// copied (the title); and parts.continueRuns at the end. A Presenter
+// dropdown that shares its paragraph is copied as it is
+// (fixCopiedDropdowns then replaces it).
 function copyDescription(from, to, parts) {
   const T = DocumentApp.ElementType;
   to.setText('');
@@ -305,70 +375,59 @@ function copyDescription(from, to, parts) {
     }
   }
   if (!fromAdded) add(parts.fromRuns);
-  add(parts.linkRuns);
+  add(parts.continueRuns);
   leftover.removeFromParent();
 }
 
 // Run from the editor: logs, for each circle's doc, how many topics
-// addContinueLinksToCircleDocs would give a link, changing nothing.
-function countMissingContinueLinks() {
+// addContinueDropdownsToCircleDocs would give a dropdown, changing nothing.
+function countMissingContinueDropdowns() {
   let total = 0;
   for (const file of builtCircleDocs()) {
     try {
-      const missing = addContinueLinks(file.id, true);
+      const missing = addContinueDropdowns(file.id, null, true);
       total += missing;
       Logger.log(file.name + ': ' + missing);
     } catch (e) {
       Logger.log(file.name + ': couldn\'t be read: ' + e.message);
     }
   }
-  Logger.log('In all: ' + total + ' topics without a link.');
+  Logger.log('In all: ' + total + ' topics without a dropdown.');
 }
 
-// The topic whose "→ Continue at next meeting" link has topicId, in any
-// tab: {table, row, cell, linkIndex}, its meeting's table, its row, its
-// Description cell, and the index of its link's paragraph there; or null.
-function findTopic(doc, topicId) {
-  for (const tab of allTabs(doc)) {
-    const table = meetingTableIn(tab.asDocumentTab().getBody());
-    if (!table) continue;
-    for (let r = MEETING_HEADER_ROWS; r < table.getNumRows(); r++) {
-      if (table.getRow(r).getNumCells() <= COL.description) continue;
-      const cell = table.getCell(r, COL.description);
-      const link = continueLinkIn(cell);
-      if (link && link.topicId === topicId) return {table, row: r, cell, linkIndex: link.index};
-    }
-  }
-  return null;
-}
-
-// In a topic just copied to a meeting's tab (by its new topic ID), replaces
-// each dropdown that came with it from the other tab, whose list of choices
-// this tab doesn't have (each tab has its own): a Presenter dropdown, by
-// this meeting's (presenterId), showing the same name if it's a choice;
-// any other, by its text.
-function fixCopiedDropdowns(docId, tabId, topicId, presenterId) {
+// In the topics just copied to a meeting's tab (in its table's rows),
+// replaces each dropdown that came with them from another tab, whose list
+// of choices this tab doesn't have (each tab has its own): a Presenter
+// dropdown, by this meeting's (presenterId), showing the same name if it's
+// a choice; any other, by its text.
+function fixCopiedDropdowns(docId, tabId, rows, presenterId) {
   const tab = apiDoc(docId, {includeTabsContent: true}).tabs
     .find(t => t.tabProperties.tabId === tabId);
   if (!tab) return;
   const definitions = tab.documentTab.dropdownDefinitions || {};
-  const found = apiTopicCells(tab.documentTab.body.content).find(c => c.topicId === topicId);
-  if (!found) return;
+  const table = apiMeetingTable(tab.documentTab.body.content);
+  if (!table) return;
   const fixes = [];
-  walkParagraphs(found.cell.content, para => {
-    for (const pe of para.elements || []) {
-      const props = pe.dropdown && pe.dropdown.dropdownProperties;
-      if (!props) continue;
-      const id = props.dropdownDefinitionId;
-      const foreign = !definitions[id] || (isPresenterDropdownId(id) && id !== presenterId);
-      if (foreign) fixes.push({start: pe.startIndex, end: pe.endIndex, props});
-    }
-  });
+  for (const r of rows) {
+    const row = table.table.tableRows[r];
+    const cell = row && row.tableCells[COL.description];
+    if (!cell) continue;
+    walkParagraphs(cell.content, para => {
+      for (const pe of para.elements || []) {
+        const props = pe.dropdown && pe.dropdown.dropdownProperties;
+        if (!props) continue;
+        const id = props.dropdownDefinitionId;
+        if (!definitions[id] || (isPresenterDropdownId(id) && id !== presenterId)) {
+          fixes.push({start: pe.startIndex, end: pe.endIndex, props});
+        }
+      }
+    });
+  }
+  const list = presenterId && definitions[presenterId];
   const requests = [];
   for (const {start, end, props} of fixes.sort((a, b) => b.start - a.start)) {
     requests.push({deleteContentRange: {range: {startIndex: start, endIndex: end, tabId}}});
     const location = {index: start, tabId};
-    const list = definitions[presenterId];
     if (isPresenterDropdownId(props.dropdownDefinitionId) && list) {
       const option = ((list.dropdownDefinitionProperties || {}).options || [])
         .find(o => o.displayValue === props.displayValue);
@@ -381,18 +440,68 @@ function fixCopiedDropdowns(docId, tabId, topicId, presenterId) {
   if (requests.length) Docs.Documents.batchUpdate({requests}, docId);
 }
 
-// A new topic's ID, for its "→ Continue at next meeting" link.
-function newTopicId() {
-  return newMeetingId();
+// Whether a Description cell has a "Continue at next meeting" line (with
+// its dropdown) or a "→ Continued on …" line.
+function hasContinueLine(cell) {
+  return cell.getText().split('\n').some(line => {
+    const t = line.trim();
+    return t.startsWith(CONTINUE_LABEL.trim()) || t.startsWith(CONTINUED_ON_PREFIX.trim());
+  });
 }
 
-// The runs of a continued topic's Presenter paragraph, in the next meeting:
-// its Presenter dropdown (presenterId; list, that dropdown's list of
-// choices, from the Docs API, or undefined if the meeting has none)
-// showing presenter's name (from apiPresenter), or, if the name isn't
-// among its choices, "Presenter" and the name after it; without the
-// dropdown, the name as text. Null (no paragraph) if there's no name to
-// show and no dropdown to show it in.
+// Whether a dropdown's list of choices (by its ID) is a meeting's
+// "Continue at next meeting" dropdown's (see continueDropdownId).
+function isContinueDropdownId(id) {
+  return /^kix\.c[0-9a-f]{12}$/.test(id || '');
+}
+
+// Turns the "Continue at next meeting" line of each topic carried over
+// (sources: [{tabId, row}], a tab and a row of its meeting's table) into
+// "→ Continued on Sat Dec 27", linking the meeting in the tab targetTabId
+// on date ('yyyy-MM-dd').
+function markContinued(docId, sources, targetTabId, date) {
+  const text = CONTINUED_ON_PREFIX + formatShortDate(date, true);
+  const url = tabUrl(docId, targetTabId);
+  const api = apiDoc(docId, {includeTabsContent: true});
+  for (const tabId of [...new Set(sources.map(s => s.tabId))]) {
+    const tab = api.tabs.find(t => t.tabProperties.tabId === tabId);
+    const table = tab && apiMeetingTable(tab.documentTab.body.content);
+    if (!table) continue;
+    const ranges = [];
+    for (const s of sources.filter(s => s.tabId === tabId)) {
+      const cell = (table.table.tableRows[s.row] || {tableCells: []}).tableCells[COL.description];
+      if (!cell) continue;
+      walkParagraphs(cell.content, para => {
+        const elements = para.elements || [];
+        if (!elements.some(pe => pe.dropdown &&
+            isContinueDropdownId(pe.dropdown.dropdownProperties.dropdownDefinitionId))) {
+          return;
+        }
+        // All but the paragraph's newline.
+        ranges.push({start: elements[0].startIndex,
+          end: elements[elements.length - 1].endIndex - 1});
+      });
+    }
+    const requests = [];
+    for (const {start, end} of ranges.sort((a, b) => b.start - a.start)) {
+      requests.push(
+        {deleteContentRange: {range: {startIndex: start, endIndex: end, tabId}}},
+        {insertText: {location: {index: start, tabId}, text}},
+        {updateTextStyle: {range: {startIndex: start, endIndex: start + text.length, tabId},
+          textStyle: {link: {url}, bold: false, foregroundColor: apiColor(COLOR.muted)},
+          fields: 'link,bold,foregroundColor'}});
+    }
+    if (requests.length) Docs.Documents.batchUpdate({requests}, docId);
+  }
+}
+
+// The runs of a carried-over topic's Presenter paragraph, in the meeting
+// it's carried to: its Presenter dropdown (presenterId; list, that
+// dropdown's list of choices, from the Docs API, or undefined if the
+// meeting has none) showing presenter's name (from apiPresenter), or, if
+// the name isn't among its choices, "Presenter" and the name after it;
+// without the dropdown, the name as text. Null (no paragraph) if there's
+// no name to show and no dropdown to show it in.
 function presenterRuns(presenter, presenterId, list) {
   const name = presenter ? presenter.name : '';
   if (!list) return name ? [['Presenter: ' + name]] : null;
@@ -405,58 +514,35 @@ function presenterRuns(presenter, presenterId, list) {
   return [[token('dropdown', presenterId, PRESENTER_PLACEHOLDER_ID)], ['  ' + name]];
 }
 
-function topicNotFound() {
-  return {done: false, title: 'Topic not found', messages: [
-    'This topic isn\'t in the doc any more, or it has already been continued (its link ' +
-    'then reads "' + CONTINUED_ON_PREFIX + '…").']};
-}
-
 // Run from the editor: gives the topics in the latest preview's meetings
-// their "→ Continue at next meeting" links (see addContinueLinks), as
-// addContinueLinksToCircleDocs does to every circle's doc, and logs how
-// many it gave one. To see it work, first delete some topics' links by
-// hand.
-function tryAddContinueLinks() {
+// their "Continue at next meeting" dropdowns (see addContinueDropdowns),
+// as addContinueDropdownsToCircleDocs does to every circle's doc, and logs
+// how many it gave one. To see it work, first delete some topics'
+// dropdown lines by hand.
+function tryAddContinueDropdowns() {
   const docId = PropertiesService.getScriptProperties().getProperty('previewDocId');
   if (!docId) throw new Error('No preview; run previewTemplate first.');
-  Logger.log('Gave ' + addContinueLinks(docId) + ' topics a link.');
+  Logger.log('Gave ' + addContinueDropdowns(docId) + ' topics a dropdown.');
   logLink('Preview:', DocumentApp.openById(docId).getUrl());
 }
 
 // Run from the editor: copies the first circle's doc that has topics
-// without a link into your My Drive, unlabelled (so no script acts on it),
-// gives the copy's topics their links as addContinueLinksToCircleDocs
-// would, and logs its link, to look at before running that. (The copy's
-// links name the copy, which the web app won't act on: this is to see how
-// it looks.) Delete the copy after.
-function tryAddContinueLinksOnCopy() {
-  const file = builtCircleDocs().find(f => addContinueLinks(f.id, true) > 0);
-  if (!file) return Logger.log('No circle\'s doc has topics without a link.');
-  const copy = trialCopy(file, 'Continue links test');
-  Logger.log('Gave ' + addContinueLinks(copy) + ' topics a link in a copy of ' + file.name + '.');
+// without a dropdown into your My Drive, unlabelled (so no script acts on
+// it), gives the copy's topics their dropdowns as
+// addContinueDropdownsToCircleDocs would, and logs its link, to look at
+// before running that. Delete the copy after.
+function tryAddContinueDropdownsOnCopy() {
+  const file = builtCircleDocs().find(f => addContinueDropdowns(f.id, null, true) > 0);
+  if (!file) return Logger.log('No circle\'s doc has topics without a dropdown.');
+  const copy = trialCopy(file, 'Continue dropdowns test');
+  Logger.log('Gave ' + addContinueDropdowns(copy) + ' topics a dropdown in a copy of ' +
+    file.name + '.');
   logLink('The copy:', 'https://docs.google.com/document/d/' + copy + '/edit');
 }
 
-// Run from the editor: continues, in the latest preview, the first topic
-// with a "→ Continue at next meeting" link in its newest meeting that's
-// over, as clicking the link does, and logs what it returned. (See
-// "Continuing a topic" in README.md for making a meeting that's over.)
-function tryContinueTopic() {
-  const docId = PropertiesService.getScriptProperties().getProperty('previewDocId');
-  if (!docId) throw new Error('No preview; run previewTemplate first.');
-  const api = apiDoc(docId, {includeTabsContent: true});
-  const now = Date.now();
-  const over = apiMeetingTabs(api.tabs).filter(t => t.end !== null && t.end < now)
-    .sort((a, b) => meetingTabSortKey(b.title).localeCompare(meetingTabSortKey(a.title)));
-  for (const meeting of over) {
-    const tab = api.tabs.find(t => t.tabProperties.tabId === meeting.tabId);
-    const topic = apiTopicCells(tab.documentTab.body.content)[0];
-    if (!topic) continue;
-    Logger.log('Continuing a topic from the meeting in the tab titled ' + meeting.title + '.');
-    Logger.log(JSON.stringify(continueTopic(docId, topic.topicId), null, 2));
-    logLink('Preview:', DocumentApp.openById(docId).getUrl());
-    return;
-  }
-  throw new Error('The preview has no meeting that\'s over with a topic to continue; see ' +
-    '"Continuing a topic" in README.md.');
+// Run from the editor: brings the topics marked to continue in the latest
+// preview's earlier meetings into its newest meeting with links, as its
+// "⇣ Add continued topics" link does, and logs what it returned.
+function tryAddContinuedTopics() {
+  tryOnPreview(addContinuedTopics);
 }

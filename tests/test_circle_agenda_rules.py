@@ -558,86 +558,28 @@ class TestRetitledMeetingTab:
         assert self.retitle("2026-12-10", None, 600) is None
 
 
-class TestTopicIdFromUrl:
-    def test_continue_link(self):
-        url = "https://script.example/exec?action=continue&doc=" + "d" * 30 + "&topic=0a1b2c3d4e5f"
-        assert js(f"topicIdFromUrl({json.dumps(url)})") == "0a1b2c3d4e5f"
+class TestCarrySources:
+    def test_earlier_meetings_oldest_first(self):
+        titles = ["Circle Info", "Backlog", "2026-12-27", "2026-12-20", "2026-12-13",
+                  "2026-12-06"]
+        assert js(f"carrySources({json.dumps(titles)}, '2026-12-20')") == [
+            "2026-12-06", "2026-12-13"]
 
-    def test_other_links_have_none(self):
-        item = "https://script.example/exec?action=item&doc=" + "d" * 30 + "&meeting=abc"
-        assert js(f"topicIdFromUrl({json.dumps(item)})") is None
-        assert js("topicIdFromUrl('https://script.example/exec?action=continued&topic=x')") is None
-        assert js("topicIdFromUrl(null)") is None
+    def test_same_day_meetings_by_start(self):
+        titles = ["2026-12-20 8:00 PM", "2026-12-20", "2026-12-13"]
+        assert js(f"carrySources({json.dumps(titles)}, '2026-12-20 8:00 PM')") == [
+            "2026-12-13", "2026-12-20"]
+        assert js(f"carrySources({json.dumps(titles)}, '2026-12-20')") == ["2026-12-13"]
 
-    def test_a_continue_link_is_not_a_meetings(self):
-        # The links row is found by its meeting ID, which a topic's link lacks.
-        url = "https://script.example/exec?action=continue&doc=" + "d" * 30 + "&topic=0a1b2c3d4e5f"
-        assert js(f"meetingIdFromUrl({json.dumps(url)})") is None
+    def test_first_meeting_has_none(self):
+        assert js("carrySources(['2026-12-06', 'Backlog'], '2026-12-06')") == []
 
-
-class TestContinueTarget:
-    NOW = 1_800_000_000_000
-    HOUR = 3_600_000
-
-    def target(self, tabs, source):
-        return js(f"continueTarget({json.dumps(tabs)}, {json.dumps(source)}, {self.NOW})")
-
-    def tab(self, title, end, built=True):
-        return {"title": title, "built": built, "end": end}
-
-    def test_the_next_meeting_not_yet_held(self):
-        tabs = [self.tab("2026-12-20", self.NOW + 24 * self.HOUR),
-                self.tab("2026-12-13", self.NOW - self.HOUR),
-                self.tab("2026-12-06", self.NOW - 7 * 24 * self.HOUR)]
-        assert self.target(tabs, "2026-12-13")["target"]["title"] == "2026-12-20"
-
-    def test_from_further_back_it_skips_meetings_held_since(self):
-        tabs = [self.tab("2026-12-20", self.NOW + 24 * self.HOUR),
-                self.tab("2026-12-13", self.NOW - self.HOUR),
-                self.tab("2026-12-06", self.NOW - 7 * 24 * self.HOUR)]
-        assert self.target(tabs, "2026-12-06")["target"]["title"] == "2026-12-20"
-
-    def test_a_meeting_under_way_counts(self):
-        tabs = [self.tab("2026-12-13", self.NOW + self.HOUR), self.tab("2026-12-06", 0)]
-        assert self.target(tabs, "2026-12-06")["target"]["title"] == "2026-12-13"
-
-    def test_the_earliest_of_several(self):
-        tabs = [self.tab("2026-12-27", self.NOW + 9 * 24 * self.HOUR),
-                self.tab("2026-12-20 8:00 PM", self.NOW + 2 * 24 * self.HOUR),
-                self.tab("2026-12-20", self.NOW + 24 * self.HOUR),
-                self.tab("2026-12-06", 0)]
-        assert self.target(tabs, "2026-12-06")["target"]["title"] == "2026-12-20"
-
-    def test_a_later_meeting_on_the_same_day(self):
-        tabs = [self.tab("2026-12-20 8:00 PM", self.NOW + self.HOUR),
-                self.tab("2026-12-20", self.NOW - self.HOUR)]
-        assert self.target(tabs, "2026-12-20")["target"]["title"] == "2026-12-20 8:00 PM"
-
-    def test_none_until_the_next_meeting_is_added(self):
-        tabs = [self.tab("2026-12-13", self.NOW - self.HOUR), self.tab("2026-12-06", 0)]
-        assert self.target(tabs, "2026-12-06") == {"why": "none"}
-        assert self.target(tabs, "2026-12-13") == {"why": "none"}
-
-    def test_never_an_earlier_meeting(self):
-        tabs = [self.tab("2026-12-13", self.NOW + self.HOUR), self.tab("2026-12-20", self.NOW + 9 * self.HOUR)]
-        assert self.target(tabs, "2026-12-20") == {"why": "none"}
-
-    def test_an_empty_tab_is_passed_over(self):
-        tabs = [self.tab("2026-12-20", None, built=False), self.tab("2026-12-13", 0)]
-        assert self.target(tabs, "2026-12-13") == {"why": "none"}
-
-    def test_unreadable_time(self):
-        tabs = [self.tab("2026-12-20", None), self.tab("2026-12-13", 0)]
-        result = self.target(tabs, "2026-12-13")
-        assert result["why"] == "unreadable" and result["tab"]["title"] == "2026-12-20"
-
-    def test_source_not_a_meeting_tab(self):
-        assert self.target([self.tab("2026-12-20", self.NOW + 1)], "Backlog") == {"why": "source"}
-
+    def test_target_not_a_meeting_tab(self):
+        assert js("carrySources(['2026-12-06'], 'Backlog')") == []
 
 class TestContinueLines:
     @pytest.mark.parametrize("text", [
-        "→ Continue at next meeting",
+        "Continue at next meeting: No",
         "  → Continued on Sat Dec 27",
         "↩ Continued from Dec 6",
     ])
@@ -651,19 +593,19 @@ class TestContinueLines:
 
 class TestIsUnusedTopic:
     def test_a_new_topic(self):
-        lines = ["Topic", "", "", "→ Continue at next meeting"]
+        lines = ["Topic", "", "", "Continue at next meeting: "]
         assert js(f"isUnusedTopic({json.dumps(lines)}, '\\n')") is True
 
     def test_renamed(self):
-        lines = ["Garden budget", "", "→ Continue at next meeting"]
+        lines = ["Garden budget", "", "Continue at next meeting: "]
         assert js(f"isUnusedTopic({json.dumps(lines)}, '')") is False
 
     def test_with_a_bullet_written(self):
-        lines = ["Topic", "ask about the shed", "→ Continue at next meeting"]
+        lines = ["Topic", "ask about the shed", "Continue at next meeting: "]
         assert js(f"isUnusedTopic({json.dumps(lines)}, '')") is False
 
     def test_with_notes(self):
-        lines = ["Topic", "→ Continue at next meeting"]
+        lines = ["Topic", "Continue at next meeting: "]
         assert js(f"isUnusedTopic({json.dumps(lines)}, 'Dana: agreed')") is False
 
 

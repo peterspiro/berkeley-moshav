@@ -12,8 +12,8 @@
  * a row of column headings; one row per item, in the columns COL names
  * (start time, duration in minutes, description, notes), and among them (just above Action Items Recap) the row of the
  * meeting's links; then the closing round; then the end time. Each topic's
- * description ends with a link that continues it at the next meeting (see
- * continue_topics.gs).
+ * description ends with a "Continue at next meeting" dropdown, which marks
+ * it to be carried over to the next meeting (see continue_topics.gs).
  *
  * A meeting is found by its ID, which is in its links' addresses. Adding a
  * meeting removes the links from the meetings that are over.
@@ -31,7 +31,7 @@ const NEW_ITEM_MINUTES = 5;
 const PENDING_MEETING_SECONDS = 600;
 
 // Adds a topic (with a Presenter dropdown, if the meeting has one, bulleted
-// lists, and a "→ Continue at next meeting" link), with a duration of
+// lists, and a "Continue at next meeting" dropdown), with a duration of
 // NEW_ITEM_MINUTES, where newItemIndex says, and updates the times.
 function addItem(docId, meetingId) {
   const doc = DocumentApp.openById(docId);
@@ -41,7 +41,10 @@ function addItem(docId, meetingId) {
 
   const at = newItemIndex(table);
   const presenters = presenterDropdownId(meetingId);
-  const hasPresenters = presenters in dropdownDefinitions(docId, tabId);
+  const definitions = dropdownDefinitions(docId, tabId);
+  const hasPresenters = presenters in definitions;
+  // Meetings added before topics had it lack the Continue dropdown's list.
+  const continueId = continueDropdownIdIn(definitions) || continueDropdownId(meetingId);
   // As many cells as the meeting's own columns (older meetings have fewer).
   const columns = table.getRow(0).getNumCells();
   const row = table.insertTableRow(at);
@@ -49,13 +52,16 @@ function addItem(docId, meetingId) {
   for (let c = 0; c < columns; c++) writeCell(row.getCell(c), [[]]);
   writeCell(row.getCell(COL.duration), [[[String(NEW_ITEM_MINUTES), MUTED]]]);
   padRow(row);
-  writeCell(row.getCell(COL.description), topicLines(hasPresenters ? presenters : null, docId));
+  writeCell(row.getCell(COL.description), topicLines(hasPresenters ? presenters : null, continueId));
   writeCell(row.getCell(COL.notes), [[[token('bullet')]]]);
   if (columns > COL.followUp) writeCell(row.getCell(COL.followUp), [[[token('bullet')]]]);
   shadeFollowUp(table, at);
 
   const messages = recalculate(table);
   doc.saveAndClose();
+  if (!(continueId in definitions)) {
+    Docs.Documents.batchUpdate({requests: [continueDropdownRequest(continueId, tabId)]}, docId);
+  }
   replaceTokens(docId, tabId);
   return {done: true, title: 'Item added', messages};
 }
@@ -131,7 +137,7 @@ function allTabs(doc) {
 }
 
 // The meeting tabs among a doc's tabs (from the Docs API), for
-// newMeetingPlan and continueTarget: [{title, tabId, built, start, end}]:
+// newMeetingPlan and carryContinuedTopics: [{title, tabId, built, start, end}]:
 // built, whether it has a table yet; start, its minutes, and end,
 // milliseconds since 1970, from its "Time … Duration …" line, or null if
 // they can't be read.
@@ -184,8 +190,9 @@ function findMeeting(doc, meetingId) {
   return null;
 }
 
-// The second run: builds the meeting in the tab startNewMeeting added, and
-// removes the links from the meetings that are over.
+// The second run: builds the meeting in the tab startNewMeeting added,
+// removes the links from the meetings that are over, and brings in the
+// earlier meetings' topics marked to continue (see carryContinuedTopics).
 function finishNewMeeting(key) {
   const cached = CacheService.getScriptCache().get(key);
   if (!cached) {
@@ -234,9 +241,18 @@ function finishNewMeeting(key) {
     roleDropdownRequest(meetingRolesDropdownId(meetingId), details.roleOptions, details.tabId),
     ...(details.attendees.length
       ? [presenterDropdownRequest(meetingId, details.attendees, details.tabId)] : []),
+    continueDropdownRequest(continueDropdownId(meetingId), details.tabId),
   ]}, docId);
   replaceTokens(docId, details.tabId);
   finishMeeting(docId, meetingId, details.tabId);
+  // The earlier meetings' topics marked to continue.
+  let carried = [];
+  try {
+    carried = carryContinuedTopics(docId, details.tabId).messages;
+  } catch (e) {
+    carried = ['Couldn\'t bring in the topics marked to continue: ' + e.message +
+      ' Click "' + CARRY_LABEL + '" to try again.'];
+  }
   // The members just read keep the Roles table's choices up to date too.
   try {
     updateRoleDropdowns(docId, details.attendees);
@@ -246,7 +262,7 @@ function finishNewMeeting(key) {
   CacheService.getScriptCache().remove(key);
   return {done: true, title: 'Meeting added', messages: [
     'Added the meeting on ' + details.date + ' at ' + details.start + ', in a tab of its own ' +
-    'at the left, titled with its date.']};
+    'at the left, titled with its date.', ...carried]};
 }
 
 // A doc's first tab, from the Docs API: {content, dropdownDefinitions}.
@@ -628,19 +644,29 @@ function timeLineText(body) {
 
 // Updates a meeting's times, and its tab's title, if its date chip has been
 // changed; lines up its table's lists (see alignListIndents); brings
-// its "✉ Announce agenda" link up to date (see refreshAnnounceLink); and
-// gives each topic without a "→ Continue at next meeting" link one (see
-// addContinueLinksToTable).
+// its "✉ Announce agenda" link up to date (see refreshAnnounceLink); and,
+// first, brings in the earlier meetings' topics marked to continue (see
+// carryContinuedTopics), and gives each of its topics without a "Continue
+// at next meeting" dropdown one (see addContinueDropdowns).
 function updateTimes(docId, meetingId) {
+  const first = findMeeting(DocumentApp.openById(docId), meetingId);
+  if (!first) return notFound();
+  const messages = [];
+  try {
+    messages.push(...carryContinuedTopics(docId, first.tabId).messages);
+    const added = addContinueDropdowns(docId, first.tabId);
+    if (added) {
+      messages.push('Gave ' + added + (added === 1 ? ' topic' : ' topics') + ' a "' +
+        CONTINUE_LABEL.trim() + '" dropdown.');
+    }
+  } catch (e) {
+    messages.push('Couldn\'t bring in the topics marked to continue: ' + e.message);
+  }
+  // Opened again, to see what that changed.
   const doc = DocumentApp.openById(docId);
   const found = findMeeting(doc, meetingId);
   if (!found) return notFound();
-  const messages = recalculate(found.table);
-  const linked = addContinueLinksToTable(found.table, docId);
-  if (linked) {
-    messages.push('Added a "' + CONTINUE_LABEL + '" link to ' + linked +
-      (linked === 1 ? ' topic.' : ' topics.'));
-  }
+  messages.push(...recalculate(found.table));
   doc.saveAndClose();
   alignListIndents(docId, meetingId, found.tabId);
   const retitled = matchTabTitleToDate(docId, found.tabId);
