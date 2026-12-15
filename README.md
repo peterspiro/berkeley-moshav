@@ -993,7 +993,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     with its date, and its start time for a day's second and later
     meetings; with its Zoom room, its
     members as an attendance checklist, a link to the previous meeting,
-    and the previous meeting's action items); updating a meeting's times
+    and the previous meeting's action items, from its Action Items Recap
+    and Follow-up column); updating a meeting's times
     (each item's start, the closing round's share of what's left, and the
     end, flagging durations it can't read), which also rewrites the
     meeting's "✉ Announce agenda" link (a Gmail compose link, not a web app

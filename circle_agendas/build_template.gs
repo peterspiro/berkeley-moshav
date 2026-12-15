@@ -497,8 +497,8 @@ function meetingRolesDropdownId(meetingId) {
 // without them, the names are plain text), previousUrl (a link
 // to the previous meeting's tab), next (text, the next meeting's date and
 // time), and carryOver (the text of the previous
-// meeting's Action Items Recap's items, for Action Items Accountability's
-// checklist).
+// meeting's Action Items Recap's items and its Follow-up column's, for
+// Action Items Accountability's checklist).
 function meetingTable(body, docId, details) {
   const start = parseTime(details.start);
   const total = parseHours(details.hours);
