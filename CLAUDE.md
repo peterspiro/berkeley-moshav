@@ -121,5 +121,5 @@ you're about to commit, and carry over any commits that weren't merged.
 Never push to `main` or to a branch you didn't create.
 
 Merge a pull request with a merge commit (`merge_method=merge`), so that
-`main` keeps each of its commits: don't squash or rebase it. Leave the
-branch on GitHub after it's merged.
+`main` keeps each of its commits: don't squash or rebase it
+(GitHub deletes the branch once it's merged).
