@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from playwright.sync_api import Page, sync_playwright
 
-from util.credentials import load_credentials
+from util.credentials import load_credentials, require_sheet_url
 from archive.data_import.parse_households import parse_households_from_text
 from util.gather_utils import (
     close_log,
@@ -41,10 +41,8 @@ from util.gather_utils import (
 
 
 COMMUNITY_PAGE_URL = "https://www.berkeleymoshav.org/meet-the-community.html"
-DEFAULT_SHEET_URL = (
-    "https://docs.google.com/spreadsheets/d/"
-    "1h0f4Dq242kpuqpN7OiVoCnwEm6FDlMHaRlSS4HWiSNY/export?format=tsv"
-)
+# The sheet's link, named in the repo's sheet_urls file (see README.md).
+SHEET_NAME = "contact_list"
 _LOG_FILE = Path("debug/photos_log.csv")
 _SCREENSHOT_DIR = Path("debug/photo_screenshots")
 
@@ -399,7 +397,7 @@ def main(
         f"community_url={community_url} base_url={base_url} dry_run={dry_run}")
 
     log("INFO", "fetch_sheet", sheet_url)
-    tsv_text = fetch_sheet(sheet_url)
+    tsv_text = fetch_sheet(sheet_url, "tsv")
     households = parse_households_from_text(tsv_text)
     log("INFO", "parse_households", f"{len(households)} households parsed")
 
@@ -465,8 +463,8 @@ def cli():
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
-        "-s", "--sheet-url", default=DEFAULT_SHEET_URL,
-        help="Google Sheets TSV export URL or local file path",
+        "-s", "--sheet-url", default=None,
+        help="Google Sheets URL or local TSV file path (default: contact_list in sheet_urls)",
     )
     parser.add_argument(
         "-u", "--base-url", default="https://berkeley-moshav.gather.coop",
@@ -484,7 +482,7 @@ def cli():
     args = parser.parse_args()
     email, password = load_credentials()
     main(
-        args.sheet_url, args.base_url, args.community_url,
+        args.sheet_url or require_sheet_url(SHEET_NAME), args.base_url, args.community_url,
         email, password, args.dry_run,
     )
 

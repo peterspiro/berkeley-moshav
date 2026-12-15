@@ -100,6 +100,7 @@ from util.google_group_utils import (
     get_credentials,
     get_group_by_email,
     list_group_members,
+    normalize_email,
 )
 
 _LOG_FILE = Path("debug/audit_group_memberships_log.csv")
@@ -113,8 +114,6 @@ SYNC_ROLE_FOR_TYPE = {
     ITEM_TYPE_FOLDER: "fileOrganizer",
     ITEM_TYPE_SHARED_DRIVE: "reader",
 }
-
-_GMAIL_DOMAINS = {"gmail.com", "googlemail.com"}
 
 CHECK, CROSS, NA = "✓", "✗", "–"
 
@@ -133,20 +132,6 @@ _ROLE_RANK = list(ROLE_LABELS)
 
 def role_label(role: str) -> str:
     return ROLE_LABELS.get(role, role)
-
-
-def normalize_email(email: str) -> str:
-    """Lowercase, and for Gmail addresses drop the dots and any "+suffix"
-    in the local part (Gmail ignores both), so equivalent spellings of one
-    address compare equal."""
-    email = (email or "").strip().lower()
-    local, sep, domain = email.partition("@")
-    if not sep:
-        return email
-    if domain in _GMAIL_DOMAINS:
-        local = local.split("+", 1)[0].replace(".", "")
-        domain = "gmail.com"
-    return f"{local}@{domain}"
 
 
 # ── Data model ────────────────────────────────────────────────────────────────

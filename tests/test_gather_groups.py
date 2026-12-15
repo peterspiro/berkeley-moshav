@@ -1096,6 +1096,14 @@ class TestToCsvExportUrl:
         result = to_csv_export_url(url)
         assert "gid=42" in result
 
+    def test_tsv(self):
+        url = "https://docs.google.com/spreadsheets/d/ABC/edit#gid=42"
+        assert to_csv_export_url(url, "tsv").endswith("/ABC/export?format=tsv&gid=42")
+
+    def test_export_url_kept(self):
+        url = "https://docs.google.com/spreadsheets/d/ABC/export?format=tsv"
+        assert to_csv_export_url(url, "csv") == url
+
 
 # ── _circle_name_to_list_name ─────────────────────────────────────────────────
 
