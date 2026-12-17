@@ -22,34 +22,29 @@ first.
 
 `../pages/` holds **`maintenance-tracker-members-page.md`** and
 **`maintenance-tracker-start-here.md`**: the text of the two pages that
-hold the tracker's links. These copies are the sources: when one changes,
-update its page to match. The links aren't kept in the repo, since it's
-public: each placeholder stands for a link, a name, or a phone number.
-(The files hold nothing but the page's text, with no comment at the top.)
+hold the tracker's links, both Google Docs in the circle's Drive folder,
+which every member can open. These copies are the sources:
+`update_maintenance_docs.py`, in the repo root, writes the Docs from them.
+The links aren't kept in the repo, since it's public: each placeholder is
+a short key, filled from the test base, or with `--real` the real one
+(`[[base]]`, its link; `[[coordinator]]`, from People; `[[update-links]]`,
+each circle member's Update form link; `[[members-page]]`, the members'
+Doc's link; the others, such as `[[status-page]]` and
+`[[after-hours-number]]`, from the Links table, below), and each Doc's
+whole contents are replaced. Don't edit the Docs by hand; change a source,
+or the base, and run the script again: after a new coordinator is ticked,
+or someone joins or leaves the circle, for instance. Written from the test
+base, the Docs say they're a trial whose links open a test copy: the
+sources' `{{trial: …}}` text, which `--real` leaves out. (The files hold
+nothing but the page's text, with no comment at the top.)
 
-- **The members' page** is a Gather wiki page titled "Building
-  maintenance", pasted in by hand; Gather has no API for it. The title is
-  typed into the wiki editor's own field, so the source has none. Its
-  placeholders are in single brackets (`[after-hours number]`), since
-  Gather would make double brackets a link to a new wiki page. Its links are
-  all in its first section, "Numbers and links", filled in on the page
-  itself, and the rest of the page refers to them by name. So when the
-  text changes, paste over everything but that section, and only a link
-  added or removed means editing it. Gather keeps line breaks, so each
-  paragraph and list item in the source is one line.
+- **The members' page** is a Google Doc titled "Building maintenance".
+  The script makes it, in the start-here Doc's folder, the first time it
+  runs. Link to it from Gather (a wiki page or a link in Gather's menu),
+  by hand.
 - **The circle's page** is a Google Doc titled "Maintenance tracker: start
-  here" in the circle's Drive folder, which only the circle can open.
-  `update_start_here_doc.py`, in the repo root, writes it: each
-  placeholder is a short key, filled from the test base, or with
-  `--real` the real one (`[[base]]`, its link; `[[coordinator]]`, from
-  People; `[[update-links]]`, each circle member's Update form link;
-  the others, such as
-  `[[status-page]]`, from the Links table, below), and the Doc's whole
-  contents are replaced. Don't edit the Doc by hand; change the source, or
-  the base, and run the script again: after a new coordinator is ticked,
-  or someone joins or leaves the circle, for instance. Written from the
-  test base, the Doc says it's a trial whose links open a test copy: the
-  source's `{{trial: …}}` text, which `--real` leaves out.
+  here". Make it once, by hand, as an empty Google Doc in the circle's
+  folder: the script finds the folder by it.
 
 This file has three parts: changing the base's structure; setting a base
 up, with everything that has to be made by hand; and how the circle uses
@@ -105,8 +100,7 @@ the same formula into the field in each base.
    `../apps_script/README.md`, "Deploying"). It starts afresh on a base
    it hasn't worked on, so nothing of the test base's carries over.
 9. Fill in each link's Value in the Links table ("The Links table"),
-   put the links into the members' page (in its "Numbers and links"
-   section), and run `python update_start_here_doc.py` (see above).
+   and run `python update_maintenance_docs.py` (see above).
 
 ### The Links table
 
@@ -116,10 +110,10 @@ for and where to find it, and its Value is filled in by hand. Each base
 has its own, so the test base's script and page use the test base's
 forms. The `maintenance_tracker` Apps Script reads the forms', status
 page's, and Triage view's links from it (within 6 hours of a change, as it
-caches them), and `update_start_here_doc.py` reads every row, naming each
+caches them), and `update_maintenance_docs.py` reads every row, naming each
 by a key made from its Name, lowercased with hyphens for spaces ("Status
 page" is `[[status-page]]`). A row with no Value is treated as missing:
-the script leaves that link out of its emails, and the page script stops.
+the script leaves that link out of its emails, and the Docs' script stops.
 Rename a row only together with the places that use its key.
 
 ### Fields to change by hand
