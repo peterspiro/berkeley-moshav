@@ -49,7 +49,7 @@ Airtable base ("Building Maintenance") without anyone doing it. It runs as
     who's moved out has none. Each person whose Circle member box is ticked
     also gets an Update form link, to the "Log an update" form with "Who's
     logging this?" filled in; the circle ticks those boxes, and
-    `update_start_here_doc.py` lists the links in the circle's "start here"
+    `update_maintenance_docs.py` lists the links in the circle's "start here"
     Doc.
   - **Maintenance work** (`createMaintenanceWork`): each row in
     Maintenance plans is given its next occurrence in Maintenance work,

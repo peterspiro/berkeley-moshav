@@ -87,8 +87,9 @@ structure, kept as a file in `maintenance_tracker/base/` and applied by
 `maintenance_base.py`; `sync_maintenance_people.py`, which copies the
 members in from Gather; `maintenance_demo.py`, which fills the test base
 with demo data for showing the tracker to the circle;
-`update_start_here_doc.py`, which writes the circle's "start here" Google
-Doc from its source in `maintenance_tracker/pages/`; and a fifth Apps Script project,
+`update_maintenance_docs.py`, which writes the tracker's two Google Docs,
+the members' "Building maintenance" and the circle's "start here", from
+their sources in `maintenance_tracker/pages/`; and a fifth Apps Script project,
 **`maintenance_tracker/apps_script`**, which acknowledges each new
 request, emails the circle about urgent ones, tells reporters when their
 request's status changes, and backs the base up to Drive. The views and
@@ -323,7 +324,7 @@ Their credential files are what each admin gets in step 4 above.
   is `client_secret.json`. The project also has the Drive, Admin SDK
   (Directory), Groups Settings, Google Calendar, Gmail, Google Docs, and
   Cloud Identity APIs enabled (Gmail sends the email telling a group about its new
-  calendar; Docs makes the maintenance tracker's start-here Doc
+  calendar; Docs makes the maintenance tracker's two Docs
   pageless; Cloud Identity lets `compare_member_lists.py` read groups as
   a member). To set it up again, create a project, enable those APIs,
   and create the client.
@@ -375,7 +376,7 @@ Their credential files are what each admin gets in step 4 above.
 
 - **Airtable API** (for `maintenance_base.py`,
   `sync_maintenance_people.py`, `maintenance_demo.py`, and
-  `update_start_here_doc.py` only): in Airtable's
+  `update_maintenance_docs.py` only): in Airtable's
   [Builder Hub](https://airtable.com/create/tokens), signed in as
   `admin@`'s Airtable account, which owns the workspace, create a
   personal access token with the scopes
@@ -577,7 +578,7 @@ status line as "calendar (members can view, not edit)".
 | `maintenance_tracker/` | The maintenance tracker: its design, the circle's guide to using it, and the parts below |
 | `maintenance_tracker/base/` | The tracker's Airtable base as files: its tables and fields, its starting rows, and the guide to setting a base up (the views, forms, and interfaces made by hand) and to using it |
 | `maintenance_tracker/apps_script/` | Apps Script project that acknowledges and follows up maintenance requests in the Airtable base, and backs it up |
-| `maintenance_tracker/pages/` | The sources of the two pages that hold the tracker's links, for members and for the circle |
+| `maintenance_tracker/pages/` | The sources of the tracker's two Google Docs, which hold its links: one for members and one for the circle |
 | `util/` | Shared Python modules used by the scripts |
 | `tests/` | Unit tests (`pytest`) |
 | `archive/` | One-off scripts and plans that are no longer in use, kept for reference |
@@ -866,24 +867,30 @@ status line as "calendar (members can view, not edit)".
   Apps Script's own markers, so the script sends no email about them. It
   works only on the test base, and asks you to type its name first unless
   given `--yes`; `-n` shows what it would write.
-- **`update_start_here_doc.py`** writes
-  `maintenance_tracker/pages/maintenance-tracker-start-here.md` into the
-  circle's "Maintenance tracker: start here" Google Doc. The repo is
-  public, so each link in the source is a placeholder, filled from the
-  base: `[[base]]` with the base's link, `[[coordinator]]` with the first
-  name of the person ticked as Coordinator in People, `[[update-links]]`
-  with a list of the circle's members, each name a link to that person's
-  own "Log an update" form (their Update form link in People), and the others
-  (`[[status-page]]`) from the base's Links table, where the
-  `maintenance_tracker` Apps Script finds the same links. It joins the
-  source's wrapped lines, replaces the Doc's whole contents, keeping
-  its address and sharing, and sets it to pageless (continuous scroll). It finds the Doc by its title, and stops if a
-  placeholder has no value. `-n` shows what it would write. Like the other
-  maintenance scripts, it reads the test base, which holds the demo data,
-  unless given `--real`; until the real base is set up, the Doc links to
-  the test base, and says so: text the source wraps in `{{trial: …}}` (a
-  notice under the title, and a few words elsewhere) is kept for the test
-  base and left out with `--real`.
+- **`update_maintenance_docs.py`** writes the maintenance tracker's two
+  Google Docs from their sources in `maintenance_tracker/pages/`: the
+  members' "Building maintenance" (`maintenance-tracker-members-page.md`)
+  and the circle's "Maintenance tracker: start here"
+  (`maintenance-tracker-start-here.md`). Both are in the circle's folder,
+  which every member can open. The repo is public, so each link in the
+  sources is a placeholder, filled from the base: `[[base]]` with the
+  base's link, `[[coordinator]]` with the first name of the person ticked
+  as Coordinator in People, `[[update-links]]` with a list of the circle's
+  members, each name a link to that person's own "Log an update" form
+  (their Update form link in People), `[[members-page]]` with the members'
+  Doc's link, and the others (`[[status-page]]`, `[[after-hours-number]]`)
+  from the base's Links table, where the `maintenance_tracker` Apps Script
+  finds the same links. It joins the sources' wrapped lines, replaces each
+  Doc's whole contents, keeping its address and sharing, and sets it to
+  pageless (continuous scroll). It finds the start-here Doc by its title,
+  which is made by hand, and the members' Doc by its title in the same
+  folder, creating it there if there isn't one. It stops if a placeholder
+  has no value. `-n` shows what it would write. Like the other maintenance
+  scripts, it reads the test base, which holds the demo data, unless given
+  `--real`; until the real base is set up, the Docs link to the test base,
+  and say so: text the sources wrap in `{{trial: …}}` (a notice under the
+  title, and a few words elsewhere) is kept for the test base and left out
+  with `--real`.
 - **`setup.sh`** installs and starts a local Gather development instance, for
   trying scripts out safely before running them against the real site.
 
@@ -1243,9 +1250,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   a digest section changes, update it
 - `maintenance_tracker/pages/maintenance-tracker-members-page.md` and
   `maintenance_tracker/pages/maintenance-tracker-start-here.md`:
-  the two pages of links to the maintenance tracker, for members (a Gather
-  wiki page) and for the circle (a Google Doc in its Drive folder, written
-  by `update_start_here_doc.py`). The repo's copies are the sources, with
+  the two pages of links to the maintenance tracker, for members and for
+  the circle: Google Docs in the circle's Drive folder, written by
+  `update_maintenance_docs.py`. The repo's copies are the sources, with
   the links left out
 - `thread-alias-plan.md`: design of `thread@` and the other thread
   aliases (`email_threads/`), for email threads that go to a whole list

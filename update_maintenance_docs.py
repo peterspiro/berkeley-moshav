@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """
-Writes maintenance_tracker/pages/maintenance-tracker-start-here.md into the
-"Maintenance tracker: start here" Google Doc, with its links filled in.
+Writes the maintenance tracker's two Google Docs from their sources in
+maintenance_tracker/pages/, with their links filled in:
 
-The page's source is in the repo, which is public, so its links, names, and
-numbers aren't: each is a placeholder, such as [[status-page]], filled in
-from the maintenance tracker's base:
+    maintenance-tracker-start-here.md   "Maintenance tracker: start here",
+                                        for the circle
+    maintenance-tracker-members-page.md "Building maintenance", for members
+
+The two Docs are in the same folder, the circle's folder in the Shared
+Drive, which every member can open.
+
+The pages' sources are in the repo, which is public, so their links, names,
+and numbers aren't: each is a placeholder, such as [[status-page]], filled
+in from the maintenance tracker's base:
 
     [[base]]          the base's own link
     [[coordinator]]   the first name ("Dana", from the Name "Dana S") of
@@ -14,6 +21,7 @@ from the maintenance tracker's base:
                       in People), each name a link to that person's own
                       "Log an update" form: their Update form link, which
                       the maintenance_tracker Apps Script writes
+    [[members-page]]  the members' Doc's link (on the start-here page)
     [[status-page]]   and every other key: the Value of the row in the
                       Links table whose Name makes that key, lowercased with
                       hyphens for spaces ("Status page")
@@ -21,26 +29,27 @@ from the maintenance tracker's base:
 The Links table is also where the maintenance_tracker Apps Script finds the
 forms' and the status page's links, so each link is kept in one place.
 
-This script replaces the Doc's whole contents with the result, so nothing
-is ever edited in the Doc by hand: a change made there is lost the next
-time this runs. The Doc keeps its address and its sharing. It stops,
+This script replaces each Doc's whole contents with the result, so nothing
+is ever edited in the Docs by hand: a change made there is lost the next
+time this runs. The Docs keep their addresses and their sharing. It stops,
 changing nothing, if a placeholder has no value, if People has no
 coordinator, or more than one, or if no circle member has an Update form
 link yet. Run it again when the circle's members change.
 
-The Doc is found by its title, wherever admin@ can see it (it's in the
-circle's folder in the Shared Drive), so no ID is kept in the repo. Make
-it once, by hand, as an empty Google Doc with that title.
+The Docs are found by their titles, wherever admin@ can see them, so no ID
+is kept in the repo. Make the start-here Doc once, by hand, as an empty
+Google Doc with its title in the circle's folder; the script makes the
+members' Doc, if there isn't one, in the same folder.
 
-Lines wrapped in the source are joined before the Doc is written, so each
-paragraph and list item is one paragraph in the Doc. The Doc is then set to
-pageless (continuous scroll, with no page breaks), which needs the Google
-Docs API enabled as well as Drive.
+Lines wrapped in the sources are joined before the Docs are written, so
+each paragraph and list item is one paragraph in a Doc. Each Doc is then
+set to pageless (continuous scroll, with no page breaks), which needs the
+Google Docs API enabled as well as Drive.
 
 It reads the test base, "Building Maintenance (test)", which holds the
 demo data (see maintenance_demo.py), unless given --real, which reads
-"Building Maintenance". Until the real base is set up, the Doc links to the
-test base, and says so: text the source wraps in {{trial: …}} (a notice
+"Building Maintenance". Until the real base is set up, the Docs link to
+the test base, and say so: text the sources wrap in {{trial: …}} (a notice
 under the title that the links open a test copy, and a few words elsewhere)
 is kept when the test base is read, and left out with --real.
 
@@ -49,9 +58,9 @@ credentials, as for the repo's other Google scripts (see README.md,
 "Setup").
 
 Usage:
-    python update_start_here_doc.py -n
-    python update_start_here_doc.py
-    python update_start_here_doc.py --real
+    python update_maintenance_docs.py -n
+    python update_maintenance_docs.py
+    python update_maintenance_docs.py --real
 """
 
 import argparse
@@ -60,8 +69,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-SOURCE = ROOT / "maintenance_tracker" / "pages" / "maintenance-tracker-start-here.md"
-DOC_TITLE = "Maintenance tracker: start here"
+PAGES = ROOT / "maintenance_tracker" / "pages"
+START_HERE_SOURCE = PAGES / "maintenance-tracker-start-here.md"
+START_HERE_TITLE = "Maintenance tracker: start here"
+MEMBERS_SOURCE = PAGES / "maintenance-tracker-members-page.md"
+MEMBERS_TITLE = "Building maintenance"
 DOC_MIME = "application/vnd.google-apps.document"
 UPLOAD_MIME = "text/markdown"
 PLACEHOLDER = re.compile(r"\[\[([^\[\]]+)\]\]")
@@ -157,16 +169,28 @@ def pageless_request() -> dict:
         "fields": "documentFormat"}}]}
 
 
-def find_doc(drive) -> dict:
-    """The one Google Doc titled DOC_TITLE that admin@ can see."""
-    title = DOC_TITLE.replace("\\", "\\\\").replace("'", "\\'")
-    found = drive.files().list(
-        q=f"name = '{title}' and mimeType = '{DOC_MIME}' and trashed = false",
+def docs_query(title: str, folder: str | None = None) -> str:
+    """The Drive query for the Google Docs titled `title`, in `folder` if
+    it's given."""
+    quoted = title.replace("\\", "\\\\").replace("'", "\\'")
+    query = f"name = '{quoted}' and mimeType = '{DOC_MIME}' and trashed = false"
+    return query + (f" and '{folder}' in parents" if folder else "")
+
+
+def find_docs(drive, title: str, folder: str | None = None) -> list[dict]:
+    """The Google Docs titled `title` that admin@ can see, in `folder` if
+    it's given."""
+    return drive.files().list(
+        q=docs_query(title, folder),
         corpora="allDrives", includeItemsFromAllDrives=True, supportsAllDrives=True,
-        fields="files(id, name, webViewLink)").execute().get("files", [])
-    if len(found) != 1:
-        raise LookupError(f"Expected one Google Doc titled {DOC_TITLE!r}; found {len(found)}.")
-    return found[0]
+        fields="files(id, name, webViewLink, parents)").execute().get("files", [])
+
+
+def render(source: Path, values: dict[str, str], real: bool) -> str:
+    """A page's source, ready to upload: its trial text kept or left out,
+    its placeholders filled, and its wrapped lines joined. Raises KeyError,
+    as fill does."""
+    return join_wrapped_lines(fill(trial_text(source.read_text(), real), values))
 
 
 def main() -> None:
@@ -183,7 +207,6 @@ def main() -> None:
                         help=f"read {REAL_BASE!r} instead of {TEST_BASE!r}")
     args = parser.parse_args()
 
-    source = SOURCE.read_text()
     airtable = Airtable(load_airtable_token())
     try:
         base = airtable.find_base(REAL_BASE if args.real else TEST_BASE)
@@ -192,12 +215,18 @@ def main() -> None:
         values = base_values(base, people, airtable.list_records(base, "Links"))
     except (AirtableError, ValueError) as e:
         sys.exit(f"Error: {e}")
-    try:
-        page = join_wrapped_lines(fill(trial_text(source, args.real), values))
-    except KeyError as e:
-        sys.exit("Error: these have no value: " + ", ".join(e.args[0]) +
+    # Check both pages before writing either; the members' Doc's link isn't known until it's found.
+    missing = []
+    for source in (MEMBERS_SOURCE, START_HERE_SOURCE):
+        try:
+            render(source, values | {"members-page": ""}, args.real)
+        except KeyError as e:
+            missing += [k for k in e.args[0] if k not in missing]
+    if missing:
+        sys.exit("Error: these have no value: " + ", ".join(missing) +
                  ". Fill in each one's Value in the base's Links table, adding a row if it has none "
                  "(Name \"Status page\" for status-page).")
+    members_page = render(MEMBERS_SOURCE, values, args.real)
 
     without_link = update_links(people)[1]
     if without_link:
@@ -210,23 +239,54 @@ def main() -> None:
 
     credentials = get_credentials(str(DEFAULT_CLIENT_SECRETS_PATH))
     drive = build("drive", "v3", credentials=credentials)
-    try:
-        doc = find_doc(drive)
-    except LookupError as e:
-        sys.exit(f"Error: {e} Make it by hand, as an empty Google Doc in the circle's folder.")
+    start_here = find_docs(drive, START_HERE_TITLE)
+    if len(start_here) != 1:
+        sys.exit(f"Error: expected one Google Doc titled {START_HERE_TITLE!r}; found {len(start_here)}. "
+                 "Make it by hand, as an empty Google Doc in the circle's folder.")
+    [start_here] = start_here
+    # "Building maintenance" could be any Doc's title, so the members' Doc is looked for only beside it.
+    members = find_docs(drive, MEMBERS_TITLE, start_here["parents"][0])
+    if len(members) > 1:
+        sys.exit(f"Error: expected at most one Google Doc titled {MEMBERS_TITLE!r} in the folder of "
+                 f"{start_here['webViewLink']}; found {len(members)}.")
     imports = drive.about().get(fields="importFormats").execute().get("importFormats", {})
     if DOC_MIME not in imports.get(UPLOAD_MIME, []):
         sys.exit(f"Error: Google Drive doesn't convert {UPLOAD_MIME} into Google Docs.")
 
     if args.dry_run:
-        print(f"Would replace the contents of {doc['webViewLink']} with:\n")
-        print(page)
+        where = (f"replace the contents of {members[0]['webViewLink']}" if members
+                 else f"create {MEMBERS_TITLE!r} in the folder of {start_here['webViewLink']}")
+        print(f"Would {where} with:\n\n{members_page}\n")
+        link = members[0]["webViewLink"] if members else "(the new Doc's link)"
+        print(f"Would replace the contents of {start_here['webViewLink']} with:\n")
+        print(render(START_HERE_SOURCE, values | {"members-page": link}, args.real))
         return
-    drive.files().update(fileId=doc["id"], supportsAllDrives=True,
-                         media_body=MediaInMemoryUpload(page.encode(), mimetype=UPLOAD_MIME)).execute()
-    build("docs", "v1", credentials=credentials).documents().batchUpdate(
-        documentId=doc["id"], body=pageless_request()).execute()
-    print(f"Updated {doc['webViewLink']}")
+
+    docs = build("docs", "v1", credentials=credentials)
+
+    def upload(text):
+        return MediaInMemoryUpload(text.encode(), mimetype=UPLOAD_MIME)
+
+    def make_pageless(doc):
+        docs.documents().batchUpdate(documentId=doc["id"], body=pageless_request()).execute()
+
+    if members:
+        [member_doc] = members
+        drive.files().update(fileId=member_doc["id"], supportsAllDrives=True,
+                             media_body=upload(members_page)).execute()
+        print(f"Updated {member_doc['webViewLink']}")
+    else:
+        member_doc = drive.files().create(
+            body={"name": MEMBERS_TITLE, "mimeType": DOC_MIME, "parents": start_here["parents"]},
+            media_body=upload(members_page), supportsAllDrives=True, fields="id, webViewLink").execute()
+        print(f"Created {member_doc['webViewLink']}")
+    make_pageless(member_doc)
+
+    start_page = render(START_HERE_SOURCE, values | {"members-page": member_doc["webViewLink"]}, args.real)
+    drive.files().update(fileId=start_here["id"], supportsAllDrives=True,
+                         media_body=upload(start_page)).execute()
+    make_pageless(start_here)
+    print(f"Updated {start_here['webViewLink']}")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """
-Tests for update_start_here_doc.py's filling in of the start-here page, and
-checks of the two pages' sources in maintenance_tracker/pages/.
+Tests for update_maintenance_docs.py's filling in of the two pages, and
+checks of their sources in maintenance_tracker/pages/.
 """
 
 import json
@@ -8,10 +8,10 @@ import re
 
 import pytest
 
-import update_start_here_doc as doc
+import update_maintenance_docs as doc
 from tests.test_maintenance_base import ROOT
 
-PAGES = ROOT / "maintenance_tracker" / "pages"
+SOURCES = (doc.START_HERE_SOURCE, doc.MEMBERS_SOURCE)
 
 
 def test_placeholders_are_filled_and_missing_ones_named():
@@ -67,7 +67,7 @@ def test_trial_text_is_kept_for_the_test_base_only():
 
 
 def test_the_start_here_page_says_its_a_trial_unless_real():
-    source = doc.SOURCE.read_text()
+    source = doc.START_HERE_SOURCE.read_text()
     trial, real = doc.trial_text(source, real=False), doc.trial_text(source, real=True)
     assert trial.startswith("# Maintenance tracker: start here (trial)\n\n**This is a trial version.**")
     assert "Building Maintenance (test) base" in trial
@@ -76,6 +76,14 @@ def test_the_start_here_page_says_its_a_trial_unless_real():
         assert "{{" not in page and "}}" not in page
     for word in ("trial", "test copy", "(test)"):
         assert word not in real, word
+
+
+def test_the_members_page_says_its_a_trial_unless_real():
+    source = doc.MEMBERS_SOURCE.read_text()
+    trial, real = doc.trial_text(source, real=False), doc.trial_text(source, real=True)
+    assert trial.startswith("# Building maintenance (trial)\n\n**This is a trial version.**")
+    assert real.startswith("# Building maintenance\n\nSomething broken")
+    assert "{{" not in real and "trial" not in real
 
 
 def test_link_keys_match_the_apps_scripts():
@@ -91,8 +99,9 @@ def _seeded_link_keys():
 
 
 def test_every_placeholder_and_script_link_has_a_row_in_links():
-    keys = _seeded_link_keys() | {"base", "coordinator", "update-links"}
-    assert set(doc.placeholders(doc.SOURCE.read_text())) <= keys
+    keys = _seeded_link_keys() | {"base", "coordinator", "update-links", "members-page"}
+    for source in SOURCES:
+        assert set(doc.placeholders(source.read_text())) <= keys, source.name
     script = (ROOT / "maintenance_tracker/apps_script/maintenance_tracker.gs").read_text()
     used = set(re.findall(r"\blink\('([^']+)'", script))
     assert used and used <= _seeded_link_keys()
@@ -113,14 +122,21 @@ def test_the_doc_is_made_pageless():
     assert style["fields"] == "documentFormat"
 
 
-def test_the_start_here_page_uses_only_short_keys():
-    keys = doc.placeholders(doc.SOURCE.read_text())
-    assert keys and all(k == k.lower() and " " not in k for k in keys), keys
+def test_the_pages_use_only_short_keys():
+    for source in SOURCES:
+        keys = doc.placeholders(source.read_text())
+        assert keys and all(k == k.lower() and " " not in k for k in keys), (source.name, keys)
 
 
-def test_the_members_page_has_each_paragraph_on_one_line():
-    # Gather keeps line breaks (see CLAUDE.md).
-    text = (PAGES / "maintenance-tracker-members-page.md").read_text()
-    assert doc.join_wrapped_lines(text) == text
-    # Its title is a field of Gather's wiki editor, and [[...]] would be a wiki link there.
-    assert not text.startswith("#") and "[[" not in text
+def test_the_members_page_needs_no_base_only_values():
+    # It's written before the start-here page, which links to it.
+    keys = set(doc.placeholders(doc.MEMBERS_SOURCE.read_text()))
+    assert not keys & {"members-page", "update-links", "coordinator", "base"}, keys
+
+
+def test_the_members_doc_is_looked_for_only_in_the_start_here_docs_folder():
+    assert doc.docs_query("Building maintenance", "folder1") == (
+        "name = 'Building maintenance' and mimeType = 'application/vnd.google-apps.document' "
+        "and trashed = false and 'folder1' in parents")
+    assert doc.docs_query("It's") == (
+        "name = 'It\\'s' and mimeType = 'application/vnd.google-apps.document' and trashed = false")
