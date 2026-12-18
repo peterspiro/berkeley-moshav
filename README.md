@@ -807,6 +807,26 @@ status line as "calendar (members can view, not edit)".
   OAuth consent screen open to accounts outside the Workspace (External,
   with the account added as a test user while the app is in Testing): an
   Internal app refuses a personal account's sign-in.
+- **`count_event_exceptions.py`** is a read-only report of the changed and
+  cancelled occurrences ("exceptions") of recurring events, for working out
+  why guests who don't use Google Calendar get many emails about one
+  series. Google shows a Google account a series as one event, and emails
+  it once; anyone else gets one email for the series and one more for each
+  exception, so inviting a Google Group to a series with 300 exceptions,
+  or removing it, sends its non-Google members about 300 emails. For each
+  series with exceptions from today on, on every calendar on the signed-in
+  account's list (`-c` for those whose name or ID starts with a prefix;
+  `-t` for series whose title contains some text), it shows how many there
+  are, how many are cancelled, how far ahead they go, its repeat rule and
+  number of guests, what differs in them from the series (time, title,
+  description, location, guests, Zoom or Meet link), and the months they
+  were last changed in, most exceptions first; `-v` lists each one. Run
+  it signed in as `admin@` for the group and community calendars. It asks
+  only for "See and download any calendar you can access using your
+  Google Calendar" (`calendar.readonly`), which can't change anything; the
+  scripts' saved sign-in, which can also edit calendars, serves it, and if
+  there's none, the sign-in it saves has only that, so the next other
+  script asks you to sign in again.
 - **`add_group_wiki_page.py`** creates a wiki page for one group, given
   by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old

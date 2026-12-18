@@ -71,12 +71,21 @@ class _AuthUrlFormatter:
         self._stream.flush()
 
 
+def scopes_cover(granted: list[str], wanted: list[str]) -> bool:
+    """Whether a sign-in granted `granted` can do what `wanted` allows: each
+    wanted scope is granted, or is a ".readonly" one whose full scope is."""
+    granted = set(granted)
+    return all(s in granted or (s.endswith(".readonly") and s[:-len(".readonly")] in granted)
+               for s in wanted)
+
+
 def get_credentials(client_secrets_file: str, scopes: list[str] = SCOPES):
     """Return OAuth2 credentials, refreshing or re-running the flow as needed.
 
     `scopes` is SCOPES unless a script needs more (add_super_admin.py's
-    ADMIN_SCOPES); the saved sign-in keeps them, and serves the scripts that
-    need fewer.
+    ADMIN_SCOPES) or less (count_event_exceptions.py's read-only one); the
+    saved sign-in keeps them, and serves the scripts that need fewer (see
+    scopes_cover).
 
     If the cached token was issued for a narrower scope set than SCOPES
     currently requires (e.g. after adding a new API scope to this file),
@@ -87,7 +96,7 @@ def get_credentials(client_secrets_file: str, scopes: list[str] = SCOPES):
     if TOKEN_PATH.exists():
         with open(TOKEN_PATH, "rb") as f:
             creds = pickle.load(f)
-        if creds and set(scopes) - set(creds.scopes or []):
+        if creds and not scopes_cover(creds.scopes or [], scopes):
             creds = None
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
