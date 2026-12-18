@@ -55,8 +55,7 @@ interactively. After `clasp open`:
 
 1. In the editor's function dropdown, select **`installTrigger`** and click
    **Run**.
-2. Approve the authorization prompt (calendar, directory-read, send email,
-   manage triggers).
+2. Approve the authorization prompt (see "Permissions" below).
 
 `installTrigger()` seeds the sync token (so pre-existing events aren't
 retro-notified) and registers the `onEventUpdated` trigger. Confirm it under the
@@ -71,7 +70,45 @@ clasp push
 ```
 
 The trigger persists across pushes — no need to re-run `installTrigger()` unless
-you deleted the trigger or changed `CALENDAR_ID`.
+you deleted the trigger or changed `CALENDAR_ID`. If a push adds a permission
+to `appsscript.json`, run `processChanges` once from the editor to approve it,
+or the trigger's runs fail.
+
+### Whole events, not occurrences
+
+The script reads, removes, and announces a recurring event once, as a
+series. Until December 2026 it read each occurrence separately, and so
+removed a recurring invitation by deleting each of its occurrences (about
+700 for a series with no end). Each one became a changed occurrence of the
+organizer's series, and Google emails guests who don't use Google Calendar
+once for each changed occurrence whenever the series' guests change: hundreds
+of invitations or cancellations per guest. It also treated the community's own
+calendars as strangers, so a group or community calendar's event that invited
+a list `admin@` is in was removed that way. Series it damaged are best ended
+(choosing "Don't send") and made again; `count_event_exceptions.py` finds them.
+
+The first run after that change seeds a new sync token, so changes made
+between the last run of the old version and the first of the new one aren't
+looked at.
+
+## Permissions
+
+Listed in `appsscript.json`, in the words of Google's consent screen:
+
+- **See your primary Google Account email address** (`userinfo.email`): to
+  know which account's calendar it watches.
+- **View and edit events on all your calendars** (`calendar.events`): to
+  read the calendar's changes and remove invitations.
+- **See the sharing permissions of Google calendars you own**
+  (`calendar.acls.readonly`): who may add events, and which groups to email.
+- **See the list of Google calendars you're subscribed to**
+  (`calendar.calendarlist.readonly`): the calendars the account owns or can
+  edit, whose events are always allowed.
+- **See group subscriptions on your domain**
+  (`admin.directory.group.member.readonly`): the members of those groups.
+- **Send email as you** (`script.send_mail`): the notifications.
+- **Allow this application to run when you are not present**
+  (`script.scriptapp`): its trigger.
 
 ## Account settings this depends on
 

@@ -939,7 +939,12 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
 - **`calendar_notifications/calendar_notifications.gs`** watches the shared
   community calendar (`share@`): it emails a community
   group when one of its members adds an event, and removes invitations from
-  anyone who isn't allowed to add events. See
+  anyone who isn't allowed to add events (events organized on calendars
+  `admin@` owns or can edit, such as the group and community calendars, are
+  always allowed). It works on whole events, so a recurring invitation is
+  removed or announced once, as a series: removing each occurrence
+  separately, as it did until December 2026, made Google email non-Google
+  guests once per occurrence (see its README). See
   `calendar_notifications/README.md` for deployment.
 - **`group_meetings/group_meetings.gs`** runs every 5 minutes, as
   `admin@`, over every group calendar linked from a footer.
