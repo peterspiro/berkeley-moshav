@@ -297,13 +297,15 @@ def test_footer_step_names_an_admin_groups_audience_and_host_key():
     footer = settings.updated["community-meetings-admins@x.org"]["customFooterText"]
     assert footer.endswith(
         f"\nZoom host key: {mr.COMMUNITY_HOST_KEY_DOC_URL}"
+        f"\nAdmins' FAQ: {m.ADMIN_FAQ_URL}"
         f"\nCalendar audience: {m.COMMUNITY_CALENDAR_AUDIENCE}")
     assert audiences == {"6": m.COMMUNITY_CALENDAR_AUDIENCE}
 
 
 def test_footer_step_keeps_an_admin_groups_own_audience():
     old = build_footer_block("6", "F6", "https://g", "Community Meetings Admins",
-                             audience="everyone@x.org", host_key_url=mr.COMMUNITY_HOST_KEY_DOC_URL)
+                             audience="everyone@x.org", host_key_url=mr.COMMUNITY_HOST_KEY_DOC_URL,
+                             faq_url=m.ADMIN_FAQ_URL)
     settings = _Settings({"community-meetings-admins@x.org": old})
     audiences = {}
     m.ensure_group_footers(settings, "https://g", ADMIN, {"6": "F6"}, {"6": ITEM_TYPE_FOLDER},
@@ -337,18 +339,30 @@ def test_admin_group_without_zoom_gets_no_room(capsys):
 
 def test_footer_step_keeps_no_zoom_and_adds_no_host_key():
     old = build_footer_block("6", "F6", "https://g", "Community Meetings Admins",
-                             calendar_id="c6", no_zoom=True, audience="all@x.org")
+                             calendar_id="c6", no_zoom=True, audience="all@x.org",
+                             faq_url=m.ADMIN_FAQ_URL)
     settings = _Settings({"community-meetings-admins@x.org": old})
     m.ensure_group_footers(settings, "https://g", ADMIN, {"6": "F6"}, {"6": ITEM_TYPE_FOLDER},
                            ADMIN_EMAILS, False, {"6": "c6"}, {"6": None})
     assert settings.updated == {}
 
 
+def test_footer_step_adds_the_faq_link_to_an_existing_admin_footer():
+    old = build_footer_block("6", "F6", "https://g", "Community Meetings Admins",
+                             calendar_id="c6", no_zoom=True, audience="all@x.org")
+    settings = _Settings({"community-meetings-admins@x.org": old})
+    m.ensure_group_footers(settings, "https://g", ADMIN, {"6": "F6"}, {"6": ITEM_TYPE_FOLDER},
+                           ADMIN_EMAILS, False, {"6": "c6"}, {"6": None})
+    footer = settings.updated["community-meetings-admins@x.org"]["customFooterText"]
+    assert footer == old.replace("\nCalendar audience:",
+                                 f"\nAdmins' FAQ: {m.ADMIN_FAQ_URL}\nCalendar audience:")
+
+
 def test_footer_step_sets_and_keeps_also_invite():
     from util.google_group_footer import parse_footer_also_invite
     old = build_footer_block("6", "F6", "https://g", "Community Meetings Admins",
                              audience="all@x.org", host_key_url=mr.COMMUNITY_HOST_KEY_DOC_URL,
-                             also_invite=["old@example.org"])
+                             also_invite=["old@example.org"], faq_url=m.ADMIN_FAQ_URL)
     settings = _Settings({"community-meetings-admins@x.org": old})
     m.ensure_group_footers(settings, "https://g", ADMIN, {"6": "F6"}, {"6": ITEM_TYPE_FOLDER},
                            ADMIN_EMAILS, False)

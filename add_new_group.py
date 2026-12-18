@@ -11,7 +11,8 @@ type suffix ("Community Meetings Admins", community-meetings-admins@); its
 calendar is named without it ("Community Meetings"), and its Zoom room
 "Community Meetings Zoom Room", under the community-wide calendars' Zoom
 user (COMMUNITY_ROOMS_USER); its footer also links the rooms' host key doc
-(COMMUNITY_HOST_KEY_DOC_URL) and names the calendar's audience
+(COMMUNITY_HOST_KEY_DOC_URL) and the admins' FAQ (ADMIN_FAQ_URL), and
+names the calendar's audience
 (COMMUNITY_CALENDAR_AUDIENCE), the everybody group its events invite and
 its reminders go to; and its welcome message tells the admins how to
 schedule community-wide events.
@@ -131,6 +132,7 @@ from googleapiclient.discovery import build
 from playwright.sync_api import sync_playwright
 
 from util.calendar_announcement import (
+    ADMIN_FAQ_URL,
     GROUP_CALENDAR_HOWTO_URL,
     admin_calendar_paragraphs,
     who_sees_events,
@@ -335,8 +337,9 @@ def build_admin_welcome_message(
         f"I've created {_a(calendar_name)} {calendar_name} calendar for community-wide "
         "events, and this "
         f"email list, {list_address}, for the people who schedule them. Links to the "
-        f"calendar, {'its Zoom room, ' if zoom else ''}its Drive folder, and its admin "
-        "group in Gather are in the footer at the bottom of this message.",
+        f"calendar, {'its Zoom room, ' if zoom else ''}its Drive folder, its admin "
+        "group in Gather, and the admins' FAQ are in the footer at the bottom of this "
+        "message.",
         "I've made you a manager of the Gather group, which allows you to add members to "
         "it, and to make other members managers. Everyone in it receives messages sent to "
         f"this list, and {who_sees_events(calendar_name)}",
@@ -739,7 +742,8 @@ def main(
                             zoom_url=room.join_url if room else None,
                             zoom_passcode=room.passcode if room else None, audience=audience,
                             host_key_url=host_key_url, no_zoom=no_zoom or None,
-                            also_invite=also_invite)
+                            also_invite=also_invite,
+                            faq_url=(ADMIN_FAQ_URL or None) if is_admin_group else None)
         print(f"Set footer links for '{gemail}'.")
 
         # ── Have it put under its parent in the Circle Structure ─────────────

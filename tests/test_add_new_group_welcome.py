@@ -137,8 +137,8 @@ def test_admin_welcome_message_without_zoom():
     _, body = build_admin_welcome_message(
         "Social Events", "social-events-admins@example.org", "Dana", "Sam", "all@example.org",
         zoom=False)
-    assert ("Links to the calendar, its Drive folder, and its admin group in Gather are in "
-            "the footer") in body
+    assert ("Links to the calendar, its Drive folder, its admin group in Gather, and the "
+            "admins' FAQ are in the footer") in body
     assert "Zoom" not in body and "host key" not in body
 
 

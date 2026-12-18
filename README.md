@@ -148,13 +148,15 @@ Meeting ID 812 3456 7890, passcode 123456
 
 A community calendar's admin group's footer also links the doc holding the
 community rooms' host key (`COMMUNITY_HOST_KEY_DOC_URL` in
-`util/meeting_rooms.py`), and names the calendar's **audience**, the
+`util/meeting_rooms.py`) and the admins' FAQ, a tab of the BM Meetings FAQ
+(`ADMIN_FAQ_URL` in `util/calendar_announcement.py`), and names the calendar's **audience**, the
 everybody group its events invite and its reminders go to. The audience line
 is how the `group_meetings` Apps Script, which can't see Gather's group
 types, knows a community calendar from a group's:
 
 ```
 Zoom host key: https://docs.google.com/document/d/.../edit
+Admins' FAQ: https://docs.google.com/document/d/.../edit?tab=...
 Calendar audience: all.members@
 ```
 
@@ -614,8 +616,8 @@ status line as "calendar (members can view, not edit)".
   Google Group named "Community Meetings Admins"
   (`community-meetings-admins@`); its calendar "Community Meetings"; its
   room "Community Meetings Zoom Room", under `community-zoom-hosts@`; the
-  host key doc's link and the calendar's audience, `all.members@`, in its
-  footer (`-A`/`--audience` names another, for trying a calendar out); no parent
+  host key doc's and the admins' FAQ's links and the calendar's audience,
+  `all.members@`, in its footer (`-A`/`--audience` names another, for trying a calendar out); no parent
   and no agenda doc; and a welcome email telling the admins how
   community-wide events are scheduled. `-I`/`--also-invite` names more
   addresses its events invite (see "How the group linking fits together").
@@ -634,9 +636,9 @@ status line as "calendar (members can view, not edit)".
   named "<Calendar> Admins"; its calendar is named without "Admins", and
   its room "<Calendar> Zoom Room", under `community-zoom-hosts@` (only a
   no-fixed-time meeting of that user can be used); its footer gets the host
-  key link and the audience line (`all.members@` unless it names another);
+  key and admins' FAQ links and the audience line (`all.members@` unless it names another);
   one whose footer says `Zoom meeting: none` gets no room and no host key
-  link; with `-g`, `-I`/`--also-invite` replaces its footer's "Also invite"
+  link (but still the FAQ link); with `-g`, `-I`/`--also-invite` replaces its footer's "Also invite"
   addresses (`-I none` removes them); the email about its new calendar is the admins' version
   (how to schedule community-wide events); and it gets no agenda doc. Its first run also creates the
   "All Berkeley Moshav Events" calendar, which it shares view-only with the

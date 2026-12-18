@@ -20,7 +20,8 @@ events, rather than how to move a group's meetings. add_new_group.py's
 welcome message for an admin group uses the same text
 (admin_calendar_paragraphs()), and so does the admins' guide,
 community-calendar-admins-guide.md, which both link once it's a Google Doc
-(ADMIN_GUIDE_URL).
+(ADMIN_GUIDE_URL). Both also link the admins' FAQ (ADMIN_FAQ_URL), which
+admin groups' footers link too.
 """
 
 import base64
@@ -52,6 +53,15 @@ GROUP_CALENDAR_HOWTO_URL = (
 # match it.
 ADMIN_GUIDE_URL = (
     "https://docs.google.com/document/d/1CO85_1BlMX_ONiSGp9g6B2svbi-ZGEa89YtMj8H6tkE/edit")
+
+# The community calendar admins' FAQ, a tab of the BM Meetings FAQ, linked
+# from the emails to admin groups (they leave it out if this is empty) and
+# from every admin group's footer ("Admins' FAQ:"). Must be viewable by
+# every admin.
+ADMIN_FAQ_URL = (
+    "https://docs.google.com/document/d/1rr8WqPnsLKw-tgVea40NkyTxlwLFVVLnXbL3UVFQcZY"
+    "/edit?tab=t.wyh8635yeezj#heading=h.bbhy2li6r8k"
+)
 
 # How long before a community-wide event its reminder goes out, by default
 # (DEFAULT_REMINDER_LEADS in group_meetings/event_rules.gs).
@@ -169,6 +179,9 @@ def admin_calendar_paragraphs(calendar_name: str, audience: str,
     if ADMIN_GUIDE_URL:
         paragraphs.append(f"All of this, and more, is in the guide for community calendar "
                           f"admins:\n{ADMIN_GUIDE_URL}")
+    if ADMIN_FAQ_URL:
+        paragraphs.append("Answers to common questions are in the admins' FAQ, also linked "
+                          f"from the footer (\"Admins' FAQ\"):\n{ADMIN_FAQ_URL}")
     return paragraphs
 
 

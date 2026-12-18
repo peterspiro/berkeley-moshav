@@ -16,8 +16,8 @@ inviting share@.)
 - **An email list for its admins**, named after the calendar, ending in
   "Admins" (for example community-meetings-admins@). The
   links to the calendar, its Zoom room, its Drive folder, the admin group
-  in Gather, and the Zoom host key are in the footer at the bottom of every
-  message to the list.
+  in Gather, the Zoom host key, and the admins' FAQ are in the footer at the
+  bottom of every message to the list.
 - **A Zoom room** (for example "Community Meetings Zoom Room"): the
   calendar's permanent meeting place. A calendar for in-person events may
   have none; then its events get no Zoom details, and the parts of this
@@ -116,4 +116,6 @@ which use other Zoom users.
 
 ## Questions
 
-Ask the Technology Circle: calendaring-alerts@.
+Answers to common questions are in the admins' FAQ, linked from the
+"Admins' FAQ" line in the footer of every message to the admins' list.
+For anything else, ask the Technology Circle: calendaring-alerts@.

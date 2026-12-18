@@ -77,7 +77,8 @@ with "Admins" as the type suffix ("Community Meetings Admins"); its
 calendar is named without it ("Community Meetings"), and its Zoom room
 "<Calendar> Zoom Room", under the community-wide calendars' Zoom user
 (COMMUNITY_ROOMS_USER); its footer also links the rooms' host key doc
-(COMMUNITY_HOST_KEY_DOC_URL) and names the calendar's audience, the
+(COMMUNITY_HOST_KEY_DOC_URL) and the admins' FAQ (ADMIN_FAQ_URL), and
+names the calendar's audience, the
 everybody group its events invite and its reminders go to ("Calendar
 audience:", the one it names already or COMMUNITY_CALENDAR_AUDIENCE); the
 email about its new calendar is the admins' version; and it gets no agenda
@@ -127,7 +128,7 @@ from pathlib import Path
 from googleapiclient.discovery import build
 from playwright.sync_api import sync_playwright
 
-from util.calendar_announcement import announce_calendar
+from util.calendar_announcement import ADMIN_FAQ_URL, announce_calendar
 from util.calendar_event_moves import EventMover
 from util.credentials import load_credentials, load_zoom_credentials
 from util.folder_matching import find_matching_folders
@@ -1216,7 +1217,8 @@ def ensure_group_footers(
     missing from them keeps whatever calendar/Zoom link its footer has.
 
     A community-wide calendar's admin group's footer also links the host
-    key doc (COMMUNITY_HOST_KEY_DOC_URL) and names the calendar's audience:
+    key doc (COMMUNITY_HOST_KEY_DOC_URL) and the admins' FAQ
+    (ADMIN_FAQ_URL), and names the calendar's audience:
     the one it already names, or
     COMMUNITY_CALENDAR_AUDIENCE. Each admin group's is recorded in
     audience_by_group_id (mutated in place), for announce_new_calendars().
@@ -1243,8 +1245,9 @@ def ensure_group_footers(
 
         room = room_by_group_id.get(group_id)
         current = settings_service.groups().get(groupUniqueId=email).execute()
-        audience = host_key_url = None
+        audience = host_key_url = faq_url = None
         if info["kind"] == ADMIN_GROUP_KIND:
+            faq_url = ADMIN_FAQ_URL or None
             audience = (parse_footer_audience(current.get("customFooterText"))
                         or COMMUNITY_CALENDAR_AUDIENCE)
             audience_by_group_id[group_id] = audience
@@ -1255,7 +1258,7 @@ def ensure_group_footers(
             calendar_id_by_group_id.get(group_id),
             room.join_url if room else None, room.passcode if room else None,
             audience, host_key_url, None,
-            (also_invite_by_group_id or {}).get(group_id),
+            (also_invite_by_group_id or {}).get(group_id), faq_url,
         )
         if not updates:
             continue
