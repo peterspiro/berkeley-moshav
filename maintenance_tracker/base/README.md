@@ -256,7 +256,21 @@ whose Circle member box is ticked. A link shows
 nothing the plain form doesn't.
 
 After publishing or changing a form, open it in a private browser window
-and check what each linked field's list shows.
+and check what each linked field's list shows. It has to be a window
+that isn't signed in to Airtable: members aren't, and a field can work
+for whoever is signed in and be locked for everyone else, showing a
+greyed-out "No records" box.
+
+So in the form builder, select each field and check that its sidebar
+doesn't say "This field is read-only for some users". On the Free plan a
+field can say that with no padlock and no setting left to change it
+(field permissions are a Team-plan setting; perhaps one was set during a
+trial): Requests' Location did, and was replaced with a new field. To
+replace a field, make a new one of the same type, copy its values
+across, rename the old one and give the new one its name (the tracker's
+script finds fields by name), point the formulas, rollups, views, forms,
+and interfaces at the new one, and delete the old one. Deleting one side
+of a link leaves the other side behind as a text field; delete that too.
 
 Airtable's "Limit record selection to a view" isn't used: it's a setting
 of the field, not of the form, so it would limit what the circle can pick
