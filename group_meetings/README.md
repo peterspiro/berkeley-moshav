@@ -58,6 +58,26 @@ Apps Script that looks after every group's Google calendar (the calendars
   late if runs were missed, and not at all if the meeting was created after
   its reminder was due (its invitation has just gone out). A meeting moved
   to another time gets its reminders again.
+- **Limits on invitations.** Inviting a group or audience emails each of
+  its members, and Google emails those who don't use Google Calendar once
+  more for each changed or cancelled occurrence of a series. So:
+  - a changed occurrence of a series never gets guests of its own: it has
+    its series';
+  - a series with more than 5 changed or cancelled occurrences
+    (`MAX_EXCEPTIONS_TO_INVITE`) isn't invited. Its other changes are made,
+    and `calendaring-alerts@` (and a community calendar's admin group) get
+    an email, once a month per series, saying to delete it, choosing
+    "Don't send", and create it again: the new one is invited once
+    (`count_event_exceptions.py` lists such series);
+  - one run sends invitations for at most 10 events
+    (`MAX_INVITING_CHANGES_PER_RUN`). The rest of their changes are made,
+    but their invitations are held, and `calendaring-alerts@` gets an email
+    listing them. If that's expected (a new group, or a calendar's audience
+    or "Also invite" addresses changed), run **`sendHeldInvites`** from the
+    editor to send them; if not, find out why, and run
+    **`forgetHeldInvites`** to drop them.
+
+  See "Calendar changes and email" in the repo's `CLAUDE.md`.
 - **Every 5 minutes**, for each changed event on the other calendars
   `admin@` owns (its primary, which is the shared community
   calendar, and any others, but not the all-events calendar; the list is

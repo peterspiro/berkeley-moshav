@@ -951,7 +951,11 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   guests once per occurrence (see its README). See
   `calendar_notifications/README.md` for deployment.
 - **`group_meetings/group_meetings.gs`** runs every 5 minutes, as
-  `admin@`, over every group calendar linked from a footer.
+  `admin@`, over every group calendar linked from a footer. It limits the
+  invitations it sends: none for a changed occurrence of a series, none for
+  a series with more than 5 changed occurrences (it emails
+  `calendaring-alerts@` instead), and at most 10 events' a run (the rest
+  are held until `sendHeldInvites` is run by hand; see its README).
   Each event the group calendar organizes gets the group's Zoom room (link,
   meeting ID, passcode, and the number and name of the Zoom user that owns
   the room) with a link to the "BM Meetings FAQ", in place of
