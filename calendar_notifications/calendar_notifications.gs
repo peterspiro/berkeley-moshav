@@ -21,6 +21,12 @@
  * Calendar once per changed occurrence whenever the series' guests change.
  * Its changed occurrences are left alone (they follow their series).
  *
+ * Only events sent to the account itself (the admin or share@ is a guest,
+ * or the account organizes it) are its business. One that reaches the
+ * calendar because the account is a member of a list it invites (the admin
+ * is in a community list, so its invitations can be expanded) is left
+ * alone: neither removed nor announced.
+ *
  * Setup:
  *   1. Create a standalone Apps Script project owned by the admin account.
  *   2. Extensions > Advanced Services > enable "Google Calendar API" and
@@ -158,6 +164,9 @@ function handleEvent(event, acl, notified) {
 
   if (!organizer) return 'skipped';
 
+  // Reached the calendar through a list the account is in: not ours.
+  if (!isSentToAccount(event, organizer)) return 'skipped';
+
   // Decision 1 — gatekeeper.
   if (!isAllowed(organizer, acl)) {
     removeInvitation(id, organizer);
@@ -221,6 +230,19 @@ function isExpiredSyncToken(err) {
   const m = (err && err.message) || '';
   return err && (err.details && err.details.code === 410) ||
          /sync token|410|full sync/i.test(m);
+}
+
+/**
+ * Whether the event was sent to the account itself: it organizes it, or the
+ * admin or share@ is one of its guests. Not when it arrived only because
+ * the account is a member of a list it invites; nor when Google left the
+ * guests out (attendeesOmitted), since then it can't be told.
+ */
+function isSentToAccount(event, organizer) {
+  if (SELF_ALLOWLIST.indexOf(organizer) !== -1) return true;
+  if (event.attendeesOmitted) return false;
+  return (event.attendees || []).some(
+    a => SELF_ALLOWLIST.indexOf((a.email || '').toLowerCase()) !== -1);
 }
 
 function listAcl(calendarId) {

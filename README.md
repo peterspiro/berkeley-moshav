@@ -943,7 +943,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   group when one of its members adds an event, and removes invitations from
   anyone who isn't allowed to add events (events organized on calendars
   `admin@` owns or can edit, such as the group and community calendars, are
-  always allowed). It works on whole events, so a recurring invitation is
+  always allowed), and only invitations sent to `admin@` or `share@`
+  themselves: ones that reach `admin@` because it's in a list an event
+  invites are left alone. It works on whole events, so a recurring invitation is
   removed or announced once, as a series: removing each occurrence
   separately, as it did until December 2026, made Google email non-Google
   guests once per occurrence (see its README). See

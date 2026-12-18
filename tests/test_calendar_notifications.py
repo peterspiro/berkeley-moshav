@@ -75,7 +75,9 @@ process.stdout.write(JSON.stringify(vm.runInContext('calls', ctx)));
 
 
 def _series(organizer, event_id="series1", **extra):
+    """A recurring event sent to the admin account directly (it's a guest)."""
     return {"id": event_id, "summary": "Monthly Gathering", "organizer": {"email": organizer},
+            "attendees": [{"email": ADMIN.upper(), "self": True}, {"email": MEMBERS}],
             "recurrence": ["RRULE:FREQ=MONTHLY;BYDAY=2MO"],
             "start": {"dateTime": "2027-01-11T19:00:00-08:00"},
             "end": {"dateTime": "2027-01-11T20:00:00-08:00"}, **extra}
@@ -122,6 +124,24 @@ def test_members_series_is_announced_once():
     assert [c for c in calls if c[0] == "mail"] == [
         ["mail", MEMBERS, "New community event: Monthly Gathering"]]
     assert not [c for c in calls if c[0] == "remove"]
+
+
+def test_invitation_through_a_list_is_left_alone():
+    # The admin is a member of a list the event invites, not a guest itself.
+    for organizer in ("stranger@example.net", "alex@example.org"):
+        events = [_series(organizer, attendees=[{"email": "list@example.org"}])]
+        calls = run(events)
+        assert not [c for c in calls if c[0] in ("remove", "mail")], organizer
+
+
+def test_event_with_guests_left_out_is_left_alone():
+    calls = run([_series("stranger@example.net", attendees=[], attendeesOmitted=True)])
+    assert not [c for c in calls if c[0] in ("remove", "mail")]
+
+
+def test_account_organized_event_needs_no_guests():
+    calls = run([_series(ADMIN, attendees=[])], calendars=[])
+    assert not [c for c in calls if c[0] in ("remove", "mail")]
 
 
 def test_changed_or_cancelled_occurrences_alone_do_nothing():

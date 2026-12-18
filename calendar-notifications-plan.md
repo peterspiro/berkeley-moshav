@@ -65,6 +65,11 @@ From the classification the script builds:
 
 ### Decision 1 — Gatekeeper (keep vs. remove)
 
+Only invitations sent to the account itself (the admin or `share@` is a
+guest, or the account organizes the event) are considered. One that lands
+on the calendar because the admin is a member of a list the event invites
+is left alone: neither removed nor announced.
+
 Keep the event if the **organizer** is in `allowedEmails`, or the organizer's
 domain is in `allowedDomains`. Otherwise remove it from the admin calendar with
 `Calendar.Events.remove(...)`, emailing no one (fallback: set the admin's

@@ -87,6 +87,18 @@ calendars as strangers, so a group or community calendar's event that invited
 a list `admin@` is in was removed that way. Series it damaged are best ended
 (choosing "Don't send") and made again; `count_event_exceptions.py` finds them.
 
+It also handles only invitations sent to the account itself (`admin@` or
+`share@` is a guest, or the account organizes the event). `admin@` is a
+member of `berkeley.moshav@` (at urbanmoshav.org), so that Google Calendar
+can expand that list into its members when an event invites it; every event
+that invites the list then lands on `admin@`'s calendar too. Those are left
+alone: neither removed nor announced. That membership is what brought the
+community calendars' series to the old version's attention.
+
+Don't decline or delete single occurrences of those copies on `admin@`'s
+calendar by hand either: like the old version's deletions, each may become
+a changed occurrence of the organizer's series. Act on the whole series.
+
 The first run after that change seeds a new sync token, so changes made
 between the last run of the old version and the first of the new one aren't
 looked at.
