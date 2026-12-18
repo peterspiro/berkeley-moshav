@@ -10,8 +10,8 @@ Each field has a `type`, one of FIELD_TYPES' keys. A `select` or
 the name of its `inverse`, the field Airtable makes in that table to show
 the link from the other side; a link is declared once, on either side. One
 marked `single` holds at most one record (a request's one owner), where
-Airtable would otherwise allow several. A
-`formula` field gives its `formula`, with field names in braces. A `lookup`,
+Airtable would otherwise allow several; the API can't make a link
+single, so that's done by hand. A `formula` field gives its `formula`, with field names in braces. A `lookup`,
 `rollup`, or `count` field names the `link` field of its own table that it
 looks through; a lookup and a rollup also name the `field` of the linked
 table they show, and a rollup the `formula` that combines its values
@@ -192,9 +192,10 @@ def airtable_field(f: dict, table_ids: dict[str, str] | None = None,
     if f["type"] in ("select", "multiSelect"):
         options = {"choices": [{"name": c} for c in f["choices"]]}
     elif f["type"] == "link":
+        # Not prefersSingleRecordLink: the API refuses it when making a
+        # field, so a `single` link is made allowing several, and the plan
+        # asks for "Allow linking to multiple records" to be turned off.
         options = {"linkedTableId": table_ids[f["table"]]}
-        if f.get("single"):
-            options["prefersSingleRecordLink"] = True
     elif f["type"] == "formula":
         options = {"formula": f["formula"]}
     elif f["type"] in ("lookup", "rollup", "count"):

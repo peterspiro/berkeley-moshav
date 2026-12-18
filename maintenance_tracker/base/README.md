@@ -134,9 +134,10 @@ so that none can be missed if the default is ever lost.)
 **Links that hold one record.** Airtable lets a link field hold several
 records unless told otherwise. A request has one owner, one location, and
 one warranty (its deadline is worked out from it), and so on: `schema.json`
-marks those links `single`, and `apply` makes them so. If `diff` lists any
-all the same, open the field's settings and turn off "Allow linking to
-multiple records".
+marks those links `single`. Airtable's API can't make a link single, so
+`apply` makes them allowing several, and `diff` lists each one under "By
+hand": open the field's settings and turn off "Allow linking to multiple
+records".
 
 **The script's own fields.** Acknowledged on and Status noted in Requests,
 and Told reporter on in Updates, are the script's notes of what it has

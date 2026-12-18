@@ -148,9 +148,10 @@ def test_apply_builds_the_whole_schema_file_and_is_then_in_step():
     client = _applied(schema)
     p = plan(schema, client.tables("app"))
     assert p.actions == []
-    # Only what the API can't do is left: the views, and making a formula
-    # the primary field.
-    assert p.by_hand and all("view" in line or "primary" in line for line in p.by_hand)
+    # Only what the API can't do is left: the views, making a formula the
+    # primary field, and making a link hold one record.
+    assert p.by_hand and all("view" in line or "primary" in line or "linking to multiple" in line
+                             for line in p.by_hand)
     assert p.notes == []
     wanted = expected_fields(schema)
     for t in client.tables("app"):
@@ -247,28 +248,25 @@ def test_claim_deadline_and_draft_are_worked_out_in_the_base():
     assert "Claim by" not in requests and "Claim by" not in claims
 
 
-def test_single_links_are_made_single_or_asked_for_by_hand():
+def test_single_links_are_asked_for_by_hand():
     schema = _schema(_table("A", {"name": "Owner", "type": "link", "table": "B", "inverse": "As", "single": True},
                             {"name": "Helpers", "type": "link", "table": "B", "inverse": "Helped"}),
                      _table("B"))
-    client = _applied(schema)
-    fields = {f["name"]: f for f in client.tables("app")[0]["fields"]}
-    assert fields["Owner"]["options"]["prefersSingleRecordLink"] is True
-    assert not fields["Helpers"]["options"].get("prefersSingleRecordLink")
-    assert plan(schema, client.tables("app")).in_step
-    # A base whose link allows several, as every link made before `single` does.
-    del fields["Owner"]["options"]["prefersSingleRecordLink"]
-    assert plan(schema, client.tables("app")).by_hand == [
-        'A.Owner: turn off "Allow linking to multiple records" in the field\'s settings.']
-    # And if the API refuses to make one, it's made the usual way and asked for.
+    # The API refuses prefersSingleRecordLink when making a field, so it's
+    # never sent, and the plan asks for it by hand.
     class Fussy(FakeAirtable):
         def create_field(self, base, table_id, field):
-            if field.get("options", {}).get("prefersSingleRecordLink"):
+            if "prefersSingleRecordLink" in field.get("options", {}):
                 raise maintenance_base.AirtableError("no")
             return super().create_field(base, table_id, field)
     client = Fussy()
     maintenance_base.apply(client, "app", schema, out=lambda line: None)
-    assert [line for line in plan(schema, client.tables("app")).by_hand if "Owner" in line]
+    assert plan(schema, client.tables("app")).by_hand == [
+        'A.Owner: turn off "Allow linking to multiple records" in the field\'s settings.']
+    # Once it's turned off, the base is in step.
+    owner = next(f for f in client.tables("app")[0]["fields"] if f["name"] == "Owner")
+    owner["options"]["prefersSingleRecordLink"] = True
+    assert plan(schema, client.tables("app")).in_step
 
 
 def test_request_holds_one_owner_one_warranty_and_one_location():
