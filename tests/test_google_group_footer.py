@@ -26,6 +26,7 @@ from util.google_group_footer import (
     parse_footer_also_invite,
     parse_footer_audience,
     parse_footer_calendar_id,
+    parse_footer_faq_url,
     parse_footer_host_key_url,
     parse_footer_no_zoom,
     parse_footer_folder_id,
@@ -247,6 +248,23 @@ class TestCalendarAudience:
         assert parse_footer_zoom_url(block) is None
         current = {"customFooterText": block, "includeCustomFooter": "true"}
         assert footer_updates(current, "7", "F", "https://g", "Community Meetings Admins") == {}
+
+    def test_faq_link(self):
+        faq = "https://docs.google.com/document/d/f/edit?tab=t.x#heading=h.y"
+        block = build_footer_block("7", "F", "https://g", "Community Meetings Admins",
+                                   host_key_url="https://docs.google.com/document/d/k/edit",
+                                   audience="a@x.org", faq_url=faq)
+        assert block.endswith("\nZoom host key: https://docs.google.com/document/d/k/edit"
+                              f"\nAdmins' FAQ: {faq}\nCalendar audience: a@x.org")
+        assert parse_footer_faq_url(block) == faq
+        assert parse_footer_host_key_url(block) == "https://docs.google.com/document/d/k/edit"
+        current = {"customFooterText": block, "includeCustomFooter": "true"}
+        assert footer_updates(current, "7", "F", "https://g", "Community Meetings Admins") == {}
+        updates = footer_updates(current, "7", "F", "https://g", "Community Meetings Admins",
+                                 faq_url="https://docs.google.com/document/d/f2")
+        assert parse_footer_faq_url(updates["customFooterText"]) == (
+            "https://docs.google.com/document/d/f2")
+        assert describe_footer_updates(block, updates) == "FAQ link"
 
     def test_kept_when_zoom_replaced(self):
         new = replace_footer_zoom(self.block(), "https://zoom.us/j/81234567890?pwd=y", "654321")

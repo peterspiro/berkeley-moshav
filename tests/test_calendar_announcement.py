@@ -269,8 +269,19 @@ class TestAdminCalendarParagraphs:
 
     def test_guide_linked_once_set(self, monkeypatch):
         monkeypatch.setattr(ca, "ADMIN_GUIDE_URL", "https://docs.google.com/document/d/g")
+        monkeypatch.setattr(ca, "ADMIN_FAQ_URL", "")
         assert ca.admin_calendar_paragraphs("C", "a@x.org")[-1].endswith(
             "admins:\nhttps://docs.google.com/document/d/g")
+
+    def test_no_faq_link_until_set(self, monkeypatch):
+        monkeypatch.setattr(ca, "ADMIN_FAQ_URL", "")
+        assert "FAQ" not in " ".join(ca.admin_calendar_paragraphs("C", "a@x.org"))
+
+    def test_faq_linked_last(self, monkeypatch):
+        monkeypatch.setattr(ca, "ADMIN_FAQ_URL", "https://docs.google.com/document/d/f")
+        for zoom in (True, False):
+            assert ca.admin_calendar_paragraphs("C", "a@x.org", zoom)[-1].endswith(
+                "(\"Admins' FAQ\"):\nhttps://docs.google.com/document/d/f")
 
     def test_html_lists(self):
         assert ca._text_to_html("Gets:\n- one;\n- two.\nSo.\n\nEnd") == (

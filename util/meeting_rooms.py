@@ -728,7 +728,7 @@ def ensure_zoom_room(
         described["password"] = "(new digits-only passcode)"
     if body:
         prefix = "[dry-run] would " if dry_run else ""
-        print(f"  {prefix}update Zoom room {meeting['id']}: {described}")
+        print(f"  {prefix}update Zoom room {meeting['id']} ({group_name}): {described}")
         log("INFO", f"{'would_' if dry_run else ''}update_room",
             f"{group_name}: {meeting['id']} {described}")
         if not dry_run:

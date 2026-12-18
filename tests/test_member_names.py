@@ -5,7 +5,12 @@ Tests for util/member_names.py. All names and addresses are fictional.
 import json
 
 from util.gather_utils import GatherUser
-from util.member_names import MEMBER_NAMES_FILE, build_member_names, publish_member_names
+from util.member_names import (
+    MEMBER_NAMES_FILE,
+    build_member_names,
+    member_name_changes,
+    publish_member_names,
+)
 
 
 def user(uid, first, last, email="", google_email=""):
@@ -120,3 +125,40 @@ class TestPublishMemberNames:
         drive = FakeDrive()
         publish_member_names(drive, NAMES, dry_run=True)
         assert drive.files().calls == []
+
+    def test_dry_run_shows_what_would_change(self, capsys):
+        old = {"ada@example.org": "Ada", "ben@example.org": "Ben", "cy@example.org": "Cy"}
+        new = {"ada@example.org": "Ada L", "cy@example.org": "Cy", "dee@example.org": "Dee"}
+        drive = FakeDrive(existing=("f1", json.dumps(old)))
+        publish_member_names(drive, new, dry_run=True)
+        assert drive.files().calls == []
+        out = capsys.readouterr().out
+        assert "Would write 3 member name(s)" in out
+        assert "1 added, 1 removed, 1 renamed" in out
+        assert "would_add_member_name: dee@example.org: Dee" in out
+        assert "would_remove_member_name: ben@example.org: Ben" in out
+        assert "would_rename_member_name: ada@example.org: 'Ada' -> 'Ada L'" in out
+        assert "cy@example.org" not in out
+
+    def test_new_file_lists_no_names(self, capsys):
+        publish_member_names(FakeDrive(), NAMES, dry_run=True)
+        out = capsys.readouterr().out
+        assert "(a new file)" in out and "ada@example.org" not in out
+
+    def test_only_layout_changed(self, capsys):
+        drive = FakeDrive(existing=("f1", json.dumps(NAMES)))
+        publish_member_names(drive, NAMES, dry_run=False)
+        assert "no names changed, only its layout" in capsys.readouterr().out
+
+    def test_real_run_logs_the_changes(self, capsys):
+        drive = FakeDrive(existing=("f1", "{}"))
+        publish_member_names(drive, NAMES, dry_run=False)
+        out = capsys.readouterr().out
+        assert "Wrote 1 member name(s)" in out and "1 added" in out
+        assert " add_member_name: ada@example.org: Ada Lane" in out
+
+
+def test_member_name_changes():
+    assert member_name_changes({"a@x.org": "A", "b@x.org": "B"},
+                               {"a@x.org": "A2", "c@x.org": "C"}) == (
+        {"c@x.org": "C"}, {"b@x.org": "B"}, {"a@x.org": ("A", "A2")})

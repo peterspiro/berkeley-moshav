@@ -148,13 +148,15 @@ Meeting ID 812 3456 7890, passcode 123456
 
 A community calendar's admin group's footer also links the doc holding the
 community rooms' host key (`COMMUNITY_HOST_KEY_DOC_URL` in
-`util/meeting_rooms.py`), and names the calendar's **audience**, the
+`util/meeting_rooms.py`) and the admins' FAQ, a tab of the BM Meetings FAQ
+(`ADMIN_FAQ_URL` in `util/calendar_announcement.py`), and names the calendar's **audience**, the
 everybody group its events invite and its reminders go to. The audience line
 is how the `group_meetings` Apps Script, which can't see Gather's group
 types, knows a community calendar from a group's:
 
 ```
 Zoom host key: https://docs.google.com/document/d/.../edit
+Admins' FAQ: https://docs.google.com/document/d/.../edit?tab=...
 Calendar audience: all.members@
 ```
 
@@ -614,8 +616,8 @@ status line as "calendar (members can view, not edit)".
   Google Group named "Community Meetings Admins"
   (`community-meetings-admins@`); its calendar "Community Meetings"; its
   room "Community Meetings Zoom Room", under `community-zoom-hosts@`; the
-  host key doc's link and the calendar's audience, `all.members@`, in its
-  footer (`-A`/`--audience` names another, for trying a calendar out); no parent
+  host key doc's and the admins' FAQ's links and the calendar's audience,
+  `all.members@`, in its footer (`-A`/`--audience` names another, for trying a calendar out); no parent
   and no agenda doc; and a welcome email telling the admins how
   community-wide events are scheduled. `-I`/`--also-invite` names more
   addresses its events invite (see "How the group linking fits together").
@@ -634,9 +636,9 @@ status line as "calendar (members can view, not edit)".
   named "<Calendar> Admins"; its calendar is named without "Admins", and
   its room "<Calendar> Zoom Room", under `community-zoom-hosts@` (only a
   no-fixed-time meeting of that user can be used); its footer gets the host
-  key link and the audience line (`all.members@` unless it names another);
+  key and admins' FAQ links and the audience line (`all.members@` unless it names another);
   one whose footer says `Zoom meeting: none` gets no room and no host key
-  link; with `-g`, `-I`/`--also-invite` replaces its footer's "Also invite"
+  link (but still the FAQ link); with `-g`, `-I`/`--also-invite` replaces its footer's "Also invite"
   addresses (`-I none` removes them); the email about its new calendar is the admins' version
   (how to schedule community-wide events); and it gets no agenda doc. Its first run also creates the
   "All Berkeley Moshav Events" calendar, which it shares view-only with the
@@ -663,6 +665,13 @@ status line as "calendar (members can view, not edit)".
   and has a button that does nothing for members; members add a calendar
   from the link in the group's footer.
 
+  With `-n` (a dry run), `-q`/`--quiet` shows only what would change, and
+  any warnings and errors, leaving out the progress lines and each group's
+  "in place" status (the log file still gets everything); it ends with
+  "Nothing would change." if nothing would. If the run asks a question
+  (with `-m`, or about a group's matching Zoom meetings), what the
+  question is about is shown just before it.
+
   With `-a`/`--agenda-docs` (with `-g`, for that group alone), it also gives
   every circle and working group (not everybody groups) that has a Drive item and an email list an agenda doc,
   "<Group> Agenda", created empty in its Drive item and labelled for the
@@ -673,7 +682,9 @@ status line as "calendar (members can view, not edit)".
   shares it), by
   their Gather email and their Google Email, to "Circle agenda member
   names.json" in `admin@`'s My Drive, so the circle agenda docs list
-  members by name (see `circle_agendas/README.md`).
+  members by name (see `circle_agendas/README.md`). When the file changes
+  (or, in a dry run, would), it logs how many addresses are added, removed,
+  and renamed, then each one.
 
   Calendars, Zoom meetings, and events match a group when their names are
   like the group's, or contain its acronym (for the "Development, Finance,
@@ -1158,6 +1169,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   the text it shares with `add_new_group.py`'s welcome email to admins
 - **`calendar_event_moves.py`**: finding a group's meetings on other
   calendars, and copying them to its calendar or deleting them
+- **`changes_only_output.py`**: cutting a dry run's console output down to
+  what would change, and warnings and errors (`update_groups.py -n -q`)
 - **`zoom_utils.py`**: the Zoom API, the standard room settings, and which
   Zoom users own rooms
 - **`zoom_conflicts.py`**: the meetings `group_meetings` checks for

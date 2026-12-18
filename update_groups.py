@@ -77,7 +77,8 @@ with "Admins" as the type suffix ("Community Meetings Admins"); its
 calendar is named without it ("Community Meetings"), and its Zoom room
 "<Calendar> Zoom Room", under the community-wide calendars' Zoom user
 (COMMUNITY_ROOMS_USER); its footer also links the rooms' host key doc
-(COMMUNITY_HOST_KEY_DOC_URL) and names the calendar's audience, the
+(COMMUNITY_HOST_KEY_DOC_URL) and the admins' FAQ (ADMIN_FAQ_URL), and
+names the calendar's audience, the
 everybody group its events invite and its reminders go to ("Calendar
 audience:", the one it names already or COMMUNITY_CALENDAR_AUDIENCE); the
 email about its new calendar is the admins' version; and it gets no agenda
@@ -93,7 +94,9 @@ if it's actually needed (the group has no folder yet, or its linked folder
 can only be resolved by name).
 
 In dry-run mode (-n), folder/email-list gaps are only reported, never
-prompted for.
+prompted for. With -q/--quiet as well, it shows only what would change,
+and warnings and errors (util/changes_only_output.py); the log file still
+gets everything.
 
 Every interactive prompt accepts 'q' (or 'quit') to stop immediately —
 whatever's already been done (Drive folders linked, groups created,
@@ -114,10 +117,12 @@ Also requires the Zoom app's credentials in zoom_credentials (see README.md).
 Usage:
     python update_groups.py -e admin@example.com -p secret
     python update_groups.py -u https://example.gather.coop -n
+    python update_groups.py -n -q
     python update_groups.py -g landscape
 """
 
 import argparse
+import contextlib
 import functools
 import re
 import sys
@@ -127,8 +132,9 @@ from pathlib import Path
 from googleapiclient.discovery import build
 from playwright.sync_api import sync_playwright
 
-from util.calendar_announcement import announce_calendar
+from util.calendar_announcement import ADMIN_FAQ_URL, announce_calendar
 from util.calendar_event_moves import EventMover
+from util.changes_only_output import changes_only_output
 from util.credentials import load_credentials, load_zoom_credentials
 from util.folder_matching import find_matching_folders
 from util.gather_utils import (
@@ -713,14 +719,15 @@ def ensure_group_folders(
         print(f"\nGroup '{group_name}' has no associated Drive folder.")
 
         if dry_run:
-            print("  [dry-run] would search for/prompt for a Drive folder")
+            print(f"  [dry-run] would search for/prompt for a Drive folder for '{group_name}'")
             log("INFO", "would_ensure_folder", f"{group_name} (id={group_id})")
             # ensure_email_lists() only visits foldered groups, and a dry run
             # links no folder, so report the missing mailing list here — a
             # real run would prompt for it once the folder is set up.
             if not info.get("list_name"):
                 print(f"  Group '{group_name}' also has no mailing list configured.")
-                print("  [dry-run] would then search for/prompt for a matching Google Group")
+                print(f"  [dry-run] would then search for/prompt for a matching Google Group "
+                      f"for '{group_name}'")
                 log("INFO", "would_ensure_email_list", f"{group_name} (id={group_id})")
             continue
 
@@ -855,7 +862,8 @@ def ensure_email_lists(
         print(f"\nGroup '{group_name}' has no mailing list configured.")
 
         if dry_run:
-            print("  [dry-run] would search for/prompt for a matching Google Group")
+            print(f"  [dry-run] would search for/prompt for a matching Google Group for "
+                  f"'{group_name}'")
             log("INFO", "would_ensure_email_list", f"{group_name} (id={group_id})")
             continue
 
@@ -1216,7 +1224,8 @@ def ensure_group_footers(
     missing from them keeps whatever calendar/Zoom link its footer has.
 
     A community-wide calendar's admin group's footer also links the host
-    key doc (COMMUNITY_HOST_KEY_DOC_URL) and names the calendar's audience:
+    key doc (COMMUNITY_HOST_KEY_DOC_URL) and the admins' FAQ
+    (ADMIN_FAQ_URL), and names the calendar's audience:
     the one it already names, or
     COMMUNITY_CALENDAR_AUDIENCE. Each admin group's is recorded in
     audience_by_group_id (mutated in place), for announce_new_calendars().
@@ -1243,8 +1252,9 @@ def ensure_group_footers(
 
         room = room_by_group_id.get(group_id)
         current = settings_service.groups().get(groupUniqueId=email).execute()
-        audience = host_key_url = None
+        audience = host_key_url = faq_url = None
         if info["kind"] == ADMIN_GROUP_KIND:
+            faq_url = ADMIN_FAQ_URL or None
             audience = (parse_footer_audience(current.get("customFooterText"))
                         or COMMUNITY_CALENDAR_AUDIENCE)
             audience_by_group_id[group_id] = audience
@@ -1255,7 +1265,7 @@ def ensure_group_footers(
             calendar_id_by_group_id.get(group_id),
             room.join_url if room else None, room.passcode if room else None,
             audience, host_key_url, None,
-            (also_invite_by_group_id or {}).get(group_id),
+            (also_invite_by_group_id or {}).get(group_id), faq_url,
         )
         if not updates:
             continue
@@ -1493,6 +1503,11 @@ def cli():
         help="Log what would change without changing anything",
     )
     optional.add_argument(
+        "-q", "--quiet", action="store_true",
+        help="With -n, show only what would change, and any warnings and errors (the "
+             "log file still gets everything)",
+    )
+    optional.add_argument(
         "-g", "--group", metavar="PREFIX",
         help="Process only the Gather group whose name starts with this prefix, "
              "or whose acronym it is ('clc' for Community Life Circle; "
@@ -1553,6 +1568,8 @@ def cli():
         parser.error("--full-calendar-name needs -g")
     if args.email_draft and not args.group:
         parser.error("--email-draft needs -g")
+    if args.quiet and not args.dry_run:
+        parser.error("--quiet needs -n")
 
     if args.announce_calendar and not args.group and not args.dry_run:
         answer = input("--announce-calendar without -g emails every group's list. "
@@ -1567,9 +1584,11 @@ def cli():
         )
 
     email, password = load_credentials()
-    main(GATHER_BASE_URL, email, password, args.dry_run, str(DEFAULT_CLIENT_SECRETS_PATH),
-         DEFAULT_DRIVE_ID, args.group, args.move_events, args.announce_calendar, args.share_all_events,
-         args.full_calendar_name, args.email_draft, args.agenda_docs, also_invite)
+    with changes_only_output() if args.quiet else contextlib.nullcontext():
+        main(GATHER_BASE_URL, email, password, args.dry_run, str(DEFAULT_CLIENT_SECRETS_PATH),
+             DEFAULT_DRIVE_ID, args.group, args.move_events, args.announce_calendar,
+             args.share_all_events, args.full_calendar_name, args.email_draft,
+             args.agenda_docs, also_invite)
 
 
 if __name__ == "__main__":
