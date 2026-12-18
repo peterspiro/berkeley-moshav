@@ -10,8 +10,8 @@ emails it once when it's invited, changed, or uninvited. Anyone else (an
 address at another domain, or a Google Group's members there) gets
 standard calendar emails instead: one for the series, and one more for
 each occurrence that differs from it (a changed time, title,
-description, location, guest list, or Zoom or Meet link) or was
-cancelled. So adding a Google Group to a series with 300 changed
+description, location, guest list, guest's response, or Zoom or Meet
+link) or was cancelled. So adding a Google Group to a series with 300 changed
 occurrences sends its non-Google members about 300 invitations, and
 removing it sends about 300 cancellations.
 
@@ -19,7 +19,9 @@ For each series with exceptions (on every calendar, or those given with
 -c, and only those whose titles contain -t), it shows how many of its
 occurrences from today on are changed or cancelled, how far ahead they
 go, what differs in them from the series, and when they were last
-changed (by month), most exceptions first. -v lists each exception.
+changed (by month), most exceptions first. -v lists each exception, with
+whose responses differ, and for one that differs in nothing it compares
+("other"), the event fields that differ.
 
 Nothing is changed. It asks Google only to view calendars ("See and
 download any calendar you can access using your Google Calendar"); the
@@ -41,7 +43,14 @@ SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 
 # What can differ in an occurrence, in the order they're shown.
 DIFFERENCES = ("cancelled", "time", "title", "description", "location", "guests",
-               "Zoom or Meet link", "other")
+               "responses", "Zoom or Meet link", "other")
+
+# Event fields that tell occurrences apart, or that differences() compares;
+# other_fields() names the rest that differ.
+_NOT_OTHER_FIELDS = {"id", "etag", "htmlLink", "iCalUID", "recurringEventId",
+                     "originalStartTime", "recurrence", "created", "updated", "start", "end",
+                     "status", "summary", "description", "location", "attendees",
+                     "conferenceData"}
 
 
 def _is_builtin(calendar_id: str) -> bool:
@@ -76,6 +85,32 @@ def _guests(event: dict) -> set[str]:
     return {a["email"].lower() for a in event.get("attendees", []) if a.get("email")}
 
 
+def _responses(event: dict) -> dict[str, str]:
+    return {a["email"].lower(): a.get("responseStatus", "needsAction")
+            for a in event.get("attendees", []) if a.get("email")}
+
+
+def response_changes(series: dict | None, occurrence: dict) -> list[str]:
+    """ "address: response" for each guest of both the series and the
+    occurrence whose response to the occurrence differs from theirs to the
+    series."""
+    if series is None or occurrence.get("status") == "cancelled":
+        return []
+    before, after = _responses(series), _responses(occurrence)
+    return [f"{email}: {after[email]}" for email in sorted(after)
+            if email in before and after[email] != before[email]]
+
+
+def other_fields(series: dict | None, occurrence: dict) -> list[str]:
+    """The event fields, besides those differences() compares and those
+    every occurrence has its own of, that differ between the series and the
+    occurrence (or that only one of them has)."""
+    if series is None or occurrence.get("status") == "cancelled":
+        return []
+    keys = (set(series) | set(occurrence)) - _NOT_OTHER_FIELDS
+    return sorted(k for k in keys if series.get(k) != occurrence.get(k))
+
+
 def _meeting_links(event: dict) -> set[str]:
     return {e.get("uri", "") for e in (event.get("conferenceData") or {}).get("entryPoints", [])}
 
@@ -100,6 +135,8 @@ def differences(series: dict | None, occurrence: dict) -> list[str]:
         found.append("location")
     if _guests(occurrence) != _guests(series):
         found.append("guests")
+    if response_changes(series, occurrence):
+        found.append("responses")
     if _meeting_links(occurrence) != _meeting_links(series):
         found.append("Zoom or Meet link")
     return found or ["other"]
@@ -110,20 +147,22 @@ class SeriesReport:
     title: str
     recurrence: list[str]
     guests: int
-    # (original day, differences, last changed) of each exception from
-    # today on.
-    exceptions: list[tuple[datetime.date, list[str], str]] = field(default_factory=list)
+    # (original day, differences, last changed, details) of each exception
+    # from today on; details are its response_changes(), and for an "other"
+    # one, its other_fields().
+    exceptions: list[tuple[datetime.date, list[str], str, list[str]]] = field(
+        default_factory=list)
     past: int = 0  # exceptions before today
 
     @property
     def cancelled(self) -> int:
-        return sum(1 for _, diffs, _ in self.exceptions if diffs == ["cancelled"])
+        return sum(1 for _, diffs, _, _ in self.exceptions if diffs == ["cancelled"])
 
     def difference_counts(self) -> Counter:
-        return Counter(d for _, diffs, _ in self.exceptions for d in diffs)
+        return Counter(d for _, diffs, _, _ in self.exceptions for d in diffs)
 
     def changed_months(self) -> Counter:
-        return Counter(updated[:7] for _, _, updated in self.exceptions if updated)
+        return Counter(updated[:7] for _, _, updated, _ in self.exceptions if updated)
 
 
 def series_reports(events: list[dict], today: datetime.date,
@@ -151,7 +190,11 @@ def series_reports(events: list[dict], today: datetime.date,
         if day is None or day < today:
             report.past += 1
             continue
-        report.exceptions.append((day, differences(master, e), e.get("updated", "")))
+        diffs = differences(master, e)
+        details = response_changes(master, e)
+        if diffs == ["other"]:
+            details += [f"fields: {', '.join(other_fields(master, e)) or 'none'}"]
+        report.exceptions.append((day, diffs, e.get("updated", ""), details))
     found = [r for r in reports.values() if r.exceptions]
     for r in found:
         r.exceptions.sort(key=lambda x: x[0])
@@ -174,8 +217,10 @@ def format_report(r: SeriesReport, verbose: bool = False) -> list[str]:
         lines.append("    last changed: " + ", ".join(
             f"{m} ({months[m]})" for m in sorted(months)))
     if verbose:
-        for day, diffs, updated in r.exceptions:
-            lines.append(f"      {day}  {', '.join(diffs)}  (changed {updated[:10] or '?'})")
+        for day, diffs, updated, details in r.exceptions:
+            extra = f"  [{'; '.join(details)}]" if details else ""
+            lines.append(f"      {day}  {', '.join(diffs)}  (changed {updated[:10] or '?'})"
+                         + extra)
     return lines
 
 
@@ -260,7 +305,8 @@ def cli():
     )
     parser.add_argument(
         "-v", "--verbose", action="store_true",
-        help="List each exception's date, what differs, and when it was last changed",
+        help="List each exception's date, what differs (with whose responses, and for "
+             "'other', which fields), and when it was last changed",
     )
     args = parser.parse_args()
     if not DEFAULT_CLIENT_SECRETS_PATH.exists():

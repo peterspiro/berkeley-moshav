@@ -819,8 +819,10 @@ status line as "calendar (members can view, not edit)".
   `-t` for series whose title contains some text), it shows how many there
   are, how many are cancelled, how far ahead they go, its repeat rule and
   number of guests, what differs in them from the series (time, title,
-  description, location, guests, Zoom or Meet link), and the months they
-  were last changed in, most exceptions first; `-v` lists each one. Run
+  description, location, guests, guests' responses, Zoom or Meet link),
+  and the months they were last changed in, most exceptions first; `-v`
+  lists each one, with whose responses differ, and for one that differs in
+  none of those ("other"), the event fields that differ. Run
   it signed in as `admin@` for the group and community calendars. It asks
   only for "See and download any calendar you can access using your
   Google Calendar" (`calendar.readonly`), which can't change anything; the
