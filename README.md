@@ -682,7 +682,9 @@ status line as "calendar (members can view, not edit)".
   shares it), by
   their Gather email and their Google Email, to "Circle agenda member
   names.json" in `admin@`'s My Drive, so the circle agenda docs list
-  members by name (see `circle_agendas/README.md`).
+  members by name (see `circle_agendas/README.md`). When the file changes
+  (or, in a dry run, would), it logs how many addresses are added, removed,
+  and renamed, then each one.
 
   Calendars, Zoom meetings, and events match a group when their names are
   like the group's, or contain its acronym (for the "Development, Finance,
@@ -1167,6 +1169,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   the text it shares with `add_new_group.py`'s welcome email to admins
 - **`calendar_event_moves.py`**: finding a group's meetings on other
   calendars, and copying them to its calendar or deleting them
+- **`changes_only_output.py`**: cutting a dry run's console output down to
+  what would change, and warnings and errors (`update_groups.py -n -q`)
 - **`zoom_utils.py`**: the Zoom API, the standard room settings, and which
   Zoom users own rooms
 - **`zoom_conflicts.py`**: the meetings `group_meetings` checks for

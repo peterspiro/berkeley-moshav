@@ -63,13 +63,50 @@ def build_member_names(users: list[GatherUser]) -> dict[str, str]:
     return dict(sorted(names.items()))
 
 
+def member_name_changes(old: dict[str, str], new: dict[str, str]) -> tuple[
+        dict[str, str], dict[str, str], dict[str, tuple[str, str]]]:
+    """(added, removed, renamed) between two address -> short name maps:
+    addresses only in new, with their names; only in old, with theirs; and
+    in both with a different name, as (old name, new name)."""
+    added = {a: n for a, n in new.items() if a not in old}
+    removed = {a: n for a, n in old.items() if a not in new}
+    renamed = {a: (old[a], n) for a, n in new.items() if a in old and old[a] != n}
+    return added, removed, renamed
+
+
+def _log_changes(old: dict[str, str] | None, names: dict[str, str], dry_run: bool) -> None:
+    """Log what writing names changes: a summary line, then a line for each
+    address added, removed, or renamed (not for a new file, all of whose
+    names are new)."""
+    would = "would_" if dry_run else ""
+    head = (f"[DRY RUN] Would write {len(names)} member name(s) to '{MEMBER_NAMES_FILE}'"
+            if dry_run else f"Wrote {len(names)} member name(s) to '{MEMBER_NAMES_FILE}'")
+    if old is None:
+        log("INFO", "member_names", f"{head} (a new file)")
+        return
+    added, removed, renamed = member_name_changes(old, names)
+    counts = [f"{len(d)} {what}" for d, what in
+              ((added, "added"), (removed, "removed"), (renamed, "renamed")) if d]
+    log("INFO", "member_names",
+        f"{head}: {', '.join(counts) if counts else 'no names changed, only its layout'}")
+    for address, name in added.items():
+        log("INFO", f"{would}add_member_name", f"{address}: {name}")
+    for address, name in removed.items():
+        log("INFO", f"{would}remove_member_name", f"{address}: {name}")
+    for address, (before, after) in renamed.items():
+        log("INFO", f"{would}rename_member_name", f"{address}: {before!r} -> {after!r}")
+
+
 def publish_member_names(drive_service, names: dict[str, str], dry_run: bool) -> None:
     """Write names to MEMBER_NAMES_FILE in the signed-in account's My Drive,
-    creating it if need be; leave it alone if it already says the same."""
+    creating it if need be; leave it alone if it already says the same.
+    Logs what changes (or in a dry run, would): the addresses added and
+    removed, and the names changed."""
     content = json.dumps(names, indent=1, ensure_ascii=False, sort_keys=True)
     query = f"name = '{MEMBER_NAMES_FILE}' and 'root' in parents and trashed = false"
     existing = drive_service.files().list(q=query, fields="files(id)").execute().get("files", [])
 
+    old = None
     if existing:
         file_id = existing[0]["id"]
         current = drive_service.files().get_media(fileId=file_id).execute()
@@ -78,9 +115,14 @@ def publish_member_names(drive_service, names: dict[str, str], dry_run: bool) ->
         if current == content:
             log("INFO", "member_names", f"{len(names)} member name(s) already up to date")
             return
+        try:
+            old = json.loads(current)
+        except ValueError:
+            old = {}
+        if not isinstance(old, dict):
+            old = {}
     if dry_run:
-        log("INFO", "member_names",
-            f"[DRY RUN] Would write {len(names)} member name(s) to '{MEMBER_NAMES_FILE}'")
+        _log_changes(old, names, dry_run)
         return
 
     media = MediaIoBaseUpload(io.BytesIO(content.encode("utf-8")), mimetype="application/json")
@@ -90,4 +132,4 @@ def publish_member_names(drive_service, names: dict[str, str], dry_run: bool) ->
         drive_service.files().create(
             body={"name": MEMBER_NAMES_FILE, "mimeType": "application/json"},
             media_body=media, fields="id").execute()
-    log("INFO", "member_names", f"Wrote {len(names)} member name(s) to '{MEMBER_NAMES_FILE}'")
+    _log_changes(old, names, dry_run)
