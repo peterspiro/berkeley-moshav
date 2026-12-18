@@ -17,9 +17,9 @@ This script compares a base with that file and adds what's missing:
             it is.
 
 It never deletes or retypes anything; Airtable's API can't. What it can't
-do is listed under "By hand": the views, and making a formula a table's
-primary field, which have to be done in Airtable (see
-maintenance_tracker/base/README.md), and anything in the base that
+do is listed under "By hand": the views, making a formula a table's
+primary field, and making a link hold only one record, which have to be
+done in Airtable (see maintenance_tracker/base/README.md), and anything in the base that
 disagrees with the file. The forms are made by hand too, but the API
 doesn't show them, so they aren't checked.
 
@@ -98,15 +98,7 @@ def apply(client, base: str, schema: dict, out=print) -> None:
                     target = now[link["options"]["linkedTableId"]]["fields"]
                     field_ids["field"] = next(x["id"] for x in target if x["name"] == f["field"])
             body = airtable_field(f, ids, field_ids)
-            try:
-                made = client.create_field(base, ids[table], body)
-            except AirtableError:
-                if not f.get("single"):
-                    raise
-                # In case the API won't make a link that holds one record:
-                # make it the usual way, and the plan asks for the rest by hand.
-                del body["options"]["prefersSingleRecordLink"]
-                made = client.create_field(base, ids[table], body)
+            made = client.create_field(base, ids[table], body)
             if f["type"] == "link":
                 # Airtable names the other side's field itself; give it ours.
                 client.rename_field(base, ids[f["table"]],

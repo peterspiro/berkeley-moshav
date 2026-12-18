@@ -134,9 +134,10 @@ so that none can be missed if the default is ever lost.)
 **Links that hold one record.** Airtable lets a link field hold several
 records unless told otherwise. A request has one owner, one location, and
 one warranty (its deadline is worked out from it), and so on: `schema.json`
-marks those links `single`, and `apply` makes them so. If `diff` lists any
-all the same, open the field's settings and turn off "Allow linking to
-multiple records".
+marks those links `single`. Airtable's API can't make a link single, so
+`apply` makes them allowing several, and `diff` lists each one under "By
+hand": open the field's settings and turn off "Allow linking to multiple
+records".
 
 **The script's own fields.** Acknowledged on and Status noted in Requests,
 and Told reporter on in Updates, are the script's notes of what it has
@@ -256,7 +257,21 @@ whose Circle member box is ticked. A link shows
 nothing the plain form doesn't.
 
 After publishing or changing a form, open it in a private browser window
-and check what each linked field's list shows.
+and check what each linked field's list shows. It has to be a window
+that isn't signed in to Airtable: members aren't, and a field can work
+for whoever is signed in and be locked for everyone else, showing a
+greyed-out "No records" box.
+
+So in the form builder, select each field and check that its sidebar
+doesn't say "This field is read-only for some users". On the Free plan a
+field can say that with no padlock and no setting left to change it
+(field permissions are a Team-plan setting; perhaps one was set during a
+trial): Requests' Location did, and was replaced with a new field. To
+replace a field, make a new one of the same type, copy its values
+across, rename the old one and give the new one its name (the tracker's
+script finds fields by name), point the formulas, rollups, views, forms,
+and interfaces at the new one, and delete the old one. Deleting one side
+of a link leaves the other side behind as a text field; delete that too.
 
 Airtable's "Limit record selection to a view" isn't used: it's a setting
 of the field, not of the form, so it would limit what the circle can pick

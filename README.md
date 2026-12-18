@@ -831,10 +831,10 @@ status line as "calendar (members can view, not edit)".
   `maintenance_tracker/base/seed.json` (the building's 36 units and its
   common areas, and the names of the Links table's rows, whose values are
   filled in by hand). It never deletes or
-  retypes anything, and lists what must be done by hand: the views, and
+  retypes anything, and lists what must be done by hand: the views,
   making a formula a table's primary field (so a request shows as "R-3
-  Bath fan rattles" wherever it's linked), neither of which Airtable's API
-  can do, and anything in the base that disagrees with the file. The forms
+  Bath fan rattles" wherever it's linked), and making a link hold only one
+  record, none of which Airtable's API can do, and anything in the base that disagrees with the file. The forms
   are made by hand too, but the API doesn't show them, so it can't check
   them. It works on the test base, "Building Maintenance
   (test)", unless given `--real`, which asks you to type the real base's
