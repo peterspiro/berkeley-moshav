@@ -90,6 +90,51 @@ the code calls before committing.
 - A narrower scope can cost something later (with `drive.file`, another
   account's script can't open the file); write that down too.
 
+## Calendar changes and email
+
+A change to a calendar event can email every guest, and a list guest
+reaches the whole community. One recurring event once emailed each guest
+hundreds of times (see `calendar_notifications/README.md`). Before writing
+or changing code that changes events, work out who it emails and how many
+times, tell the user, and follow these rules:
+
+- **Whole events, not occurrences.** Read events to change with
+  `singleEvents: false` (each series once, plus its changed occurrences).
+  Don't patch, delete, move, decline, or respond to occurrences of a series
+  one by one, in a loop or in bulk: each becomes a changed occurrence
+  ("exception") of the organizer's series, even if nothing visible differs.
+  Change one occurrence only when that occurrence is what's meant (one
+  meeting moved or cancelled). Reading occurrences (`singleEvents: true`)
+  to check or report is fine.
+- **Exceptions multiply emails.** Google emails guests who don't use
+  Google Calendar, and lists outside the Workspace (`berkeley.moshav@` is
+  at urbanmoshav.org), once for the series and once for each exception
+  whenever the series' guests change. Before code adds or removes guests
+  of a series, or sends updates about one, check how many exceptions it
+  has (`count_event_exceptions.py` shows how), and have it skip and report
+  a series with more than a handful rather than send.
+- **Say who's emailed on every write.** Every Calendar write (insert,
+  patch, update, delete or remove, move, import) passes `sendUpdates`;
+  `tests/test_calendar_writes.py` checks this. Use `'none'` unless the
+  point of the write is to tell guests (a newly invited guest). `'none'`
+  doesn't stop everything: Google still sends "synced" updates to guests
+  outside Google and to outside lists, once per series for a deletion.
+- **Only the account's own events.** A script acting on a calendar acts on
+  events that calendar organizes, or that were sent to it directly, not on
+  copies that arrived because the account is in a list an event invites
+  (`admin@` is in `berkeley.moshav@`).
+- **Bound what one run can send.** A new or changed script that sends
+  updates should have a dry run that shows what would be emailed, and a
+  run that would email about many events, or about a series with many
+  exceptions, should stop and ask rather than send.
+- **Test the emails.** Tests of code that writes events check which
+  events it writes, how many times (once per series), and with which
+  `sendUpdates`, as `tests/test_calendar_notifications.py` does.
+- **Advice to the user too.** When telling the user how to change events
+  by hand, say to act on whole series, choose "Don't send" when Google
+  asks, and not to use out of office with automatic declining on
+  `admin@`'s calendar.
+
 ## Gather wiki pages
 
 In a file that becomes a Gather wiki page:

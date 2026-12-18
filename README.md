@@ -1310,7 +1310,9 @@ python -m pytest
 
 The tests of `group_meetings/event_rules.gs`,
 `group_meetings/recording_rules.gs`, `circle_agendas/agenda_rules.gs`,
-and the `maintenance_tracker/apps_script`, `email_threads`, and
-`explorers_sync` projects run
+and the `calendar_notifications`, `maintenance_tracker/apps_script`,
+`email_threads`, and `explorers_sync` projects run
 them under Node, and
-are skipped if `node` isn't installed.
+are skipped if `node` isn't installed. `tests/test_calendar_writes.py`
+checks that every Calendar event write says whom Google emails about it
+(`sendUpdates`; see "Calendar changes and email" in `CLAUDE.md`).
