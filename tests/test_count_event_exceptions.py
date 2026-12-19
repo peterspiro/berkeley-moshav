@@ -116,6 +116,13 @@ def test_series_reports_count_from_today_and_sort():
     assert [r.title for r in series_reports(events, TODAY, "BOOK")] == ["Book Club"]
 
 
+def test_deleted_series_is_left_out():
+    events = [_series(status="cancelled"),
+              {"id": "abc_x", "recurringEventId": "abc", "status": "cancelled",
+               "originalStartTime": {"dateTime": "2027-02-07T19:00:00-08:00"}}]
+    assert series_reports(events, TODAY) == []
+
+
 def test_format_report():
     events = [_series(), _occurrence("2027-01-03", location="Zoom")]
     lines = format_report(series_reports(events, TODAY)[0], verbose=True)

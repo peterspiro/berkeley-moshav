@@ -169,13 +169,15 @@ def series_reports(events: list[dict], today: datetime.date,
                    title_filter: str | None = None) -> list[SeriesReport]:
     """One SeriesReport per recurring series in events (a calendar's events
     listed with singleEvents=False and showDeleted=True) that has
-    exceptions from today on, most exceptions first. title_filter keeps
+    exceptions from today on, most exceptions first; not deleted series. title_filter keeps
     only series whose title contains it (ignoring case)."""
     masters = {e["id"]: e for e in events if e.get("recurrence")}
+    # Deleted series (listed with showDeleted) email no one: left out.
+    deleted = {e["id"] for e in events if e.get("status") == "cancelled" and not e.get("recurringEventId")}
     reports: dict[str, SeriesReport] = {}
     for e in events:
         series_id = e.get("recurringEventId")
-        if not series_id:
+        if not series_id or series_id in deleted:
             continue
         master = masters.get(series_id)
         title = (master or e).get("summary") or "(untitled)"
