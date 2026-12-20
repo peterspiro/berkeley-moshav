@@ -9,8 +9,23 @@
  * On every calendar change this script:
  *   1. Reads the calendar's ACL to learn, self-configuring, who may add events
  *      (writer/owner principals) and which groups are "community" reader groups.
+ *      The calendars the account owns or can edit (the group and community
+ *      calendars) may always add events.
  *   2. GATEKEEPS: removes any invitation whose organizer is not allowed.
  *   3. NOTIFIES: emails a reader group when one of ITS members adds a new event.
+ *
+ * It works on whole events: a recurring event is read, removed, or announced
+ * once, as a series, never occurrence by occurrence. Removing each occurrence
+ * separately (as it once did) turns each into a changed occurrence of the
+ * organizer's series, and Google then emails guests who don't use Google
+ * Calendar once per changed occurrence whenever the series' guests change.
+ * Its changed occurrences are left alone (they follow their series).
+ *
+ * Only events sent to the account itself (the admin or share@ is a guest,
+ * or the account organizes it) are its business. One that reaches the
+ * calendar because the account is a member of a list it invites (the admin
+ * is in a community list, so its invitations can be expanded) is left
+ * alone: neither removed nor announced.
  *
  * Setup:
  *   1. Create a standalone Apps Script project owned by the admin account.
@@ -45,8 +60,10 @@ const NOTIFY_CANCELLATIONS = false;
 // If a hard delete of a non-member invitation fails, fall back to declining it.
 const DECLINE_IF_DELETE_FAILS = true;
 
-// PropertiesService keys.
-const PROP_SYNC_TOKEN = 'calendarSyncToken';
+// PropertiesService keys. The sync token is for whole events (series once,
+// not each occurrence); 'calendarSyncToken' was one for occurrences, which
+// can't be reused, so the first run after the change seeds a new token.
+const PROP_SYNC_TOKEN = 'calendarSyncTokenSeries';
 const PROP_NOTIFIED = 'notifiedEvents';
 
 /**
@@ -58,6 +75,9 @@ const PROP_NOTIFIED = 'notifiedEvents';
 function classifyAcl(calendarId) {
   const notifyGroups = [];
   const allowedEmails = new Set(SELF_ALLOWLIST);
+  // Events organized on the account's own calendars (group and community
+  // calendars invite lists the account may be in).
+  listEditableCalendars().forEach(id => allowedEmails.add(id));
   const allowedDomains = new Set();
 
   const rules = listAcl(calendarId);
@@ -130,6 +150,9 @@ function handleEvent(event, acl, notified) {
   const id = event.id;
   const organizer = organizerEmail(event);
 
+  // A changed or cancelled occurrence of a series: its series decides.
+  if (event.recurringEventId) return 'skipped';
+
   // Cancellations / deletions.
   if (event.status === 'cancelled') {
     if (notified[id]) {
@@ -141,6 +164,9 @@ function handleEvent(event, acl, notified) {
 
   if (!organizer) return 'skipped';
 
+  // Reached the calendar through a list the account is in: not ours.
+  if (!isSentToAccount(event, organizer)) return 'skipped';
+
   // Decision 1 — gatekeeper.
   if (!isAllowed(organizer, acl)) {
     removeInvitation(id, organizer);
@@ -151,7 +177,9 @@ function handleEvent(event, acl, notified) {
   const groups = readerGroupsFor(organizer, acl);
   if (groups.length && NOTIFY_NEW && !notified[id]) {
     for (const groupEmail of groups) sendNewEvent(event, groupEmail);
-    notified[id] = { at: Date.now(), endMs: eventEndMs(event), hash: eventHash(event) };
+    // A series is kept until it's cancelled (its end is its first occurrence's).
+    notified[id] = { at: Date.now(), endMs: event.recurrence ? null : eventEndMs(event),
+                     hash: eventHash(event) };
     return 'emailed';
   }
 
@@ -204,6 +232,19 @@ function isExpiredSyncToken(err) {
          /sync token|410|full sync/i.test(m);
 }
 
+/**
+ * Whether the event was sent to the account itself: it organizes it, or the
+ * admin or share@ is one of its guests. Not when it arrived only because
+ * the account is a member of a list it invites; nor when Google left the
+ * guests out (attendeesOmitted), since then it can't be told.
+ */
+function isSentToAccount(event, organizer) {
+  if (SELF_ALLOWLIST.indexOf(organizer) !== -1) return true;
+  if (event.attendeesOmitted) return false;
+  return (event.attendees || []).some(
+    a => SELF_ALLOWLIST.indexOf((a.email || '').toLowerCase()) !== -1);
+}
+
 function listAcl(calendarId) {
   const rules = [];
   let pageToken;
@@ -228,6 +269,22 @@ function listAllMembers(groupEmail) {
     pageToken = response.nextPageToken;
   } while (pageToken);
   return members;
+}
+
+/**
+ * Lowercased IDs of the calendars on the account's calendar list that it
+ * owns or can edit (its primary calendar, and the group and community
+ * calendars). An event organized on one is the community's own.
+ */
+function listEditableCalendars() {
+  const ids = [];
+  let pageToken;
+  do {
+    const resp = Calendar.CalendarList.list({ minAccessRole: 'writer', maxResults: 250, pageToken });
+    for (const c of (resp.items || [])) ids.push(c.id.toLowerCase());
+    pageToken = resp.nextPageToken;
+  } while (pageToken);
+  return ids;
 }
 
 /** Lowercased Set of a group's member emails (external Gmail members included). */
@@ -272,7 +329,8 @@ function processChanges(isRetry) {
   let kept = 0, removed = 0, emailed = 0;
 
   do {
-    const params = { maxResults: 250, singleEvents: true, showDeleted: true, pageToken };
+    // Whole events: each series once, plus its changed occurrences.
+    const params = { maxResults: 250, singleEvents: false, showDeleted: true, pageToken };
     if (syncToken) {
       params.syncToken = syncToken;
     } else {
@@ -320,7 +378,7 @@ function processChanges(isRetry) {
 function pruneNotified(notified) {
   const cutoff = Date.now() - 24 * 60 * 60 * 1000; // 1 day past event end
   for (const id of Object.keys(notified)) {
-    const endMs = notified[id] && notified[id].endMs;
+    const endMs = notified[id] && notified[id].endMs;  // null for a series: kept
     if (endMs && endMs < cutoff) delete notified[id];
   }
 }
@@ -334,9 +392,13 @@ function readerGroupsFor(organizer, acl) {
   return hits;
 }
 
+/**
+ * Remove an invitation (a whole series, for a recurring one) from the
+ * calendar, emailing no one; if that fails, decline it.
+ */
 function removeInvitation(eventId, organizer) {
   try {
-    Calendar.Events.remove(CALENDAR_ID, eventId);
+    Calendar.Events.remove(CALENDAR_ID, eventId, { sendUpdates: 'none' });
     console.log(`Removed invitation from non-allowed organizer ${organizer} (${eventId}).`);
     return;
   } catch (err) {
@@ -349,7 +411,8 @@ function removeInvitation(eventId, organizer) {
       (event.attendees || []).forEach(a => {
         if ((a.email || '').toLowerCase() === me || a.self) a.responseStatus = 'declined';
       });
-      Calendar.Events.patch({ attendees: event.attendees }, CALENDAR_ID, eventId);
+      Calendar.Events.patch({ attendees: event.attendees }, CALENDAR_ID, eventId,
+                            { sendUpdates: 'none' });
       console.log(`Declined invitation ${eventId} (${organizer}) as delete fallback.`);
     } catch (err2) {
       console.error(`Could not remove or decline ${eventId} (${organizer}): ${err2}`);

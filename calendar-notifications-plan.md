@@ -59,15 +59,24 @@ From the classification the script builds:
 - **`notifyGroups`** — each reader-group email plus its member set.
 - **`allowedEmails`** — union of: reader-group members + writer/owner user
   emails + members of writer/owner groups + a small self allowlist
-  (`admin` / `share@`).
+  (`admin` / `share@`) + the calendars the account owns or can edit (its
+  group and community calendars, which invite lists it may be in).
 - **`allowedDomains`** — any domain granted writer/owner.
 
 ### Decision 1 — Gatekeeper (keep vs. remove)
 
+Only invitations sent to the account itself (the admin or `share@` is a
+guest, or the account organizes the event) are considered. One that lands
+on the calendar because the admin is a member of a list the event invites
+is left alone: neither removed nor announced.
+
 Keep the event if the **organizer** is in `allowedEmails`, or the organizer's
 domain is in `allowedDomains`. Otherwise remove it from the admin calendar with
-`Calendar.Events.remove(...)` (fallback: set the admin's response to *declined*
-if a hard delete errors on a guest copy).
+`Calendar.Events.remove(...)`, emailing no one (fallback: set the admin's
+response to *declined* if a hard delete errors on a guest copy). A recurring
+event is removed once, as a series: removing each occurrence makes each a
+changed occurrence of the organizer's series, which Google then emails
+separately to non-Google guests whenever the series' guests change.
 
 > Anyone with **modification permission** — a writer/owner user, a member of a
 > writer/owner group, or the admin itself — can create/keep events. So can a
@@ -90,7 +99,9 @@ notification per matching reader group.
   `ScriptApp.newTrigger('onCalendarUpdate').forUserCalendar(CALENDAR_ID).onEventUpdated().create()`.
 - The trigger only signals "something changed," so the handler pulls the delta
   with the **Advanced Calendar service using a stored sync token**
-  (`Calendar.Events.list({ syncToken })`), persisted in `PropertiesService`.
+  (`Calendar.Events.list({ syncToken })`), persisted in `PropertiesService`,
+  listing whole events (`singleEvents: false`): each series once, plus its
+  changed occurrences, which follow their series and are otherwise ignored.
 - **First run seeds a token from "now" forward**, so pre-existing events are not
   retro-notified. A `410 GONE` (expired token) resets and reseeds.
 - **New events only.** A `notifiedEvents` map in `PropertiesService` dedupes

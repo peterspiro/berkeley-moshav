@@ -179,6 +179,10 @@ function builtAgendaTab(doc) {
  *     community-wide calendar, ctx.groupEmail is its audience), and the
  *     addresses in ctx.alsoInvite, unless the event is marked "[no invite]"
  *     (then neither the group nor those; a guest already invited stays).
+ *     With ctx.inviteGuests false, only the all-events calendar (which gets
+ *     no email). A changed occurrence of a series (event.recurringEventId)
+ *     gets no guests at all: it has its series', and adding them to it
+ *     would email them about it separately.
  * sendUpdates is 'all' when the group or one of those is newly invited (so
  * they get the invitation), else 'none'.
  */
@@ -240,8 +244,10 @@ function computeEventPatch(event, ctx) {
   const attendees = event.attendees || [];
   const emails = new Set(attendees.map(a => lower(a.email)));
   const added = [];
-  const invitees = hasNoInviteMarker(event) ? [] : [ctx.groupEmail].concat(ctx.alsoInvite || []);
-  for (const email of [ctx.allEventsCalendarId].concat(invitees)) {
+  const occurrence = !!event.recurringEventId;
+  const invitees = occurrence || ctx.inviteGuests === false || hasNoInviteMarker(event)
+    ? [] : [ctx.groupEmail].concat(ctx.alsoInvite || []);
+  for (const email of (occurrence ? [] : [ctx.allEventsCalendarId]).concat(invitees)) {
     if (email && !emails.has(lower(email))) {
       added.push({ email });
       emails.add(lower(email));

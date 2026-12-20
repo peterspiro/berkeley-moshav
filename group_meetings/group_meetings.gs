@@ -49,6 +49,16 @@
  * "[no invite]" invites nobody, and gets no reminder unless it has a
  * reminder tag.
  *
+ * Inviting a group or audience emails each of its members, and those
+ * outside Google once more for each changed occurrence of a series. So
+ * a series with more than MAX_EXCEPTIONS_TO_INVITE changed or cancelled
+ * occurrences isn't invited: ALERT_EMAIL is told instead, since a series
+ * made again is invited once. A changed occurrence never gets guests of
+ * its own (its series has them). And one run sends invitations for at most
+ * MAX_INVITING_CHANGES_PER_RUN events: the rest are held until someone
+ * runs sendHeldInvites (or forgetHeldInvites) by hand, and ALERT_EMAIL is
+ * told. See "Calendar changes and email" in CLAUDE.md.
+ *
  * Which calendar and room are a group's comes from the group's own email
  * footer (written by update_groups.py), read hourly,
  * so new groups are picked up without redeploying.
@@ -78,6 +88,12 @@ const OVERLAP_WEEKS = 8;
 // the second starts less than this many minutes after the first ends (in
 // case the first runs over).
 const MIN_GAP_MINUTES = 15;
+// A series with more changed or cancelled occurrences than this isn't
+// invited (each is emailed separately to guests outside Google).
+const MAX_EXCEPTIONS_TO_INVITE = 5;
+// One run sends invitations for at most this many events; the rest are held
+// (see sendHeldInvites).
+const MAX_INVITING_CHANGES_PER_RUN = 10;
 // The number each Zoom user that owns rooms (see ROOM_USERS in
 // util/zoom_utils.py) goes by in event descriptions, next to its name in
 // Zoom; any other owner is shown by name or email alone.
@@ -103,6 +119,9 @@ const PROP_ROOM_OWNER_PREFIX = 'roomOwner:'; // + Zoom meeting ID -> JSON { owne
 const PROP_ZOOM_USER_NAMES = 'zoomUserNames'; // JSON { email: name in Zoom }
 const PROP_RULES_VERSION = 'rulesVersion';
 const PROP_REMINDERS_SENT = 'remindersSent'; // JSON { reminderKey: forgetAfterMs }
+const PROP_EXCEPTION_ALERTS = 'exceptionAlerts'; // JSON { iCalUID: forgetAfterMs }
+const PROP_HELD_INVITES = 'heldInvites';     // JSON { calendarId/eventId: { calendarId,
+                                             //        eventId, summary, group } }
 // Zoom app credentials (Script Properties, set by hand; see README.md).
 const PROP_ZOOM_ACCOUNT_ID = 'ZOOM_ACCOUNT_ID';
 const PROP_ZOOM_CLIENT_ID = 'ZOOM_CLIENT_ID';
@@ -155,6 +174,26 @@ function agendaDocsByAddress() {
   return docs;
 }
 
+/** Tell ALERT_EMAIL about the invitations held this run (see sendHeldInvites). */
+function alertHeldInvites(newlyHeld) {
+  const lines = newlyHeld.map(h => `  - "${h.summary}" (${h.group})`);
+  MailApp.sendEmail({
+    to: ALERT_EMAIL,
+    subject: `Group meetings held invitations for ${newlyHeld.length} events`,
+    body:
+      `Hi,\n\n` +
+      `One run of the group_meetings Apps Script would have sent invitations for more ` +
+      `than ${MAX_INVITING_CHANGES_PER_RUN} events, so it held these back (the rest of ` +
+      `their changes were made):\n\n${lines.join('\n')}\n\n` +
+      `If that's expected (a new group, or a calendar's audience or "Also invite" ` +
+      `addresses changed), open the project in the Apps Script editor and run ` +
+      `sendHeldInvites. If not, find out why before running it, and run ` +
+      `forgetHeldInvites to drop them.\n\n` +
+      `This message was sent automatically.\n`,
+  });
+  console.warn(`Held invitations for ${newlyHeld.length} events.`);
+}
+
 function alertInvitationCopy(event, group) {
   const alerted = getJson(PROP_COPY_ALERTS, {});
   const now = Date.now();
@@ -189,6 +228,40 @@ function alertInvitationCopy(event, group) {
   console.log(`${group.email}: alerted ${organizer} about invitation copy "${event.summary}"`);
   alerted[uid] = event.recurrence ? now + 365 * DAY_MS : eventEndMs(event);
   setJson(PROP_COPY_ALERTS, alerted);
+}
+
+/**
+ * Tell ALERT_EMAIL (and a community calendar's admin group) that a series
+ * wasn't invited because it has `count` changed or cancelled occurrences;
+ * once a month per series.
+ */
+function alertManyExceptions(event, group, count) {
+  const alerted = getJson(PROP_EXCEPTION_ALERTS, {});
+  const now = Date.now();
+  for (const uid of Object.keys(alerted)) if (alerted[uid] < now) delete alerted[uid];
+  const uid = event.iCalUID || event.id;
+  if (!alerted[uid]) {
+    const name = group.calendarName || group.name;
+    const title = event.summary || '(untitled)';
+    const invitees = [group.audience || group.email].concat(group.alsoInvite || []).join(', ');
+    MailApp.sendEmail(Object.assign({
+      to: ALERT_EMAIL,
+      subject: `"${title}" on the ${name} calendar wasn't invited: ${count} changed occurrences`,
+      body:
+        `Hi,\n\n` +
+        `The recurring event "${title}" on the ${name} calendar should invite ${invitees}, ` +
+        `but it has ${count} changed or cancelled occurrences. Google would email each ` +
+        `guest who doesn't use Google Calendar once for the series and once for each of ` +
+        `those, so they weren't invited.\n\n` +
+        `To fix it, delete the series (choosing "Don't send"), and create it again on the ` +
+        `${name} calendar: the new one is invited once. count_event_exceptions.py lists ` +
+        `such series (see README.md in the berkeley-moshav repo).\n\n` +
+        `This message was sent automatically.\n`,
+    }, group.audience ? { cc: group.email } : {}));
+    console.warn(`${group.email}: "${title}" not invited: ${count} changed occurrences`);
+    alerted[uid] = now + 30 * DAY_MS;
+  }
+  setJson(PROP_EXCEPTION_ALERTS, alerted);
 }
 
 function alertOverlaps(conflicts) {
@@ -255,6 +328,25 @@ function checkOverlaps(groups) {
   }
 
   alertOverlaps(findOverlaps(meetings, MIN_GAP_MINUTES * 60 * 1000));
+}
+
+/**
+ * computeEventPatch's ctx for a group's events. A community-wide calendar's
+ * events invite its audience, not its admins, and the FAQ is for group
+ * meetings only.
+ */
+function eventContext(group) {
+  return {
+    zoomUrl: group.zoomUrl,
+    passcode: group.passcode,
+    zoomUser: groupZoomUser(group),
+    groupEmail: group.audience || group.email,
+    alsoInvite: group.alsoInvite || [],
+    allEventsCalendarId: ALL_EVENTS_CALENDAR_ID,
+    faqUrl: group.audience ? null : MEETINGS_FAQ_URL,
+    agendaUrl: group.agendaUrl || null,
+    staleAgendaUrl: group.staleAgendaUrl || null,
+  };
 }
 
 function eventEndMs(event) {
@@ -326,6 +418,13 @@ function explainReminders(onlyGroup) {
 }
 
 /** Drop the cached room owners, so roomOwner() asks Zoom again. */
+/** Run by hand: drop the held invitations (see sendHeldInvites) unsent. */
+function forgetHeldInvites() {
+  const held = getJson(PROP_HELD_INVITES, {});
+  setJson(PROP_HELD_INVITES, {});
+  console.log(`Dropped ${Object.keys(held).length} held invitations.`);
+}
+
 function forgetRoomOwners() {
   const props = PropertiesService.getScriptProperties();
   for (const key of props.getKeys()) {
@@ -371,27 +470,26 @@ function groupZoomUser(group) {
   }
 }
 
-function handleEvent(event, group, groups) {
+/**
+ * Bring an event on a group's calendar in line (see the header). budget
+ * ({ invites, held }) counts this run's inviting changes, and collects the
+ * events whose invitations are held; null sends without a limit (for
+ * sendHeldInvites, run by hand).
+ */
+function handleEvent(event, group, groups, budget) {
   if (isInvitationCopy(event, group.calendarId, managedCalendarIds(groups))) {
     alertInvitationCopy(event, group);
     return;
   }
   if (lower((event.organizer || {}).email) !== lower(group.calendarId)) return;
 
-  // A community-wide calendar's events invite its audience, not its
-  // admins, and the FAQ is for group meetings only.
-  const change = computeEventPatch(event, {
-    zoomUrl: group.zoomUrl,
-    passcode: group.passcode,
-    zoomUser: groupZoomUser(group),
-    groupEmail: group.audience || group.email,
-    alsoInvite: group.alsoInvite || [],
-    allEventsCalendarId: ALL_EVENTS_CALENDAR_ID,
-    faqUrl: group.audience ? null : MEETINGS_FAQ_URL,
-    agendaUrl: group.agendaUrl || null,
-    staleAgendaUrl: group.staleAgendaUrl || null,
-  });
+  const ctx = eventContext(group);
+  let change = computeEventPatch(event, ctx);
   if (!change) return;
+  if (change.sendUpdates === 'all' && !mayInvite(event, group, budget)) {
+    change = computeEventPatch(event, Object.assign({}, ctx, { inviteGuests: false }));
+    if (!change) return;
+  }
   Calendar.Events.patch(change.patch, group.calendarId, event.id,
                         { sendUpdates: change.sendUpdates });
   console.log(`${group.email}: updated "${event.summary}" (${Object.keys(change.patch).join(', ')})`);
@@ -484,6 +582,30 @@ function managedCalendarIds(groups) {
  * can't be read, what the group (previous) had before is kept: the doc, if
  * it was the group's doc then, and its reminder setting.
  */
+/**
+ * Whether an event's change may invite its guests now: not a series with
+ * more than MAX_EXCEPTIONS_TO_INVITE changed or cancelled occurrences
+ * (ALERT_EMAIL is told), and not once this run's budget is spent (the event
+ * is held for sendHeldInvites). budget null means no limit.
+ */
+function mayInvite(event, group, budget) {
+  if (event.recurrence) {
+    const count = seriesExceptionCount(group.calendarId, event);
+    if (count > MAX_EXCEPTIONS_TO_INVITE) {
+      alertManyExceptions(event, group, count);
+      return false;
+    }
+  }
+  if (!budget) return true;
+  if (budget.invites >= MAX_INVITING_CHANGES_PER_RUN) {
+    budget.held.push({ calendarId: group.calendarId, eventId: event.id,
+                       summary: event.summary || '(untitled)', group: group.email });
+    return false;
+  }
+  budget.invites++;
+  return true;
+}
+
 function readAgendaDoc(docId, previous) {
   const agendaUrl = `https://docs.google.com/document/d/${docId}/edit`;
   try {
@@ -750,6 +872,35 @@ function sendGroupReminders(group, sent, now) {
   } while (pageToken);
 }
 
+/**
+ * Run by hand, after an alert says invitations were held: send them (each
+ * event is read again, and a series with many changed occurrences is still
+ * not invited).
+ */
+function sendHeldInvites() {
+  withLock(() => {
+    const held = getJson(PROP_HELD_INVITES, {});
+    const groups = loadGroups();
+    let sent = 0;
+    for (const key of Object.keys(held)) {
+      const h = held[key];
+      const group = groups.find(g => lower(g.calendarId) === lower(h.calendarId));
+      try {
+        const event = group && Calendar.Events.get(h.calendarId, h.eventId);
+        if (event && event.status !== 'cancelled') {
+          handleEvent(event, group, groups, null);
+          sent++;
+        }
+      } catch (err) {
+        console.error(`Couldn't send the held invitation for "${h.summary}": ${err}`);
+      }
+      delete held[key];
+    }
+    setJson(PROP_HELD_INVITES, held);
+    console.log(`Handled ${sent} held invitations.`);
+  });
+}
+
 function sendOverlapAlert(c) {
   const message = overlapMessage(c, {
     alertEmail: ALERT_EMAIL,
@@ -768,6 +919,23 @@ function sendOverlapAlert(c) {
     htmlBody: textToHtml(message.body),
   });
   console.log(`Overlap alert: ${conflictId(c)}`);
+}
+
+/**
+ * How many changed or cancelled occurrences a series on the calendar has
+ * (its exceptions, which share its iCalUID).
+ */
+function seriesExceptionCount(calendarId, event) {
+  let count = 0;
+  let pageToken;
+  do {
+    const resp = Calendar.Events.list(calendarId, {
+      iCalUID: event.iCalUID, singleEvents: false, showDeleted: true, maxResults: 2500, pageToken,
+    });
+    for (const e of resp.items || []) if (e.recurringEventId === event.id) count++;
+    pageToken = resp.nextPageToken;
+  } while (pageToken);
+  return count;
 }
 
 function setJson(key, value) {
@@ -799,11 +967,12 @@ function syncAll() {
   withLock(() => {
     recheckIfRulesChanged();
     const groups = loadGroups();
+    const budget = { invites: 0, held: [] };
     let changed = 0;
     for (const group of groups) {
       try {
         changed += syncCalendar(group.calendarId, group.email,
-                                event => handleEvent(event, group, groups));
+                                event => handleEvent(event, group, groups, budget));
       } catch (err) {
         console.error(`Error syncing ${group.email}: ${err}`);
       }
@@ -814,6 +983,12 @@ function syncAll() {
       } catch (err) {
         console.error(`Error syncing ${cal.name}: ${err}`);
       }
+    }
+    if (budget.held.length) {
+      const held = getJson(PROP_HELD_INVITES, {});
+      for (const h of budget.held) held[`${h.calendarId}/${h.eventId}`] = h;
+      setJson(PROP_HELD_INVITES, held);
+      alertHeldInvites(budget.held);
     }
     sendDueReminders(groups);
     if (changed) checkOverlaps(groups);
