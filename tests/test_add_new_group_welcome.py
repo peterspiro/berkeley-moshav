@@ -121,7 +121,8 @@ class TestWorkingGroupsAndCommittees:
                                "schedule them.")
         assert "the whole community (all@example.org) invited" in body
         assert ("- a link to the calendar's Zoom room, if it doesn't already have another "
-                "Zoom or Meet link (or says [no zoom] in the description);\n") in body
+                "Zoom or Meet link (or says [no zoom] in the description), and its location "
+                "isn't a street address (unless it says [zoom], for a hybrid meeting);\n") in body
         assert "unless the event says [no invite].\nSo there's no need" in body
         assert ("You can change the reminder time by adding, for example, [remind 2 hours] "
                 "or [no reminder] in its description.") in body

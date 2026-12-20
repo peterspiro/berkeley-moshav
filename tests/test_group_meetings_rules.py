@@ -1181,3 +1181,75 @@ def test_temporary_fetch_errors():
                 isTemporaryFetchError(401), isTemporaryFetchError(404),
                 isTemporaryFetchError(undefined)]""") == [
         True, True, True, True, True, False, False, False, False]
+
+
+class TestStreetAddress:
+    """An event whose location is a street address is in person: no Zoom
+    room, unless it's marked "[zoom]"."""
+
+    ADDRESS = "1234 Example St, Berkeley, CA 94703, USA"
+    AGENDA = "https://docs.google.com/document/d/AGENDA_doc-1/edit"
+    CTX = {**CTX_FAQ, "agendaUrl": AGENDA}
+
+    @pytest.mark.parametrize("location", [
+        "1234 Example St, Berkeley, CA 94703, USA",
+        "55 Oak Hill Road",
+        "12B Elm Ave.",
+        "Example Hall, 300 Example Way",
+        "Example Park, Berkeley, CA 94703",
+    ])
+    def test_recognized(self, location):
+        assert js("isStreetAddress(l)", l=location) is True
+
+    @pytest.mark.parametrize("location", [
+        "", None, "Common House", "Room 3", "Unit 12 living room",
+        "3rd floor lounge", "Tilden Park, by the carousel",
+        f"1234 Example St and {URL}",
+    ])
+    def test_not_recognized(self, location):
+        assert js("isStreetAddress(l)", l=location) is False
+
+    def test_new_event_gets_no_zoom_but_guests(self):
+        change = patch({"description": "Potluck", "location": self.ADDRESS}, CTX_FAQ)
+        assert set(change["patch"]) == {"attendees"}
+        assert change["sendUpdates"] == "all"
+
+    def test_gets_agenda_line_only(self):
+        p = patch({"description": "Potluck", "location": self.ADDRESS}, self.CTX)["patch"]
+        assert p["description"] == f"Potluck\n\nAgenda and minutes: {self.AGENDA}"
+        assert "location" not in p and "extendedProperties" not in p
+
+    def test_zoom_block_written_before_is_removed(self):
+        """The room was added while the location was empty or a place's
+        name; once it's an address, the block and FAQ line go, and the agenda
+        line stays."""
+        event = done_with({"description": "Potluck", "location": "Common House"}, self.CTX)
+        assert BLOCK_END in event["description"]
+        event["location"] = self.ADDRESS
+        change = patch(event, self.CTX)
+        assert change["patch"] == {
+            "description": f"Potluck\n\nAgenda and minutes: {self.AGENDA}"}
+        assert change["sendUpdates"] == "none"
+        assert patch({**event, **change["patch"]}, self.CTX) is None
+
+    def test_html_block_removed(self):
+        event = done_with({"description": "<b>Potluck</b>"}, CTX_FAQ)
+        event["location"] = self.ADDRESS
+        assert patch(event, CTX_FAQ)["patch"]["description"] == "<b>Potluck</b>"
+
+    def test_block_alone_leaves_empty_description(self):
+        event = done_with({}, CTX_FAQ)
+        event["location"] = self.ADDRESS
+        assert patch(event, CTX_FAQ)["patch"]["description"] == ""
+
+    def test_zoom_marker_keeps_room(self):
+        p = patch({"description": "Hybrid [zoom]", "location": self.ADDRESS}, CTX_FAQ)["patch"]
+        assert "location" not in p
+        assert p["description"].startswith("Hybrid [zoom]\n\nJoin Zoom meeting: ")
+
+    def test_no_zoom_marker_isnt_zoom_marker(self):
+        assert js("hasZoomMarker(e)", e={"summary": "Walk [no zoom]"}) is False
+
+    def test_without_address_unchanged(self):
+        p = patch({"description": "Agenda", "location": "Common House"}, CTX_FAQ)["patch"]
+        assert BLOCK_END in p["description"]

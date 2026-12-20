@@ -79,7 +79,8 @@ Type one of these tags in the event's title or description:
 
 | Tag | What it does |
 |---|---|
-| `[no zoom]` | No Zoom room: for an event held in person, or elsewhere. An event with another Zoom or Google Meet link typed in keeps that link, and doesn't get the room either. |
+| `[no zoom]` | No Zoom room: for an event held in person, or elsewhere. An event with another Zoom or Google Meet link typed in keeps that link, and doesn't get the room either. Nor does an event whose location is a street address (such as one chosen from Google Maps' suggestions), unless it's marked `[zoom]`. |
+| `[zoom]` | The Zoom room even though the location is a street address: for a hybrid meeting. |
 | `[no invite]` | The community (and any other addresses your calendar invites) isn't invited, and gets no reminder: for an event only some people should come to. Add it before you first save the event: once they've been invited, remove all.members@ (and the others) from the guests by hand. |
 | `[remind 2 hours]` | A reminder at another time: any length of time, such as `[remind 90 minutes]` or `[remind 2 days]`, or several, such as `[remind 1 day, 1 hour]`. With `[no invite]`, the reminder still goes to the community. |
 | `[no reminder]` | No reminder. |

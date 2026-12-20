@@ -18,7 +18,12 @@ Apps Script that looks after every group's Google calendar (the calendars
     Berkeley Moshav Events" calendar as guests. The group's members get an
     invitation; adding the room details or the all-events calendar sends no
     email. Events marked `[no zoom]`, or with another Zoom or Meet link typed
-    in, keep their own link and get no FAQ line.
+    in, keep their own link and get no FAQ line. An event whose location is
+    a street address (a house number and a street, such as "1234 Example
+    St", or a state and ZIP code, as Google Maps writes them) is in person:
+    it gets no room, and loses the room details and FAQ line written
+    before it had the address, unless it's marked `[zoom]` (a hybrid
+    meeting). A place's name alone ("Common House") isn't an address.
   - and, if the group has a circle agenda doc (see `../circle_agendas/`),
     an "Agenda and minutes:" line linking it, just below the Zoom details
     (or at the end, for an event without them), unless the rest of the
