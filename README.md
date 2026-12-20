@@ -959,8 +959,10 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   Each event the group calendar organizes gets the group's Zoom room (link,
   meeting ID, passcode, and the number and name of the Zoom user that owns
   the room) with a link to the "BM Meetings FAQ", in place of
-  any "Zoom link to follow" line, and the group and the all-events calendar as guests, unless it's marked `[no zoom]`
-  or has another meeting link typed in (then it gets only the guests).
+  any "Zoom link to follow" line, and the group and the all-events calendar as guests, unless it's marked `[no zoom]`,
+  has another meeting link typed in, or its location is a street address
+  and it isn't marked `[zoom]` (then it gets only the guests, and loses a
+  block written before it had the address).
   An event of a group with a circle agenda doc also gets a link to the doc,
   once the doc has been built (it has a "Circle Info" tab), removed again
   if the doc is trashed or deleted. An event marked

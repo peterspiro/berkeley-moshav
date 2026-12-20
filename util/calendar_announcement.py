@@ -145,7 +145,8 @@ def admin_calendar_paragraphs(calendar_name: str, audience: str,
     room), nothing is said of a room, its host key, or clashes."""
     room_item = (
         "- a link to the calendar's Zoom room, if it doesn't already have another Zoom or "
-        "Meet link (or says [no zoom] in the description);\n")
+        "Meet link (or says [no zoom] in the description), and its location isn't a "
+        "street address (unless it says [zoom], for a hybrid meeting);\n")
     paragraphs = [
         "Scheduling an event:\n"
         f"Create the event on the {calendar_name} calendar itself, not on your own "

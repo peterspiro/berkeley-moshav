@@ -42,6 +42,18 @@ const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 const NO_ZOOM_MARKER = '[no zoom]';
+// Gets the group's room even though its location is a street address (a
+// hybrid meeting).
+const ZOOM_MARKER = '[zoom]';
+// A location that's a street address: a house number, then a street type
+// within a few words ("1234 Example St", "55 Oak Hill Road"), or a state
+// and ZIP code ("..., CA 94703"), as Google Maps writes one. A place's name
+// alone ("Common House") isn't one.
+const STREET_ADDRESS_RE = new RegExp(
+  String.raw`\b\d+[a-z]?(?:-\d+)?\s+(?:[\w.'-]+\s+){0,4}?` +
+  String.raw`(?:st|street|ave|avenue|blvd|boulevard|rd|road|way|dr|drive|ln|lane|ct|court|` +
+  String.raw`pl|place|ter|terrace|pkwy|parkway|hwy|highway|alley)\b`, 'i');
+const STATE_ZIP_RE = /,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/;
 // An event that shouldn't invite the group (or a community-wide calendar's
 // audience), nor, unless it has a reminder tag, remind them.
 const NO_INVITE_MARKER = '[no invite]';
@@ -156,8 +168,11 @@ function builtAgendaTab(doc) {
  * Returns { patch, sendUpdates } where patch is an Events.patch body:
  *   - Zoom details: location set to the room link if empty (or still the
  *     link this script wrote before), and a marked block in the
- *     description, unless the event is marked "[no zoom]" or already has
- *     another Zoom or Meet link. The block names the room's Zoom user, so
+ *     description, unless the event is marked "[no zoom]", already has
+ *     another Zoom or Meet link, or its location is a street address
+ *     (an in-person meeting) and it isn't marked "[zoom]". An event at a
+ *     street address loses the block (and the FAQ line) written before it
+ *     had one. The block names the room's Zoom user, so
  *     anyone can see which meetings can't overlap. The link written is
  *     remembered in a
  *     private extended property, so a changed room link replaces it.
@@ -192,7 +207,10 @@ function computeEventPatch(event, ctx) {
   const location = event.location || '';
   const stamped = ((event.extendedProperties || {}).private || {})[STAMP_KEY] || null;
 
-  if (ctx.zoomUrl && !hasNoZoomMarker(event) && !hasOtherMeetingLink(event, ctx.zoomUrl, stamped)) {
+  const inPerson = isStreetAddress(location) && !hasZoomMarker(event);
+
+  if (ctx.zoomUrl && !inPerson && !hasNoZoomMarker(event) &&
+      !hasOtherMeetingLink(event, ctx.zoomUrl, stamped)) {
     if (!location || location === stamped) {
       if (location !== ctx.zoomUrl) patch.location = ctx.zoomUrl;
     } else if (stamped && location.includes(stamped) && stamped !== ctx.zoomUrl) {
@@ -226,19 +244,23 @@ function computeEventPatch(event, ctx) {
     if (stamped !== ctx.zoomUrl) {
       patch.extendedProperties = { private: { [STAMP_KEY]: ctx.zoomUrl } };
     }
-  } else if (ctx.agendaUrl) {
-    const relinked = relinkAgendaLines(description, ctx.agendaUrl);
-    if (!linksDocument(relinked, ctx.agendaUrl)) {
-      const br = /<[a-z][^>]*>/i.test(description) ? '<br>' : '\n';
-      const agenda = `${AGENDA_TEXT} ${ctx.agendaUrl}`;
-      const text = relinked.replace(/\s+$/, '');
-      patch.description = text ? `${text}${br}${br}${agenda}` : agenda;
-    } else if (relinked !== description) {
-      patch.description = relinked;
+  } else {
+    const base = inPerson ? withoutZoomDetails(description, ctx.faqUrl) : description;
+    let desired = base;
+    if (ctx.agendaUrl) {
+      const relinked = relinkAgendaLines(base, ctx.agendaUrl);
+      if (!linksDocument(relinked, ctx.agendaUrl)) {
+        const br = /<[a-z][^>]*>/i.test(description) ? '<br>' : '\n';
+        const agenda = `${AGENDA_TEXT} ${ctx.agendaUrl}`;
+        const text = relinked.replace(/\s+$/, '');
+        desired = text ? `${text}${br}${br}${agenda}` : agenda;
+      } else {
+        desired = relinked;
+      }
+    } else if (ctx.staleAgendaUrl) {
+      desired = removeLabelledLines(base, AGENDA_LINE_WITH_BREAKS_RE, ctx.staleAgendaUrl);
     }
-  } else if (ctx.staleAgendaUrl) {
-    const removed = removeLabelledLines(description, AGENDA_LINE_WITH_BREAKS_RE, ctx.staleAgendaUrl);
-    if (removed !== description) patch.description = removed;
+    if (desired !== description) patch.description = desired;
   }
 
   const attendees = event.attendees || [];
@@ -382,6 +404,12 @@ function hasOtherMeetingLink(event, zoomUrl, stamped) {
   return false;
 }
 
+/** True if the event's title or description says "[zoom]" (see
+ * hasNoZoomMarker). */
+function hasZoomMarker(event) {
+  return plainText(lower(event.summary) + ' ' + lower(event.description)).includes(ZOOM_MARKER);
+}
+
 /**
  * True if the event on calendarId is only a copy of an invitation from
  * someone else's calendar (so changes to it don't reach other guests), and
@@ -391,6 +419,14 @@ function isInvitationCopy(event, calendarId, managedCalendarIds) {
   const organizer = lower((event.organizer || {}).email);
   if (!organizer || organizer === lower(calendarId)) return false;
   return !managedCalendarIds.some(id => lower(id) === organizer);
+}
+
+/** True if location is a street address (see STREET_ADDRESS_RE), not a
+ * web link: a location that links a meeting is an online or hybrid one. */
+function isStreetAddress(location) {
+  const text = location || '';
+  if (/https?:\/\//i.test(text)) return false;
+  return STREET_ADDRESS_RE.test(text) || STATE_ZIP_RE.test(text);
 }
 
 /** True if a request's failure (the exception's message, or the HTTP
@@ -834,6 +870,15 @@ function unitMs(unit) {
   const u = unit[0];
   return u === 'm' ? UNIT_MS.minute : u === 'h' ? UNIT_MS.hour
     : u === 'd' ? UNIT_MS.day : UNIT_MS.week;
+}
+
+/** description without the Zoom block this script wrote, and the FAQ line
+ * (linking faqUrl) that goes with it; unchanged if it has no block. */
+function withoutZoomDetails(description, faqUrl) {
+  if (!ZOOM_BLOCK_RE.test(description)) return description;
+  let text = description.replace(ZOOM_BLOCK_RE, '');
+  if (faqUrl) text = removeLabelledLines(text, FAQ_LINE_WITH_BREAKS_RE, faqUrl);
+  return text.replace(LEADING_BREAKS_RE, '').replace(/(?:\s|<br\s*\/?>)+$/i, '');
 }
 
 /** The Zoom details block for an event description. */
