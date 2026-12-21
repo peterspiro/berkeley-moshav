@@ -9,6 +9,9 @@
 // The address of Gmail's compose window, which an agenda's "✉ Announce
 // agenda" link opens, filled in (see announceUrl).
 const GMAIL_COMPOSE_URL = 'https://mail.google.com/mail/?view=cm&fs=1';
+// The title a new topic's Description starts with, for its presenter to
+// replace with the topic's own.
+const TOPIC_PLACEHOLDER = 'Topic';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov',
   'Dec'];
@@ -196,6 +199,23 @@ function calendarUrl(calendarId) {
     encodeURIComponent(base64NoPadding(calendarId));
 }
 
+// The checklist a new meeting's Action Items Accountability gets from the
+// previous meeting: the items of its Action Items Recap (recap, their
+// text), then those of its Follow-up column (followUps, row by row, each
+// {topic, text}: see followUpTopic), each of these after its topic's title
+// and a colon ("Budget: Call the plumber"), unless it has none or already
+// starts with it. An item in both, or twice, is there once.
+function carryOverItems(recap, followUps) {
+  const items = [...recap];
+  for (const {topic, text} of followUps) {
+    if (recap.includes(text)) continue;
+    const prefixed = !topic || text.toLowerCase().startsWith(topic.toLowerCase() + ':')
+      ? text : topic + ': ' + text;
+    items.push(prefixed);
+  }
+  return [...new Set(items)];
+}
+
 function dateFromDisplayText(text) {
   const t = String(text || '').trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
@@ -206,6 +226,18 @@ function dateFromDisplayText(text) {
     : month ? [named[3], String(month), named[2]] : [];
   if (!y || Number(m) < 1 || Number(m) > 12 || Number(d) < 1 || Number(d) > 31) return null;
   return y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0');
+}
+
+// The title of a meeting row's topic, from the first line of its
+// Description cell, for the Follow-up items carried over from it (see
+// carryOverItems): the line, or just the one of titles (the agenda's own
+// items') it starts with, leaving out the note after it; or '' for an
+// empty line or a topic still titled TOPIC_PLACEHOLDER.
+function followUpTopic(firstLine, titles) {
+  const line = (firstLine || '').replace(/\s+/g, ' ').trim();
+  const title = (titles || []).find(t => line.startsWith(t));
+  if (title) return title;
+  return line === TOPIC_PLACEHOLDER ? '' : line;
 }
 
 // "1.5" from 90 minutes, "2" from 120: a meeting's length as written after

@@ -556,3 +556,40 @@ class TestRetitledMeetingTab:
 
     def test_no_date_chip(self):
         assert self.retitle("2026-12-10", None, 600) is None
+
+
+TITLES = ["Action Items Accountability", "Action Items Recap", "Administrative matters"]
+
+
+class TestFollowUpTopic:
+    def test_a_topic_is_its_first_line(self):
+        assert js(f"followUpTopic('  Garden  budget ', {json.dumps(TITLES)})") == "Garden budget"
+
+    def test_an_agenda_item_leaves_out_its_note(self):
+        line = "Action Items Accountability (the action items from the previous meeting's recap)"
+        assert js(f"followUpTopic({json.dumps(line)}, {json.dumps(TITLES)})") == (
+            "Action Items Accountability")
+
+    @pytest.mark.parametrize("line", ["Topic", "", "   "])
+    def test_no_title(self, line):
+        assert js(f"followUpTopic({json.dumps(line)}, {json.dumps(TITLES)})") == ""
+
+
+class TestCarryOverItems:
+    def test_follow_ups_get_their_topic(self):
+        follow_ups = [{"topic": "Garden budget", "text": "Ask Dana Smith for quotes"},
+                      {"topic": "", "text": "Book the hall"}]
+        assert js(f"carryOverItems(['Send minutes'], {json.dumps(follow_ups)})") == [
+            "Send minutes", "Garden budget: Ask Dana Smith for quotes", "Book the hall"]
+
+    def test_an_item_in_the_recap_too_is_there_once(self):
+        follow_ups = [{"topic": "Garden budget", "text": "Send minutes"}]
+        assert js(f"carryOverItems(['Send minutes'], {json.dumps(follow_ups)})") == [
+            "Send minutes"]
+
+    def test_no_second_prefix_or_duplicate(self):
+        follow_ups = [{"topic": "Garden budget", "text": "garden budget: Ask for quotes"},
+                      {"topic": "Garden budget", "text": "Ask for quotes"},
+                      {"topic": "Garden budget", "text": "Ask for quotes"}]
+        assert js(f"carryOverItems([], {json.dumps(follow_ups)})") == [
+            "garden budget: Ask for quotes", "Garden budget: Ask for quotes"]
