@@ -61,6 +61,8 @@ const BACKLOG_TAB_TITLE = 'Backlog';
 // Every item has a bulleted list in Notes, but those with notes: false.
 // Items with followUp start their Follow-up cell with a bullet (as do
 // topics).
+// The Administrative matters item's title (see adminLines).
+const ADMIN_TITLE = 'Administrative matters';
 const AGENDA = [
   {title: 'Opening Round / Check-in', note: ' (no notes)', minutes: 5, kind: 'round',
     notes: false},
@@ -78,7 +80,7 @@ const CLOSING_ROUND = {title: 'Closing Round / Check-out', kind: 'round', perAtt
 // A topic, which a new meeting has as many of as fit, each TOPIC_MINUTES
 // long (agenda_rules.gs): a Presenter dropdown and a bulleted list under
 // the title.
-const TOPIC = {title: 'Topic', topic: true, followUp: true};
+const TOPIC = {title: TOPIC_PLACEHOLDER, topic: true, followUp: true};
 // A meeting table's columns.
 // Every column has a fixed width (in points), the narrow ones with narrow
 // padding. In a pageless doc, a table wider than the window scrolls
@@ -189,7 +191,7 @@ function aboutTable(body) {
 function adminLines(details) {
   const bullet = runs => [[token('bullet')], ...runs];
   return [
-    [['Administrative matters', BOLD]],
+    [[ADMIN_TITLE, BOLD]],
     bullet([['Announcements']]),
     bullet([['Brief Reports']]),
     bullet([['Next meeting date & time: '], ...(details.next ? [[details.next]] : [])]),
@@ -761,7 +763,7 @@ function tokenRequest(t, tabId) {
 // its list of choices, is given), and a bulleted list.
 function topicLines(presenters) {
   return [
-    [['Topic', BOLD]],
+    [[TOPIC_PLACEHOLDER, BOLD]],
     ...(presenters ? [[[token('presenter', presenters)]]] : []),
     [[token('bullet')]],
   ];

@@ -195,7 +195,7 @@ function finishNewMeeting(key) {
     const previousTab = doc.getTab(details.previousTabId);
     const previous = previousTab && meetingTableIn(previousTab.asDocumentTab().getBody());
     if (previous) {
-      details.carryOver = [...new Set([...recapItems(previous), ...followUpItems(previous)])];
+      details.carryOver = carryOverItems(recapItems(previous), followUpItems(previous));
     }
   }
   details.facilitator = roleHolder(docId, 'Facilitator');
@@ -243,14 +243,21 @@ function firstApiTab(docId) {
   return {content: tab.body.content || [], dropdownDefinitions: tab.dropdownDefinitions || {}};
 }
 
-// The text of each non-empty item in a meeting's Follow-up column, row by
-// row (none in a meeting added before there was one, or in a row, such as
-// the links', with fewer cells).
+// Each non-empty item in a meeting's Follow-up column, row by row, as
+// {topic, text}: topic, its row's title (see followUpTopic), and text, the
+// item's (none in a meeting added before there was a Follow-up column, or
+// in a row, such as the links', with fewer cells).
 function followUpItems(table) {
+  const titles = [...AGENDA.map(item => item.title), CLOSING_ROUND.title, ADMIN_TITLE]
+    .filter(Boolean);
   const items = [];
   for (let r = MEETING_HEADER_ROWS; r < table.getNumRows(); r++) {
     const row = table.getRow(r);
-    if (row.getNumCells() > COL.followUp) items.push(...cellItems(row.getCell(COL.followUp), 0));
+    if (row.getNumCells() <= COL.followUp) continue;
+    const texts = cellItems(row.getCell(COL.followUp), 0);
+    if (!texts.length) continue;
+    const topic = followUpTopic(row.getCell(COL.description).getText().split('\n')[0], titles);
+    items.push(...texts.map(text => ({topic, text})));
   }
   return items;
 }
@@ -526,8 +533,8 @@ function roleHolderIn(content, role, definitions) {
 // Administrative matters link the previous meeting's tab (its minutes) and
 // give the event after as the next meeting; and the
 // items of the previous meeting's Action Items Recap, then those of its
-// Follow-up column, are copied to its Action Items Accountability (an
-// item in both, once; the previous meeting is the newest one before it:
+// Follow-up column (each after its row's topic title), are copied to its
+// Action Items Accountability (see carryOverItems; the previous meeting is the newest one before it:
 // see newMeetingPlan). The Circle Info tab's Roles dropdowns get the
 // members as their choices (see updateRoleDropdowns).
 function startNewMeeting(docId) {
