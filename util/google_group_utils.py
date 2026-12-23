@@ -73,11 +73,9 @@ class _AuthUrlFormatter:
 
 def scopes_cover(granted: list[str], wanted: list[str]) -> bool:
     """Whether a sign-in granted `granted` can do what `wanted` allows: each
-    wanted scope is granted, or is a ".readonly" or ".file" (only the files
-    the app made) one whose full scope is."""
+    wanted scope is granted, or is a ".readonly" one whose full scope is."""
     granted = set(granted)
-    return all(s in granted or any(s.endswith(narrow) and s[:-len(narrow)] in granted
-                                   for narrow in (".readonly", ".file"))
+    return all(s in granted or (s.endswith(".readonly") and s[:-len(".readonly")] in granted)
                for s in wanted)
 
 
@@ -85,8 +83,7 @@ def get_credentials(client_secrets_file: str, scopes: list[str] = SCOPES):
     """Return OAuth2 credentials, refreshing or re-running the flow as needed.
 
     `scopes` is SCOPES unless a script needs more (add_super_admin.py's
-    ADMIN_SCOPES) or less (count_event_exceptions.py's read-only one,
-    or summarize_vtt.py's); the
+    ADMIN_SCOPES) or less (count_event_exceptions.py's read-only one); the
     saved sign-in keeps them, and serves the scripts that need fewer (see
     scopes_cover).
 

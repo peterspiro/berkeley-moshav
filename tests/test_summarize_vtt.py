@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httplib2
 import pytest
+from google.auth.exceptions import RefreshError
 from googleapiclient.discovery import build
 
 import summarize_vtt as sv
@@ -152,3 +153,21 @@ def test_searches_within_the_shared_drive(drive, gemini, tmp_path):
 def test_rejects_other_urls(url):
     with pytest.raises(ValueError):
         sv.folder_id_from_url(url)
+
+
+def test_expired_sign_in_asks_again_and_is_saved_privately(monkeypatch, tmp_path):
+    token = tmp_path / "token.json"
+    token.write_text("{}")
+    monkeypatch.setattr(sv, "TOKEN_PATH", token)
+
+    def refresh(_):
+        raise RefreshError("expired")
+
+    old = SimpleNamespace(valid=False, refresh_token="made-up", refresh=refresh)
+    new = SimpleNamespace(valid=True, to_json=lambda: "new sign-in")
+    flow = SimpleNamespace(run_local_server=lambda **_: new)
+    monkeypatch.setattr(sv.Credentials, "from_authorized_user_file", lambda *_: old)
+    monkeypatch.setattr(sv.InstalledAppFlow, "from_client_secrets_file", lambda *_: flow)
+    assert sv.get_own_credentials() is new
+    assert token.read_text() == "new sign-in"
+    assert token.stat().st_mode & 0o777 == 0o600

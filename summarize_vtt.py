@@ -15,14 +15,18 @@ file and stops before uploading anything. If a summary or upload fails, it stops
 there with an error; videos finished before that keep their files. Files already
 in Drive are left alone, so it is safe to run again.
 
-It signs in with the scripts' shared Google sign-in (see README.md), which must
-be able to add files to the videos' folders, and needs a Gemini API key in the
-GEMINI_API_KEY environment variable. The captions' text is sent to Gemini.
+It runs as your own Google account, not admin@: the account must be able to add
+files to the videos' folders. The sign-in is saved to ~/.google_drive_token.json,
+apart from the other scripts' admin@ one; delete it to sign in as someone else.
+
+It needs a Gemini API key in the GEMINI_API_KEY environment variable. The
+captions' text is sent to Gemini.
 
 It asks Google to view Drive files, to find the videos, and to edit only the
 files it makes itself. It never changes or deletes a file.
 """
 import argparse
+import contextlib
 import html
 import os
 import re
@@ -33,11 +37,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from google import genai
+from google.auth.exceptions import RefreshError
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaInMemoryUpload
 
-from util.google_group_utils import DEFAULT_CLIENT_SECRETS_PATH, get_credentials
+from util.google_group_utils import DEFAULT_CLIENT_SECRETS_PATH, _AuthUrlFormatter
 
 MODEL = "gemini-3.5-flash-lite"
 VIDEO_EXTENSIONS = {".mp4", ".mov"}
@@ -46,6 +54,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/drive.readonly",  # Find the videos.
     "https://www.googleapis.com/auth/drive.file",  # Add the script's own files.
 ]
+TOKEN_PATH = Path.home() / ".google_drive_token.json"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 RETRIES = 4
 
@@ -102,9 +111,32 @@ def folder_id_from_url(url):
     return folder_id
 
 
+def get_own_credentials():
+    """The user's saved sign-in, refreshed, or a new one."""
+    creds = None
+    if TOKEN_PATH.exists():
+        creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), SCOPES)
+    if creds and creds.valid:
+        return creds
+    if creds and creds.refresh_token:
+        try:
+            creds.refresh(Request())
+        except RefreshError:
+            creds = None  # Expired or revoked: sign in again.
+    if not creds or not creds.valid:
+        print("Sign in to Google as yourself (not admin@).")
+        flow = InstalledAppFlow.from_client_secrets_file(
+            str(DEFAULT_CLIENT_SECRETS_PATH), SCOPES)
+        with contextlib.redirect_stdout(_AuthUrlFormatter(sys.stdout)):
+            creds = flow.run_local_server(port=0, open_browser=False)
+    TOKEN_PATH.touch(mode=0o600)
+    TOKEN_PATH.chmod(0o600)
+    TOKEN_PATH.write_text(creds.to_json())
+    return creds
+
+
 def connect_to_drive():
-    creds = get_credentials(str(DEFAULT_CLIENT_SECRETS_PATH), SCOPES)
-    return build("drive", "v3", credentials=creds)
+    return build("drive", "v3", credentials=get_own_credentials())
 
 
 def list_children(drive, folder_id, shared_drive_id=None):

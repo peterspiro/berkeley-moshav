@@ -846,9 +846,12 @@ status line as "calendar (members can view, not edit)".
   asks only for "See and download all your Google Drive files"
   (`drive.readonly`), to find the videos, and "See, edit, create, and delete
   only the specific Google Drive files you use with this app"
-  (`drive.file`), to add its own; the scripts' saved sign-in, which can also
-  edit all files, serves it, and if there's none, the sign-in it saves has
-  only those, so the next other script asks you to sign in again.
+  (`drive.file`), to add its own. It runs as your own Google account, not
+  `admin@`: one that can add files to the videos' folders. The sign-in is
+  saved to `~/.google_drive_token.json`, apart from the `admin@` one; delete
+  it to sign in as someone else. A personal account needs the OAuth consent
+  screen set as for `compare_member_lists.py` (above); while the app is in
+  Testing, Google ends the sign-in after a week, and the script asks again.
 - **`add_group_wiki_page.py`** creates a wiki page for one group, given
   by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old
