@@ -2,7 +2,7 @@
 """Upload .vtt caption files next to their videos in Google Drive, with summaries.
 
 Usage:
-    python summarize_vtt.py DRIVE_FOLDER_URL [LOCAL_VTT_FOLDER] [--dry-run]
+    python summarize_vtt.py DRIVE_FOLDER_URL [LOCAL_VTT_FOLDER] [--dry-run] [--verbose]
 
 LOCAL_VTT_FOLDER defaults to ~/Downloads.
 
@@ -11,7 +11,8 @@ NAME.mov anywhere under the Drive folder, then puts NAME.vtt and
 NAME.summary.txt in the same Drive folder as that video.
 
 If any .vtt file doesn't match exactly one video, the script lists every such
-file and stops before uploading anything. If a summary or upload fails, it stops
+file (and, with --verbose, every video under the Drive folder) and stops before
+uploading anything. If a summary or upload fails, it stops
 there with an error; videos finished before that keep their files. Files already
 in Drive are left alone, so it is safe to run again.
 
@@ -186,8 +187,9 @@ def scan_drive(drive, root_id):
     return videos, names
 
 
-def match_videos(vtt_files, videos):
-    """Return [(vtt path, folder id, video path)], or raise MatchError."""
+def match_videos(vtt_files, videos, verbose=False):
+    """Return [(vtt path, folder id, video path)], or raise MatchError, whose
+    message lists every video if verbose."""
     matches, problems = [], []
     for vtt in vtt_files:
         found = videos.get(normalize(vtt.stem), [])
@@ -199,10 +201,13 @@ def match_videos(vtt_files, videos):
             paths = "".join(f"\n      {path}" for _, path in sorted(found, key=lambda f: f[1]))
             problems.append(f"{vtt.name}: {len(found)} matching videos{paths}")
     if problems:
-        raise MatchError(
-            "Nothing was uploaded, because these files don't match exactly one video:\n  "
-            + "\n  ".join(problems)
-        )
+        message = ("Nothing was uploaded, because these files don't match exactly one video:\n  "
+                   + "\n  ".join(problems))
+        if verbose:
+            paths = sorted(path for found in videos.values() for _, path in found)
+            message += (f"\n\nVideos under the Drive folder ({len(paths)}):"
+                        + "".join(f"\n  {path}" for path in paths))
+        raise MatchError(message)
     return matches
 
 
@@ -274,6 +279,9 @@ def main(argv=None):
                         help="folder containing the .vtt files (default: ~/Downloads)")
     parser.add_argument("-n", "--dry-run", action="store_true",
                         help="only show which video each file matches")
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="if a file doesn't match exactly one video, list every "
+                             "video under the Drive folder")
     args = parser.parse_args(argv)
 
     root_id = folder_id_from_url(args.drive_folder_url)
@@ -292,7 +300,7 @@ def main(argv=None):
     drive = connect_to_drive()
     print("Scanning the Drive folder...")
     videos, names = scan_drive(drive, root_id)
-    matches = match_videos(vtt_files, videos)
+    matches = match_videos(vtt_files, videos, args.verbose)
 
     if args.dry_run:
         for vtt, _, video_path in matches:

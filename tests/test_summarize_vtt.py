@@ -113,7 +113,18 @@ def test_unmatched_files_stop_it_before_any_upload(drive, gemini, tmp_path):
         sv.main([URL, str(tmp_path)])
     assert "dup.vtt: 2 matching videos" in str(error.value)
     assert "none.vtt: no matching video" in str(error.value)
+    assert "Demo v1.2.mp4" not in str(error.value)
     assert not drive.uploads and not gemini.calls
+
+
+def test_verbose_lists_every_video_when_a_file_is_unmatched(drive, gemini, tmp_path):
+    _write(tmp_path, "none")
+    with pytest.raises(sv.MatchError) as error:
+        sv.main([URL, str(tmp_path), "-v"])
+    assert str(error.value).endswith(
+        "Videos under the Drive folder (4):\n"
+        "  Videos/A/B/Demo v1.2.mp4\n  Videos/A/B/dup.mov\n"
+        "  Videos/A/Caf\u00e9.MOV\n  Videos/A/dup.mp4")
 
 
 def test_dry_run_changes_nothing(drive, gemini, tmp_path, capsys):
