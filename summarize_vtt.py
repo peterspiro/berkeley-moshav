@@ -3,6 +3,7 @@
 
 Usage:
     python summarize_vtt.py DRIVE_FOLDER_URL [LOCAL_VTT_FOLDER] [--dry-run] [--verbose]
+    python summarize_vtt.py DRIVE_FOLDER_URL --list-missing
 
 LOCAL_VTT_FOLDER defaults to ~/Downloads.
 
@@ -17,6 +18,9 @@ file (and, with --verbose, every video under the Drive folder) and stops before
 uploading anything. If a summary or upload fails, it stops
 there with an error; videos finished before that keep their files. Files already
 in Drive are left alone, so it is safe to run again.
+
+With --list-missing, it only lists the videos under the Drive folder that have
+no captions file beside them, each with its link, to download theirs.
 
 It runs as your own Google account, not admin@: the account must be able to add
 files to the videos' folders. The sign-in is saved to
@@ -167,7 +171,7 @@ def list_children(drive, folder_id, shared_drive_id=None):
 
 
 def scan_drive(drive, root_id):
-    """Return ({video name: [(folder id, path)]}, {folder id: file names})."""
+    """Return ({video name: [(folder id, path, video id)]}, {folder id: file names})."""
     root = drive.files().get(
         fileId=root_id, fields="name, mimeType, driveId", supportsAllDrives=True
     ).execute(num_retries=RETRIES)
@@ -186,14 +190,14 @@ def scan_drive(drive, root_id):
                 continue
             names[folder_id].add(name)
             if os.path.splitext(name)[1].lower() in VIDEO_EXTENSIONS:
-                videos[name].append((folder_id, item_path))
+                videos[name].append((folder_id, item_path, item["id"]))
     return videos, names
 
 
-def video_name(vtt):
-    """The name of the video a caption file is for, or None if it isn't
+def video_name(vtt_name):
+    """The name of the video a caption file is for, or None if the file isn't
     named the way Drive names them."""
-    match = VTT_NAME.fullmatch(normalize(vtt.name))
+    match = VTT_NAME.fullmatch(normalize(vtt_name))
     return match["video"] if match else None
 
 
@@ -202,27 +206,38 @@ def match_videos(vtt_files, videos, verbose=False):
     message lists every video if verbose."""
     matches, problems = [], []
     for vtt in vtt_files:
-        name = video_name(vtt)
+        name = video_name(vtt.name)
         if name is None:
             problems.append(f"{vtt.name}: not named like VIDEO.mp4-en-asr.vtt")
             continue
         found = videos.get(name, [])
         if len(found) == 1:
-            matches.append((vtt, *found[0]))
+            folder_id, path, _ = found[0]
+            matches.append((vtt, folder_id, path))
         elif not found:
             problems.append(f"{vtt.name}: no video named {name}")
         else:
-            paths = "".join(f"\n      {path}" for _, path in sorted(found, key=lambda f: f[1]))
+            paths = "".join(f"\n      {path}" for path in sorted(path for _, path, _ in found))
             problems.append(f"{vtt.name}: {len(found)} videos named {name}{paths}")
     if problems:
         message = ("Nothing was uploaded, because these files don't match exactly one video:\n  "
                    + "\n  ".join(problems))
         if verbose:
-            paths = sorted(path for found in videos.values() for _, path in found)
+            paths = sorted(path for found in videos.values() for _, path, _ in found)
             message += (f"\n\nVideos under the Drive folder ({len(paths)}):"
                         + "".join(f"\n  {path}" for path in paths))
         raise MatchError(message)
     return matches
+
+
+def videos_without_captions(videos, names):
+    """Return the sorted [(path, video id)] of the videos with no captions file
+    in their own folder."""
+    captioned = {(folder_id, video_name(name))
+                 for folder_id, folder_names in names.items() for name in folder_names}
+    return sorted((path, video_id)
+                  for name, found in videos.items() for folder_id, path, video_id in found
+                  if (folder_id, name) not in captioned)
 
 
 def vtt_to_text(vtt):
@@ -264,7 +279,7 @@ def upload(drive, folder_id, name, data, mime_type):
 def process(drive, gemini, vtt, folder_id, existing):
     """Add whichever of the two files is missing. Return the names added."""
     vtt_name = normalize(vtt.name)
-    summary_name = video_name(vtt) + ".summary.txt"
+    summary_name = video_name(vtt.name) + ".summary.txt"
     data = vtt.read_bytes()
     added = []
     # Summarize first, so a Gemini failure leaves nothing half done in Drive.
@@ -296,9 +311,20 @@ def main(argv=None):
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="if a file doesn't match exactly one video, list every "
                              "video under the Drive folder")
+    parser.add_argument("-l", "--list-missing", action="store_true",
+                        help="only list the videos with no .vtt file beside them in Drive")
     args = parser.parse_args(argv)
 
     root_id = folder_id_from_url(args.drive_folder_url)
+    if args.list_missing:
+        videos, names = scan_drive(connect_to_drive(), root_id)
+        missing = videos_without_captions(videos, names)
+        total = sum(len(found) for found in videos.values())
+        print(f"{len(missing)} of {total} videos have no .vtt file beside them")
+        for path, video_id in missing:
+            print(f"  {path}\n    https://drive.google.com/file/d/{video_id}/view")
+        return 0
+
     if not args.vtt_folder.is_dir():
         raise NotADirectoryError(f"Not a folder: {args.vtt_folder}")
     vtt_files = sorted(

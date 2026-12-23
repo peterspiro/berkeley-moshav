@@ -135,7 +135,7 @@ def test_verbose_lists_every_video_when_a_file_is_unmatched(drive, gemini, tmp_p
     ("Tour.mp4-en-asr (1).vtt", None),
 ])
 def test_video_name(name, video):
-    assert sv.video_name(sv.Path(name)) == video
+    assert sv.video_name(name) == video
 
 
 def test_two_languages_of_one_video_get_one_summary(drive, gemini, tmp_path):
@@ -143,6 +143,20 @@ def test_two_languages_of_one_video_get_one_summary(drive, gemini, tmp_path):
         (tmp_path / f"Demo v1.2.mp4-{language}.vtt").write_text(VTT)
     assert sv.main([URL, str(tmp_path)]) == 0
     assert len(drive.uploads) == 3 and len(gemini.calls) == 1
+
+
+def test_list_missing_needs_captions_in_the_videos_own_folder(drive, capsys):
+    # Captions with a slash in their name, and for only one of the two dup.mp4.
+    drive.files["6"] = ("Q/A.mp4", "video/mp4", "a")
+    drive.files["7"] = ("Q/A.mp4-en-asr.vtt", "text/vtt", "a")
+    drive.files["8"] = ("dup.mp4-en-asr.vtt", "text/vtt", "a")
+    assert sv.main([URL, "--list-missing"]) == 0
+    assert capsys.readouterr().out == (
+        "3 of 5 videos have no .vtt file beside them\n"
+        "  Videos/A/B/Demo v1.2.mp4\n    https://drive.google.com/file/d/1/view\n"
+        "  Videos/A/B/dup.mp4\n    https://drive.google.com/file/d/4/view\n"
+        "  Videos/A/Caf\u00e9.MOV\n    https://drive.google.com/file/d/2/view\n")
+    assert not drive.uploads
 
 
 def test_dry_run_changes_nothing(drive, gemini, tmp_path, capsys):

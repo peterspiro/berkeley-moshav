@@ -840,7 +840,9 @@ status line as "calendar (members can view, not edit)".
   anything; if a summary or upload fails, it stops there. Files already in
   Drive are left alone, so it can be run again (delete a summary to have it
   redone). `-n` shows the matches only; `-v` lists every video under the
-  Drive folder if a file has no unique match. Gemini writes the summaries, from the
+  Drive folder if a file has no unique match. `-l` only lists the videos
+  with no `.vtt` file beside them in Drive, with their links, to download
+  their captions from. Gemini writes the summaries, from the
   captions' text, which is sent to Google's Gemini API: it needs an API key
   in the `GEMINI_API_KEY` environment variable, from
   [Google AI Studio](https://aistudio.google.com), billed separately from the
