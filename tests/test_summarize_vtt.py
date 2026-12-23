@@ -159,6 +159,24 @@ def test_list_missing_needs_captions_in_the_videos_own_folder(drive, capsys):
     assert not drive.uploads
 
 
+def test_characters_the_browser_replaced(drive, gemini, tmp_path, capsys):
+    drive.files["6"] = ("Shut-off (Keep?).mp4", "video/mp4", "a")
+    _write(tmp_path, "Shut-off (Keep_).mp4")
+    assert sv.main([URL, str(tmp_path)]) == 0
+    assert drive.uploads == [("Shut-off (Keep?).mp4-en-asr.vtt", "a"),
+                             ("Shut-off (Keep?).mp4.summary.txt", "a")]
+    assert sv.main([URL, str(tmp_path)]) == 0
+    assert len(drive.uploads) == 2
+    capsys.readouterr()
+    sv.main([URL, "-l"])
+    assert "Keep" not in capsys.readouterr().out
+
+    # Another video that would be saved under the same name: can't tell which.
+    drive.files["7"] = ("Shut-off (Keep_).mp4", "video/mp4", "b")
+    with pytest.raises(sv.MatchError, match="2 videos named"):
+        sv.main([URL, str(tmp_path)])
+
+
 def test_dry_run_changes_nothing(drive, gemini, tmp_path, capsys):
     _write(tmp_path, "Demo v1.2.mp4")
     assert sv.main([URL, str(tmp_path), "-n"]) == 0

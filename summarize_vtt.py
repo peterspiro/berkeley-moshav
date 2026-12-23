@@ -11,7 +11,9 @@ Drive names the captions it downloads after the video: "Tour.mp4" gives
 "Tour.mp4-en-asr.vtt" (the language, and "asr" if they were made automatically).
 For each such file in the local folder, finds the one .mp4 or .mov video of that
 name anywhere under the Drive folder, then puts the captions and
-"Tour.mp4.summary.txt" in the same Drive folder as that video.
+"Tour.mp4.summary.txt" in the same Drive folder as that video. Browsers save
+characters that file names can't have, such as "?", as "_", so "_" matches those
+too, and the video's real name is used in Drive.
 
 If any .vtt file doesn't match exactly one video, the script lists every such
 file (and, with --verbose, every video under the Drive folder) and stops before
@@ -42,6 +44,7 @@ import sys
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import parse_qs, urlparse
 
 from google import genai
@@ -99,6 +102,13 @@ CAPTIONS:
 """
 
 
+class Video(NamedTuple):
+    folder_id: str
+    path: str
+    id: str
+    name: str
+
+
 class MatchError(Exception):
     """One or more .vtt files do not match exactly one video."""
 
@@ -110,6 +120,11 @@ class ProcessingError(Exception):
 def normalize(name):
     # macOS and Drive can store the same accented letter in different ways.
     return unicodedata.normalize("NFC", name)
+
+
+def download_name(name):
+    """The name as a browser saves it, with "_" for what files can't have."""
+    return re.sub(r'[<>:"/\\|?*~\x00-\x1f]', "_", normalize(name))
 
 
 def folder_id_from_url(url):
@@ -171,7 +186,7 @@ def list_children(drive, folder_id, shared_drive_id=None):
 
 
 def scan_drive(drive, root_id):
-    """Return ({video name: [(folder id, path, video id)]}, {folder id: file names})."""
+    """Return ({download_name(video): [Video]}, {folder id: file names})."""
     root = drive.files().get(
         fileId=root_id, fields="name, mimeType, driveId", supportsAllDrives=True
     ).execute(num_retries=RETRIES)
@@ -190,7 +205,8 @@ def scan_drive(drive, root_id):
                 continue
             names[folder_id].add(name)
             if os.path.splitext(name)[1].lower() in VIDEO_EXTENSIONS:
-                videos[name].append((folder_id, item_path, item["id"]))
+                videos[download_name(name)].append(
+                    Video(folder_id, item_path, item["id"], name))
     return videos, names
 
 
@@ -202,7 +218,7 @@ def video_name(vtt_name):
 
 
 def match_videos(vtt_files, videos, verbose=False):
-    """Return [(vtt path, folder id, video path)], or raise MatchError, whose
+    """Return [(vtt path, Video)], or raise MatchError, whose
     message lists every video if verbose."""
     matches, problems = [], []
     for vtt in vtt_files:
@@ -210,20 +226,19 @@ def match_videos(vtt_files, videos, verbose=False):
         if name is None:
             problems.append(f"{vtt.name}: not named like VIDEO.mp4-en-asr.vtt")
             continue
-        found = videos.get(name, [])
+        found = videos.get(download_name(name), [])
         if len(found) == 1:
-            folder_id, path, _ = found[0]
-            matches.append((vtt, folder_id, path))
+            matches.append((vtt, found[0]))
         elif not found:
             problems.append(f"{vtt.name}: no video named {name}")
         else:
-            paths = "".join(f"\n      {path}" for path in sorted(path for _, path, _ in found))
+            paths = "".join(f"\n      {path}" for path in sorted(video.path for video in found))
             problems.append(f"{vtt.name}: {len(found)} videos named {name}{paths}")
     if problems:
         message = ("Nothing was uploaded, because these files don't match exactly one video:\n  "
                    + "\n  ".join(problems))
         if verbose:
-            paths = sorted(path for found in videos.values() for _, path, _ in found)
+            paths = sorted(video.path for found in videos.values() for video in found)
             message += (f"\n\nVideos under the Drive folder ({len(paths)}):"
                         + "".join(f"\n  {path}" for path in paths))
         raise MatchError(message)
@@ -233,11 +248,11 @@ def match_videos(vtt_files, videos, verbose=False):
 def videos_without_captions(videos, names):
     """Return the sorted [(path, video id)] of the videos with no captions file
     in their own folder."""
-    captioned = {(folder_id, video_name(name))
+    captioned = {(folder_id, video_name(download_name(name)))
                  for folder_id, folder_names in names.items() for name in folder_names}
-    return sorted((path, video_id)
-                  for name, found in videos.items() for folder_id, path, video_id in found
-                  if (folder_id, name) not in captioned)
+    return sorted((video.path, video.id)
+                  for name, found in videos.items() for video in found
+                  if (video.folder_id, name) not in captioned)
 
 
 def vtt_to_text(vtt):
@@ -276,24 +291,26 @@ def upload(drive, folder_id, name, data, mime_type):
     ).execute()
 
 
-def process(drive, gemini, vtt, folder_id, existing):
+def process(drive, gemini, vtt, video, existing):
     """Add whichever of the two files is missing. Return the names added."""
-    vtt_name = normalize(vtt.name)
-    summary_name = video_name(vtt.name) + ".summary.txt"
+    track = normalize(vtt.name)[len(video_name(vtt.name)):]  # Such as "-en-asr.vtt".
+    vtt_name = video.name + track
+    summary_name = video.name + ".summary.txt"
+    existing = {download_name(name) for name in existing}
     data = vtt.read_bytes()
     added = []
     # Summarize first, so a Gemini failure leaves nothing half done in Drive.
     summary = None
-    if summary_name not in existing:
+    if download_name(summary_name) not in existing:
         captions = vtt_to_text(data.decode("utf-8-sig"))
         if not captions:
             raise ValueError("no captions found in the file")
         summary = summarize(gemini, captions)
-    if vtt_name not in existing:
-        upload(drive, folder_id, vtt_name, data, "text/vtt")
+    if download_name(vtt_name) not in existing:
+        upload(drive, video.folder_id, vtt_name, data, "text/vtt")
         added.append(vtt_name)
     if summary is not None:
-        upload(drive, folder_id, summary_name, summary.encode("utf-8"), "text/plain")
+        upload(drive, video.folder_id, summary_name, summary.encode("utf-8"), "text/plain")
         added.append(summary_name)
     return added
 
@@ -343,18 +360,18 @@ def main(argv=None):
     matches = match_videos(vtt_files, videos, args.verbose)
 
     if args.dry_run:
-        for vtt, _, video_path in matches:
-            print(f"{vtt.name} -> {video_path}")
+        for vtt, video in matches:
+            print(f"{vtt.name} -> {video.path}")
         return 0
 
     gemini = genai.Client(api_key=api_key)
-    for vtt, folder_id, video_path in matches:
+    for vtt, video in matches:
         try:
-            added = process(drive, gemini, vtt, folder_id, names[folder_id])
+            added = process(drive, gemini, vtt, video, names[video.folder_id])
         except Exception as error:
             raise ProcessingError(f"Stopped at {vtt.name}: {error}") from error
-        names[folder_id].update(added)  # Another language may be for the same video.
-        print(f"{video_path}: " + (f"added {', '.join(added)}" if added else "already done"))
+        names[video.folder_id].update(added)  # Another language may be for the same video.
+        print(f"{video.path}: " + (f"added {', '.join(added)}" if added else "already done"))
     return 0
 
 

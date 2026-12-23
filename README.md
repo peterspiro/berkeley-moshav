@@ -834,7 +834,8 @@ status line as "calendar (members can view, not edit)".
   `.vtt` files downloaded from Drive's video player (`~/Downloads` if left
   out), it finds, for each one, the video it's named after anywhere under
   the Drive folder (Drive names the captions of `Tour.mp4`
-  `Tour.mp4-en-asr.vtt`; videos are `.mp4` or `.mov`), and adds the captions
+  `Tour.mp4-en-asr.vtt`, and a browser saves characters like `?` as `_`,
+  which it allows for; videos are `.mp4` or `.mov`), and adds the captions
   and `Tour.mp4.summary.txt` to that video's folder. If any `.vtt` file doesn't
   match exactly one video, it lists those files and stops before uploading
   anything; if a summary or upload fails, it stops there. Files already in
