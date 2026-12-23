@@ -1,0 +1,154 @@
+"""
+Tests for summarize_vtt.py, against a made-up Drive answering at the HTTP
+level and a stand-in for Gemini. All names are made up.
+"""
+
+import json
+import re
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
+
+import httplib2
+import pytest
+from googleapiclient.discovery import build
+
+import summarize_vtt as sv
+
+URL = "https://drive.google.com/drive/u/0/folders/root?usp=sharing"
+VTT = ("WEBVTT\n\nNOTE x\n\n1\n00:01.000 --> 00:02.000 align:start\n<c>Hello &amp; hi</c>\n\n"
+       "00:02.000 --> 00:03.000\nHello &amp; hi\nworld\n")
+
+
+class FakeDrive:
+    """Files by ID, as (name, type, parent), listed two to a page."""
+
+    def __init__(self, drive_id=None):
+        self.drive_id = drive_id
+        self.files = {
+            "root": ("Videos", sv.FOLDER_MIME, None),
+            "a": ("A", sv.FOLDER_MIME, "root"),
+            "b": ("B", sv.FOLDER_MIME, "a"),
+            "1": ("Demo v1.2.mp4", "video/mp4", "b"),
+            "2": ("Cafe\u0301.MOV", "video/quicktime", "a"),
+            "3": ("dup.mp4", "video/mp4", "a"),
+            "4": ("dup.mov", "video/quicktime", "b"),
+            "5": ("notes.txt", "text/plain", "root"),
+        }
+        self.uploads = []  # (name, parent)
+        self.list_queries = []
+
+    def request(self, uri, method="GET", body=None, headers=None, **_):
+        url = urlparse(uri)
+        query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if method == "POST":
+            raw = body if isinstance(body, bytes) else body.encode()
+            meta = json.loads(re.search(rb"\{.*?\}", raw).group())
+            self.uploads.append((meta["name"], meta["parents"][0]))
+            file_id = f"new{len(self.uploads)}"
+            self.files[file_id] = (meta["name"], "text/plain", meta["parents"][0])
+            answer = {"id": file_id}
+        elif "q" in query:
+            self.list_queries.append(query)
+            parent = re.match(r"'(\w+)' in parents", query["q"])[1]
+            start = int(query.get("pageToken", 0))
+            found = [{"id": i, "name": n, "mimeType": t}
+                     for i, (n, t, p) in self.files.items() if p == parent]
+            answer = {"files": found[start:start + 2]}
+            if len(found) > start + 2:
+                answer["nextPageToken"] = str(start + 2)
+        else:
+            name, mime_type, _ = self.files[url.path.split("/")[-1]]
+            answer = {"name": name, "mimeType": mime_type}
+            if self.drive_id:
+                answer["driveId"] = self.drive_id
+        return (httplib2.Response({"status": "200", "content-type": "application/json"}),
+                json.dumps(answer).encode())
+
+
+@pytest.fixture
+def drive(monkeypatch):
+    fake = FakeDrive()
+    monkeypatch.setattr(sv, "connect_to_drive", lambda: build("drive", "v3", http=fake))
+    return fake
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    fake = SimpleNamespace(calls=[], reason="STOP")
+
+    def generate_content(model, contents):
+        fake.calls.append(contents)
+        return SimpleNamespace(text="A summary",
+                               candidates=[SimpleNamespace(finish_reason=fake.reason)])
+
+    monkeypatch.setenv("GEMINI_API_KEY", "made-up")
+    monkeypatch.setattr(sv.genai, "Client", lambda **_: SimpleNamespace(
+        models=SimpleNamespace(generate_content=generate_content)))
+    return fake
+
+
+def _write(folder, *stems):
+    for stem in stems:
+        (folder / f"{stem}.vtt").write_text(VTT, encoding="utf-8")
+
+
+def test_vtt_to_text_drops_formatting_and_repeats():
+    assert sv.vtt_to_text(VTT) == "[00:00:01] Hello & hi\n[00:00:02] world"
+
+
+def test_adds_files_beside_each_video_once(drive, gemini, tmp_path):
+    _write(tmp_path, "Demo v1.2", "Caf\u00e9")
+    assert sv.main([URL, str(tmp_path)]) == 0
+    assert sorted(drive.uploads) == [
+        ("Caf\u00e9.summary.txt", "a"), ("Caf\u00e9.vtt", "a"),
+        ("Demo v1.2.summary.txt", "b"), ("Demo v1.2.vtt", "b")]
+    assert sv.main([URL, str(tmp_path)]) == 0
+    assert len(drive.uploads) == 4 and len(gemini.calls) == 2
+
+
+def test_unmatched_files_stop_it_before_any_upload(drive, gemini, tmp_path):
+    _write(tmp_path, "Demo v1.2", "dup", "none")
+    with pytest.raises(sv.MatchError) as error:
+        sv.main([URL, str(tmp_path)])
+    assert "dup.vtt: 2 matching videos" in str(error.value)
+    assert "none.vtt: no matching video" in str(error.value)
+    assert not drive.uploads and not gemini.calls
+
+
+def test_dry_run_changes_nothing(drive, gemini, tmp_path, capsys):
+    _write(tmp_path, "Demo v1.2")
+    assert sv.main([URL, str(tmp_path), "-n"]) == 0
+    assert "Demo v1.2.vtt -> Videos/A/B/Demo v1.2.mp4" in capsys.readouterr().out
+    assert not drive.uploads and not gemini.calls
+
+
+def test_incomplete_summary_stops_it(drive, gemini, tmp_path):
+    _write(tmp_path, "Demo v1.2", "Caf\u00e9")
+    gemini.reason = "MAX_TOKENS"
+    with pytest.raises(sv.ProcessingError, match="Stopped at Caf"):
+        sv.main([URL, str(tmp_path)])
+    assert not drive.uploads and len(gemini.calls) == 1
+
+
+def test_reads_downloads_by_default(drive, gemini, tmp_path, monkeypatch):
+    monkeypatch.setattr(sv.Path, "home", lambda: tmp_path)
+    (tmp_path / "Downloads").mkdir()
+    _write(tmp_path / "Downloads", "Demo v1.2")
+    assert sv.main([URL]) == 0
+    assert len(drive.uploads) == 2
+
+
+def test_searches_within_the_shared_drive(drive, gemini, tmp_path):
+    drive.drive_id = "shared"
+    _write(tmp_path, "Demo v1.2")
+    sv.main([URL, str(tmp_path), "-n"])
+    assert drive.list_queries
+    assert all(q["corpora"] == "drive" and q["driveId"] == "shared"
+               for q in drive.list_queries)
+
+
+@pytest.mark.parametrize("url", ["https://drive.google.com/drive/my-drive",
+                                 "https://example.org/folders/x"])
+def test_rejects_other_urls(url):
+    with pytest.raises(ValueError):
+        sv.folder_id_from_url(url)

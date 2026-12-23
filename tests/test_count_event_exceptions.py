@@ -156,3 +156,9 @@ def test_full_scope_covers_its_read_only_one():
     assert scopes_cover([CAL + ".readonly"], [CAL + ".readonly"])
     assert not scopes_cover([CAL + ".readonly"], [CAL])
     assert not scopes_cover([CAL], [CAL, "https://www.googleapis.com/auth/gmail.send"])
+
+
+def test_full_drive_scope_covers_the_files_the_app_made():
+    drive = "https://www.googleapis.com/auth/drive"
+    assert scopes_cover([drive], [drive + ".readonly", drive + ".file"])
+    assert not scopes_cover([drive + ".readonly", drive + ".file"], [drive])
