@@ -32,7 +32,7 @@ class FakeDrive:
             "1": ("Demo v1.2.mp4", "video/mp4", "b"),
             "2": ("Cafe\u0301.MOV", "video/quicktime", "a"),
             "3": ("dup.mp4", "video/mp4", "a"),
-            "4": ("dup.mov", "video/quicktime", "b"),
+            "4": ("dup.mp4", "video/mp4", "b"),
             "5": ("notes.txt", "text/plain", "root"),
         }
         self.uploads = []  # (name, parent)
@@ -88,9 +88,9 @@ def gemini(monkeypatch):
     return fake
 
 
-def _write(folder, *stems):
-    for stem in stems:
-        (folder / f"{stem}.vtt").write_text(VTT, encoding="utf-8")
+def _write(folder, *videos):
+    for video in videos:
+        (folder / f"{video}-en-asr.vtt").write_text(VTT, encoding="utf-8")
 
 
 def test_vtt_to_text_drops_formatting_and_repeats():
@@ -98,44 +98,62 @@ def test_vtt_to_text_drops_formatting_and_repeats():
 
 
 def test_adds_files_beside_each_video_once(drive, gemini, tmp_path):
-    _write(tmp_path, "Demo v1.2", "Caf\u00e9")
+    _write(tmp_path, "Demo v1.2.mp4", "Caf\u00e9.MOV")
     assert sv.main([URL, str(tmp_path)]) == 0
     assert sorted(drive.uploads) == [
-        ("Caf\u00e9.summary.txt", "a"), ("Caf\u00e9.vtt", "a"),
-        ("Demo v1.2.summary.txt", "b"), ("Demo v1.2.vtt", "b")]
+        ("Caf\u00e9.MOV-en-asr.vtt", "a"), ("Caf\u00e9.MOV.summary.txt", "a"),
+        ("Demo v1.2.mp4-en-asr.vtt", "b"), ("Demo v1.2.mp4.summary.txt", "b")]
     assert sv.main([URL, str(tmp_path)]) == 0
     assert len(drive.uploads) == 4 and len(gemini.calls) == 2
 
 
 def test_unmatched_files_stop_it_before_any_upload(drive, gemini, tmp_path):
-    _write(tmp_path, "Demo v1.2", "dup", "none")
+    _write(tmp_path, "Demo v1.2.mp4", "dup.mp4", "none.mp4")
     with pytest.raises(sv.MatchError) as error:
         sv.main([URL, str(tmp_path)])
-    assert "dup.vtt: 2 matching videos" in str(error.value)
-    assert "none.vtt: no matching video" in str(error.value)
-    assert "Demo v1.2.mp4" not in str(error.value)
+    assert "dup.mp4-en-asr.vtt: 2 videos named dup.mp4" in str(error.value)
+    assert "none.mp4-en-asr.vtt: no video named none.mp4" in str(error.value)
+    assert "Videos/A/B/Demo v1.2.mp4" not in str(error.value)
     assert not drive.uploads and not gemini.calls
 
 
 def test_verbose_lists_every_video_when_a_file_is_unmatched(drive, gemini, tmp_path):
-    _write(tmp_path, "none")
+    _write(tmp_path, "none.mp4")
     with pytest.raises(sv.MatchError) as error:
         sv.main([URL, str(tmp_path), "-v"])
     assert str(error.value).endswith(
         "Videos under the Drive folder (4):\n"
-        "  Videos/A/B/Demo v1.2.mp4\n  Videos/A/B/dup.mov\n"
+        "  Videos/A/B/Demo v1.2.mp4\n  Videos/A/B/dup.mp4\n"
         "  Videos/A/Caf\u00e9.MOV\n  Videos/A/dup.mp4")
 
 
+@pytest.mark.parametrize("name, video", [
+    ("Electrical room.mp4-en-asr.vtt", "Electrical room.mp4"),
+    ("Tour.MOV-pt-BR.vtt", "Tour.MOV"),
+    ("a.mp4-b.mp4-en-asr.vtt", "a.mp4-b.mp4"),
+    ("Tour.vtt", None),
+    ("Tour.mp4-en-asr (1).vtt", None),
+])
+def test_video_name(name, video):
+    assert sv.video_name(sv.Path(name)) == video
+
+
+def test_two_languages_of_one_video_get_one_summary(drive, gemini, tmp_path):
+    for language in ("en-asr", "es"):
+        (tmp_path / f"Demo v1.2.mp4-{language}.vtt").write_text(VTT)
+    assert sv.main([URL, str(tmp_path)]) == 0
+    assert len(drive.uploads) == 3 and len(gemini.calls) == 1
+
+
 def test_dry_run_changes_nothing(drive, gemini, tmp_path, capsys):
-    _write(tmp_path, "Demo v1.2")
+    _write(tmp_path, "Demo v1.2.mp4")
     assert sv.main([URL, str(tmp_path), "-n"]) == 0
-    assert "Demo v1.2.vtt -> Videos/A/B/Demo v1.2.mp4" in capsys.readouterr().out
+    assert "Demo v1.2.mp4-en-asr.vtt -> Videos/A/B/Demo v1.2.mp4" in capsys.readouterr().out
     assert not drive.uploads and not gemini.calls
 
 
 def test_incomplete_summary_stops_it(drive, gemini, tmp_path):
-    _write(tmp_path, "Demo v1.2", "Caf\u00e9")
+    _write(tmp_path, "Demo v1.2.mp4", "Caf\u00e9.MOV")
     gemini.reason = "MAX_TOKENS"
     with pytest.raises(sv.ProcessingError, match="Stopped at Caf"):
         sv.main([URL, str(tmp_path)])
@@ -145,14 +163,14 @@ def test_incomplete_summary_stops_it(drive, gemini, tmp_path):
 def test_reads_downloads_by_default(drive, gemini, tmp_path, monkeypatch):
     monkeypatch.setattr(sv.Path, "home", lambda: tmp_path)
     (tmp_path / "Downloads").mkdir()
-    _write(tmp_path / "Downloads", "Demo v1.2")
+    _write(tmp_path / "Downloads", "Demo v1.2.mp4")
     assert sv.main([URL]) == 0
     assert len(drive.uploads) == 2
 
 
 def test_searches_within_the_shared_drive(drive, gemini, tmp_path):
     drive.drive_id = "shared"
-    _write(tmp_path, "Demo v1.2")
+    _write(tmp_path, "Demo v1.2.mp4")
     sv.main([URL, str(tmp_path), "-n"])
     assert drive.list_queries
     assert all(q["corpora"] == "drive" and q["driveId"] == "shared"

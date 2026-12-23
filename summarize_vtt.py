@@ -6,9 +6,11 @@ Usage:
 
 LOCAL_VTT_FOLDER defaults to ~/Downloads.
 
-For each NAME.vtt in the local folder, finds the one video called NAME.mp4 or
-NAME.mov anywhere under the Drive folder, then puts NAME.vtt and
-NAME.summary.txt in the same Drive folder as that video.
+Drive names the captions it downloads after the video: "Tour.mp4" gives
+"Tour.mp4-en-asr.vtt" (the language, and "asr" if they were made automatically).
+For each such file in the local folder, finds the one .mp4 or .mov video of that
+name anywhere under the Drive folder, then puts the captions and
+"Tour.mp4.summary.txt" in the same Drive folder as that video.
 
 If any .vtt file doesn't match exactly one video, the script lists every such
 file (and, with --verbose, every video under the Drive folder) and stops before
@@ -51,6 +53,8 @@ from util.google_group_utils import DEFAULT_CLIENT_SECRETS_PATH, _AuthUrlFormatt
 
 MODEL = "gemini-3.5-flash-lite"
 VIDEO_EXTENSIONS = {".mp4", ".mov"}
+# A video's whole name, then "-" and the caption track's language and kind.
+VTT_NAME = re.compile(r"(?P<video>.+\.(?:mp4|mov))-[\w-]+\.vtt", re.IGNORECASE)
 
 SCOPES = [
     "https://www.googleapis.com/auth/drive.readonly",  # Find the videos.
@@ -163,7 +167,7 @@ def list_children(drive, folder_id, shared_drive_id=None):
 
 
 def scan_drive(drive, root_id):
-    """Return ({video stem: [(folder id, path)]}, {folder id: file names})."""
+    """Return ({video name: [(folder id, path)]}, {folder id: file names})."""
     root = drive.files().get(
         fileId=root_id, fields="name, mimeType, driveId", supportsAllDrives=True
     ).execute(num_retries=RETRIES)
@@ -181,10 +185,16 @@ def scan_drive(drive, root_id):
                 pending.append((item["id"], item_path))
                 continue
             names[folder_id].add(name)
-            stem, extension = os.path.splitext(name)
-            if extension.lower() in VIDEO_EXTENSIONS:
-                videos[stem].append((folder_id, item_path))
+            if os.path.splitext(name)[1].lower() in VIDEO_EXTENSIONS:
+                videos[name].append((folder_id, item_path))
     return videos, names
+
+
+def video_name(vtt):
+    """The name of the video a caption file is for, or None if it isn't
+    named the way Drive names them."""
+    match = VTT_NAME.fullmatch(normalize(vtt.name))
+    return match["video"] if match else None
 
 
 def match_videos(vtt_files, videos, verbose=False):
@@ -192,14 +202,18 @@ def match_videos(vtt_files, videos, verbose=False):
     message lists every video if verbose."""
     matches, problems = [], []
     for vtt in vtt_files:
-        found = videos.get(normalize(vtt.stem), [])
+        name = video_name(vtt)
+        if name is None:
+            problems.append(f"{vtt.name}: not named like VIDEO.mp4-en-asr.vtt")
+            continue
+        found = videos.get(name, [])
         if len(found) == 1:
             matches.append((vtt, *found[0]))
         elif not found:
-            problems.append(f"{vtt.name}: no matching video")
+            problems.append(f"{vtt.name}: no video named {name}")
         else:
             paths = "".join(f"\n      {path}" for _, path in sorted(found, key=lambda f: f[1]))
-            problems.append(f"{vtt.name}: {len(found)} matching videos{paths}")
+            problems.append(f"{vtt.name}: {len(found)} videos named {name}{paths}")
     if problems:
         message = ("Nothing was uploaded, because these files don't match exactly one video:\n  "
                    + "\n  ".join(problems))
@@ -250,7 +264,7 @@ def upload(drive, folder_id, name, data, mime_type):
 def process(drive, gemini, vtt, folder_id, existing):
     """Add whichever of the two files is missing. Return the names added."""
     vtt_name = normalize(vtt.name)
-    summary_name = normalize(vtt.stem) + ".summary.txt"
+    summary_name = video_name(vtt) + ".summary.txt"
     data = vtt.read_bytes()
     added = []
     # Summarize first, so a Gemini failure leaves nothing half done in Drive.
@@ -313,6 +327,7 @@ def main(argv=None):
             added = process(drive, gemini, vtt, folder_id, names[folder_id])
         except Exception as error:
             raise ProcessingError(f"Stopped at {vtt.name}: {error}") from error
+        names[folder_id].update(added)  # Another language may be for the same video.
         print(f"{video_path}: " + (f"added {', '.join(added)}" if added else "already done"))
     return 0
 
