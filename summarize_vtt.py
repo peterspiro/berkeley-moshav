@@ -365,13 +365,19 @@ def main(argv=None):
         return 0
 
     gemini = genai.Client(api_key=api_key)
-    for vtt, video in matches:
+    for number, (vtt, video) in enumerate(matches, 1):
+        print(f"[{number}/{len(matches)}] {vtt.name}")
         try:
             added = process(drive, gemini, vtt, video, names[video.folder_id])
         except Exception as error:
-            raise ProcessingError(f"Stopped at {vtt.name}: {error}") from error
+            raise ProcessingError(
+                f"This file failed: {vtt.name}\n"
+                f"  Reason: {error}\n"
+                f"  Stopped there: {number - 1} finished before it, "
+                f"{len(matches) - number} after it not tried."
+            ) from error
         names[video.folder_id].update(added)  # Another language may be for the same video.
-        print(f"{video.path}: " + (f"added {', '.join(added)}" if added else "already done"))
+        print(f"  {video.path}: " + (f"added {', '.join(added)}" if added else "already done"))
     return 0
 
 

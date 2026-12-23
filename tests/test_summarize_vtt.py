@@ -184,10 +184,22 @@ def test_dry_run_changes_nothing(drive, gemini, tmp_path, capsys):
     assert not drive.uploads and not gemini.calls
 
 
+def test_error_names_the_file_that_failed(drive, gemini, tmp_path, capsys):
+    _write(tmp_path, "Demo v1.2.mp4", "Caf\u00e9.MOV")
+    (tmp_path / "Demo v1.2.mp4-en-asr.vtt").write_text("WEBVTT\n")
+    with pytest.raises(sv.ProcessingError) as error:
+        sv.main([URL, str(tmp_path)])
+    assert str(error.value) == (
+        "This file failed: Demo v1.2.mp4-en-asr.vtt\n"
+        "  Reason: no captions found in the file\n"
+        "  Stopped there: 1 finished before it, 0 after it not tried.")
+    assert "[2/2] Demo v1.2.mp4-en-asr.vtt" in capsys.readouterr().out
+
+
 def test_incomplete_summary_stops_it(drive, gemini, tmp_path):
     _write(tmp_path, "Demo v1.2.mp4", "Caf\u00e9.MOV")
     gemini.reason = "MAX_TOKENS"
-    with pytest.raises(sv.ProcessingError, match="Stopped at Caf"):
+    with pytest.raises(sv.ProcessingError, match="This file failed: Caf"):
         sv.main([URL, str(tmp_path)])
     assert not drive.uploads and len(gemini.calls) == 1
 
