@@ -107,6 +107,19 @@ def test_adds_files_beside_each_video_once(drive, gemini, tmp_path):
     assert len(drive.uploads) == 4 and len(gemini.calls) == 2
 
 
+def test_files_already_done_are_shown_only_if_verbose(drive, gemini, tmp_path, capsys):
+    _write(tmp_path, "Demo v1.2.mp4")
+    sv.main([URL, str(tmp_path)])
+    _write(tmp_path, "Caf\u00e9.MOV")
+    capsys.readouterr()
+    sv.main([URL, str(tmp_path)])
+    out = capsys.readouterr().out
+    assert "Demo" not in out and "[1/2] Caf" in out
+    assert out.endswith("Finished: 1 added, 1 already done\n")
+    sv.main([URL, str(tmp_path), "-v"])
+    assert "Videos/A/B/Demo v1.2.mp4: already done" in capsys.readouterr().out
+
+
 def test_unmatched_files_stop_it_before_any_upload(drive, gemini, tmp_path):
     _write(tmp_path, "Demo v1.2.mp4", "dup.mp4", "none.mp4")
     with pytest.raises(sv.MatchError) as error:

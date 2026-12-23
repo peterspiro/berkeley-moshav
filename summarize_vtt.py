@@ -291,22 +291,30 @@ def upload(drive, folder_id, name, data, mime_type):
     ).execute()
 
 
-def process(drive, gemini, vtt, video, existing):
-    """Add whichever of the two files is missing. Return the names added."""
+def missing_files(vtt, video, existing):
+    """Return the names to give the captions and the summary in Drive, each
+    None if the video's folder already has that file."""
     track = normalize(vtt.name)[len(video_name(vtt.name)):]  # Such as "-en-asr.vtt".
     vtt_name = video.name + track
     summary_name = video.name + ".summary.txt"
     existing = {download_name(name) for name in existing}
+    return tuple(None if download_name(name) in existing else name
+                 for name in (vtt_name, summary_name))
+
+
+def process(drive, gemini, vtt, video, vtt_name, summary_name):
+    """Add the captions and the summary, except one whose name is None.
+    Return the names added."""
     data = vtt.read_bytes()
     added = []
     # Summarize first, so a Gemini failure leaves nothing half done in Drive.
     summary = None
-    if download_name(summary_name) not in existing:
+    if summary_name:
         captions = vtt_to_text(data.decode("utf-8-sig"))
         if not captions:
             raise ValueError("no captions found in the file")
         summary = summarize(gemini, captions)
-    if download_name(vtt_name) not in existing:
+    if vtt_name:
         upload(drive, video.folder_id, vtt_name, data, "text/vtt")
         added.append(vtt_name)
     if summary is not None:
@@ -326,8 +334,8 @@ def main(argv=None):
     parser.add_argument("-n", "--dry-run", action="store_true",
                         help="only show which video each file matches")
     parser.add_argument("-v", "--verbose", action="store_true",
-                        help="if a file doesn't match exactly one video, list every "
-                             "video under the Drive folder")
+                        help="show the files already done, and if a file doesn't match "
+                             "exactly one video, list every video under the Drive folder")
     parser.add_argument("-l", "--list-missing", action="store_true",
                         help="only list the videos with no .vtt file beside them in Drive")
     args = parser.parse_args(argv)
@@ -365,10 +373,18 @@ def main(argv=None):
         return 0
 
     gemini = genai.Client(api_key=api_key)
+    already_done = 0
     for number, (vtt, video) in enumerate(matches, 1):
-        print(f"[{number}/{len(matches)}] {vtt.name}")
+        progress = f"[{number}/{len(matches)}] {vtt.name}"
+        missing = missing_files(vtt, video, names[video.folder_id])
+        if not any(missing):
+            already_done += 1
+            if args.verbose:
+                print(f"{progress}\n  {video.path}: already done")
+            continue
+        print(progress)
         try:
-            added = process(drive, gemini, vtt, video, names[video.folder_id])
+            added = process(drive, gemini, vtt, video, *missing)
         except Exception as error:
             raise ProcessingError(
                 f"This file failed: {vtt.name}\n"
@@ -377,7 +393,8 @@ def main(argv=None):
                 f"{len(matches) - number} after it not tried."
             ) from error
         names[video.folder_id].update(added)  # Another language may be for the same video.
-        print(f"  {video.path}: " + (f"added {', '.join(added)}" if added else "already done"))
+        print(f"  {video.path}: added {', '.join(added)}")
+    print(f"Finished: {len(matches) - already_done} added, {already_done} already done")
     return 0
 
 
