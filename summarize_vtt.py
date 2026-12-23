@@ -16,8 +16,9 @@ there with an error; videos finished before that keep their files. Files already
 in Drive are left alone, so it is safe to run again.
 
 It runs as your own Google account, not admin@: the account must be able to add
-files to the videos' folders. The sign-in is saved to ~/.google_drive_token.json,
-apart from the other scripts' admin@ one; delete it to sign in as someone else.
+files to the videos' folders. The sign-in is saved to
+~/.google_vtt_summaries_token.json, apart from the other scripts' admin@ one;
+delete it to sign in as someone else.
 
 It needs a Gemini API key in the GEMINI_API_KEY environment variable. The
 captions' text is sent to Gemini.
@@ -54,7 +55,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/drive.readonly",  # Find the videos.
     "https://www.googleapis.com/auth/drive.file",  # Add the script's own files.
 ]
-TOKEN_PATH = Path.home() / ".google_drive_token.json"
+TOKEN_PATH = Path.home() / ".google_vtt_summaries_token.json"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 RETRIES = 4
 

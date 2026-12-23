@@ -848,7 +848,7 @@ status line as "calendar (members can view, not edit)".
   only the specific Google Drive files you use with this app"
   (`drive.file`), to add its own. It runs as your own Google account, not
   `admin@`: one that can add files to the videos' folders. The sign-in is
-  saved to `~/.google_drive_token.json`, apart from the `admin@` one; delete
+  saved to `~/.google_vtt_summaries_token.json`, apart from the `admin@` one; delete
   it to sign in as someone else. A personal account needs the OAuth consent
   screen set as for `compare_member_lists.py` (above); while the app is in
   Testing, Google ends the sign-in after a week, and the script asks again.
