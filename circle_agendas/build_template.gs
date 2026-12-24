@@ -643,12 +643,25 @@ function previewTemplate() {
   logLink('Preview:', DocumentApp.openById(docId).getUrl());
 }
 
-function replaceTokens(docId, tabId) {
+// Replaces a tab's tokens (see TOKEN_ATTEMPTS). more, if given, returns
+// other requests to make in the same change, from the doc as read; they're
+// made first, so they mustn't move anything. If they can't be made, the
+// tokens are replaced without them, and the error is returned (else null).
+function replaceTokens(docId, tabId, more) {
+  let error = null;
   for (let attempt = 1; ; attempt++) {
     const doc = apiDoc(docId, {includeTabsContent: true});
     const tab = tabId ? doc.tabs.find(t => t.tabProperties.tabId === tabId) : doc.tabs[0];
     if (!tab) throw new Error('No tab ' + tabId);
     const requests = [];
+    if (more && !error) {
+      try {
+        requests.push(...more(doc));
+      } catch (e) {
+        error = e;
+      }
+    }
+    const extra = requests.length;
     for (const t of findTokens(tab.documentTab.body.content)) {
       requests.push({deleteContentRange: {range: {startIndex: t.start, endIndex: t.end, tabId}}});
       requests.push(tokenRequest(t, tabId));
@@ -656,14 +669,20 @@ function replaceTokens(docId, tabId) {
         requests.push(listIndentRequest({startIndex: t.start, endIndex: t.start + 1, tabId}));
       }
     }
-    if (!requests.length) return;
+    if (!requests.length) return error;
     try {
       Docs.Documents.batchUpdate({requests, writeControl: {requiredRevisionId: doc.revisionId}},
         docId);
-      return;
+      return error;
     } catch (e) {
-      if (attempt >= TOKEN_ATTEMPTS || !/revision/i.test(e.message)) throw e;
-      Utilities.sleep(1000 * attempt);
+      if (/revision/i.test(e.message)) {
+        if (attempt >= TOKEN_ATTEMPTS) throw e;
+        Utilities.sleep(1000 * attempt);
+      } else if (extra) {
+        error = e;  // try again, with the tokens alone
+      } else {
+        throw e;
+      }
     }
   }
 }

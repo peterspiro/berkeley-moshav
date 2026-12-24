@@ -81,8 +81,8 @@ don't reach docs already built, and will take their own scripts (see
   Action Items Recap; Closing Round, whose duration is red when there's no
   time left. Notes start with a bulleted list, but for the opening round.
 - **Tab titles**: a meeting's tab is titled with its date. Docs can't run
-  a script when someone edits a date chip, so "↻ Update times" also
-  retitles the tab when its date chip has been changed.
+  a script when someone edits a date chip, so "↻ Update times" and
+  "+ Add item" also retitle the tab when its date chip has been changed.
 - **New agenda item**: a link in each meeting adds a topic after its last
   topic (before Action Items Recap), with a duration of 5 minutes.
 - **Meeting length**: after "Duration (h:mm or h.hh)" in the line

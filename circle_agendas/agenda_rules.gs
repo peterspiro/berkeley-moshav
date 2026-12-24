@@ -137,6 +137,23 @@ function aboutRowsToAdd(labels) {
   return adds;
 }
 
+// Who an "✉ Announce agenda" link's email is to, read back from its address
+// (see announceUrl): {to, circleName}, or null if it can't be read.
+function announceRecipient(url) {
+  if (!isAnnounceUrl(url)) return null;
+  const param = name => {
+    const m = new RegExp('[?&]' + name + '=([^&#]*)').exec(url);
+    return m ? decodeURIComponent(m[1]) : '';
+  };
+  try {
+    const to = param('to');
+    const greeting = /^Hello (.+),$/.exec(param('body').split('\n')[0]);
+    return to && greeting ? {to, circleName: greeting[1]} : null;
+  } catch (e) {
+    return null;  // not encoded as announceUrl does
+  }
+}
+
 // The address of an "✉ Announce agenda" link: Gmail's compose window,
 // addressed to the circle's email list (to), saying to the circle
 // (circleName) that the agenda of its meeting on date ('yyyy-MM-dd'; left
