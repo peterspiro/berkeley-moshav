@@ -142,7 +142,7 @@ Each meeting's own links are in a row just above its Action Items Recap,
 so they stay just below where new items go.
 
 - **+ Add item** adds a Topic of 5 minutes just above the links, and
-  updates the times.
+  does everything **↻ Update times** does.
 - **↻ Update times** rewrites each item's start time, the closing round's
   duration (the time left before the end), and the end time, from the
   start time and Duration (as 1.5 or 1:30) in the line above the
@@ -170,11 +170,14 @@ so they stay just below where new items go.
   from the clicker's own Gmail, and can be changed before it's sent. It
   doesn't go through the web app, so it's one click, but the email is
   written into the link: the link is written when the meeting is added, and
-  **↻ Update times** rewrites it, from the date in the tab's title and the Zoom room
+  **↻ Update times** and **+ Add item** rewrite it, from the date in the tab's title and the Zoom room
   linked in the Time and Duration line. So after changing the meeting's
   date, click **↻ Update times** before announcing.
-  Meetings added before this link existed get it the first time
-  **↻ Update times** is clicked. The email links to the agenda rather than
+  They keep the circle's address and name that are in the link, which
+  "+ New meeting" looked up, as looking them up again would make each click
+  slower: a circle renamed since then has its new name and address from its
+  next new meeting on. A meeting whose link was deleted doesn't get another.
+  The email links to the agenda rather than
   listing its items, so it never goes out of date as items are changed.
   Someone whose mail isn't Gmail can copy the agenda tab's link (the
   address bar, with that tab open) into an email of their own.
@@ -330,7 +333,9 @@ version 5. **`tryUpgradeRoleOrderOnCopy`** does it to an unlabelled copy
 of one such doc first, as `tryUpgradeRolesOnCopy` does. It can also be run by hand, to build waiting docs at once; the
 log links each doc it built.
 
-The Docs API part of building (`replaceTokens`) reads the doc's positions
+The Docs API part of building (`replaceTokens`, which also makes the changes
+**↻ Update times** and **+ Add item** make to a meeting's tab title, list
+indents, and announce link) reads the doc's positions
 and changes the doc at them. A read just after DocumentApp has saved the doc
 can return an older version, whose positions are wrong for the new one, so
 the changes are made only to the version read, and if the doc has moved on,

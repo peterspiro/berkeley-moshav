@@ -1077,11 +1077,13 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     and the previous meeting's action items, from its Action Items Recap
     and Follow-up column); updating a meeting's times
     (each item's start, the closing round's share of what's left, and the
-    end, flagging durations it can't read), which also rewrites the
+    end, flagging durations it can't read), which also retitles its tab
+    if its date was changed, lines up its lists, and rewrites the
     meeting's "✉ Announce agenda" link (a Gmail compose link, not a web app
     action, addressed to the circle's list, announcing the agenda, with a
-    link to it and its Zoom room) from the meeting's date, or adds one to a meeting that lacks it; and adding an
-    agenda item just above the links, which sit above Action Items Recap.
+    link to it and its Zoom room) from the meeting's date; and adding an
+    agenda item just above the links, which sit above Action Items Recap,
+    which updates the same things.
   - **`circle_agendas/circles.gs`** finds the circle a doc belongs to: the
     Google Group whose footer links the Drive folder (or shared drive) the
     doc is in. It reads the circle's calendar events, and its members'

@@ -23,6 +23,11 @@
  * Each returns {done, title, messages}: whether it changed the doc, a
  * heading for the page the web app shows, and anything the reader should
  * know, such as a duration that couldn't be read.
+ *
+ * Updating the times and adding an item both also bring the rest of the
+ * meeting up to date (see updateMeetingDetails), with one read of the doc
+ * and one change to it, shared with replacing a new item's tokens, as each
+ * takes the reader's time.
  */
 
 const NEW_ITEM_MINUTES = 5;
@@ -31,7 +36,8 @@ const PENDING_MEETING_SECONDS = 600;
 // Adds a topic (with a Presenter dropdown, if the meeting has one, and
 // bulleted lists), with a duration of NEW_ITEM_MINUTES, just above the links
 // (or, without them, Action Items Recap, or the closing round), so the links
-// stay just below the new item, and updates the times.
+// stay just below the new item, and updates the times and the meeting's
+// details, as updateTimes does.
 function addItem(docId, meetingId) {
   const doc = DocumentApp.openById(docId);
   const found = findMeeting(doc, meetingId);
@@ -60,7 +66,7 @@ function addItem(docId, meetingId) {
 
   const messages = recalculate(table);
   doc.saveAndClose();
-  replaceTokens(docId, tabId);
+  messages.push(...updateMeetingDetails(docId, meetingId, tabId));
   return {done: true, title: 'Item added', messages};
 }
 
@@ -99,46 +105,47 @@ function addMeetingTab(docId, circle,
   return {pending: key, when: details.title};
 }
 
-// Gives each bulleted or numbered paragraph in a meeting's table the
-// indents of its nesting level (see listIndents), as Docs gives a nested
-// one its list's own, wider, indent. The attendance checklist, outside the
-// table, keeps Docs' own.
-function alignListIndents(docId, meetingId, tabId) {
-  const table = apiTab(docId, tabId).content
-    .find(se => se.table && apiMeetingId(se) === meetingId);
-  if (!table) return;
-  const paragraphs = [];
-  walkParagraphs([table], para => {
-    const elements = para.elements || [];
-    if (!para.bullet || !elements.length) return;
-    const style = para.paragraphStyle || {};
-    paragraphs.push({
-      start: elements[0].startIndex, end: elements[elements.length - 1].endIndex,
-      level: para.bullet.nestingLevel || 0,
-      firstLine: style.indentFirstLine && style.indentFirstLine.magnitude,
-      indentStart: style.indentStart && style.indentStart.magnitude,
-    });
-  });
-  const requests = listIndentFixes(paragraphs).map(f => ({updateParagraphStyle: {
-    range: {startIndex: f.start, endIndex: f.end, tabId},
-    paragraphStyle: {
-      indentFirstLine: {magnitude: f.firstLine, unit: 'PT'},
-      indentStart: {magnitude: f.indentStart, unit: 'PT'},
-    }, fields: 'indentFirstLine,indentStart'}}));
-  if (requests.length) Docs.Documents.batchUpdate({requests}, docId);
-}
-
 // Every tab in a doc, child tabs included.
 function allTabs(doc) {
   const flatten = tabs => tabs.flatMap(tab => [tab, ...flatten(tab.getChildTabs())]);
   return flatten(doc.getTabs());
 }
 
+// The requests that bring a meeting's "✉ Announce agenda" link (see
+// announceUrl) up to date with date and the Zoom room linked in the "Time …
+// Duration … Place …" line of its tab's Docs API content; none if it's up
+// to date already, or the meeting has no such link, or one that can't be
+// read. The circle's email address and name are the link's own, which
+// "+ New meeting" looked up: looking them up again takes several Drive calls.
+function announceLinkRequests(docId, tabId, content, table, date) {
+  const linkOf = pe => (pe.textRun && (pe.textRun.textStyle || {}).link || {}).url;
+  const runs = [];
+  walkParagraphs([table], para => {
+    runs.push(...(para.elements || []).filter(pe => isAnnounceUrl(linkOf(pe))));
+  });
+  const recipient = runs.length ? announceRecipient(linkOf(runs[0])) : null;
+  if (!recipient) return [];
+  const timeLine = apiTimeLine(content);
+  const zoom = ((timeLine && timeLine.elements) || []).map(linkOf)
+    .find(link => /zoom\.us\//.test(link || ''));
+  const url = announceUrl({...recipient, date, zoomUrl: zoom || null, agendaUrl: tabUrl(docId, tabId)});
+  return runs.filter(pe => linkOf(pe) !== url).map(pe => ({updateTextStyle: {
+    range: {startIndex: pe.startIndex, endIndex: pe.endIndex, tabId},
+    textStyle: {link: {url}}, fields: 'link'}}));
+}
+
+// The "Time … Duration … Place …" line above a meeting's table, from its
+// tab's Docs API content: its paragraph, or null.
+function apiTimeLine(content) {
+  const line = (content || []).find(se => se.paragraph && /^\s*Time\b/.test(paraText(se.paragraph)));
+  return line ? line.paragraph : null;
+}
+
 // The text of the "Time … Duration … Place …" line above a meeting's table,
 // from its tab's Docs API content, or ''.
 function apiTimeLineText(content) {
-  const line = (content || []).find(se => se.paragraph && /^\s*Time\b/.test(paraText(se.paragraph)));
-  return line ? paraText(line.paragraph) : '';
+  const line = apiTimeLine(content);
+  return line ? paraText(line) : '';
 }
 
 // The text of each non-empty paragraph and list item in a table cell, from
@@ -294,28 +301,29 @@ function linksRowIndex(table) {
   return -1;
 }
 
-// Retitles a meeting's tab with the date in its date chip, and, if its
-// title has a start time, or another meeting tab already has its new date,
-// the start in its "Time …" line (see retitledMeetingTab); returns the new
-// title, or null.
-function matchTabTitleToDate(docId, tabId) {
-  const tabs = apiDoc(docId, {includeTabsContent: true}).tabs;
-  const tab = tabs.find(t => t.tabProperties.tabId === tabId);
-  if (!tab) return null;
-  let date = null;
-  walkParagraphs(tab.documentTab.body.content, para => {
-    for (const pe of para.elements || []) {
-      if (!date && pe.dateElement) date = chipDate(pe.dateElement);
-    }
+// The requests that give each bulleted or numbered paragraph in a meeting's
+// table (from the Docs API) the indents of its nesting level (see
+// listIndents), as Docs gives a nested one its list's own, wider, indent.
+// The attendance checklist, outside the table, keeps Docs' own.
+function listIndentRequests(table, tabId) {
+  const paragraphs = [];
+  walkParagraphs([table], para => {
+    const elements = para.elements || [];
+    if (!para.bullet || !elements.length) return;
+    const style = para.paragraphStyle || {};
+    paragraphs.push({
+      start: elements[0].startIndex, end: elements[elements.length - 1].endIndex,
+      level: para.bullet.nestingLevel || 0,
+      firstLine: style.indentFirstLine && style.indentFirstLine.magnitude,
+      indentStart: style.indentStart && style.indentStart.magnitude,
+    });
   });
-  const start = parseTime(headerTimeText(apiTimeLineText(tab.documentTab.body.content)));
-  const others = tabs.filter(t => t !== tab).map(t => t.tabProperties.title);
-  const title = retitledMeetingTab(tab.tabProperties.title, date, start, others);
-  if (!title) return null;
-  Docs.Documents.batchUpdate({requests: [{updateDocumentTabProperties: {
-    tabProperties: {tabId, title}, fields: 'title',
-  }}]}, docId);
-  return title;
+  return listIndentFixes(paragraphs).map(f => ({updateParagraphStyle: {
+    range: {startIndex: f.start, endIndex: f.end, tabId},
+    paragraphStyle: {
+      indentFirstLine: {magnitude: f.firstLine, unit: 'PT'},
+      indentStart: {magnitude: f.indentStart, unit: 'PT'},
+    }, fields: 'indentFirstLine,indentStart'}}));
 }
 
 // When a meeting ends (milliseconds since 1970), from its tab's title (its
@@ -346,6 +354,23 @@ function meetingTableIn(body) {
     if (meetingIdOf(table) || isMeetingTable(table)) return table;
   }
   return null;
+}
+
+// The new title of a meeting's tab (one of tabs, from the Docs API), from
+// the date in its date chip, and, if its title has a start time, or another
+// meeting tab already has its new date, the start in its "Time …" line (see
+// retitledMeetingTab); or null if it keeps its title.
+function movedTabTitle(tabs, tab) {
+  const content = tab.documentTab.body.content;
+  let date = null;
+  walkParagraphs(content, para => {
+    for (const pe of para.elements || []) {
+      if (!date && pe.dateElement) date = chipDate(pe.dateElement);
+    }
+  });
+  const start = parseTime(headerTimeText(apiTimeLineText(content)));
+  const others = tabs.filter(t => t !== tab).map(t => t.tabProperties.title);
+  return retitledMeetingTab(tab.tabProperties.title, date, start, others);
 }
 
 function newMeetingId() {
@@ -421,62 +446,6 @@ function recapItems(table) {
     return cellItems(cell, 1);
   }
   return [];
-}
-
-// Rewrites a meeting's "✉ Announce agenda" link (see announceUrl) from the
-// date in its tab's title, the Zoom room linked in its "Time … Duration …
-// Place …" line, and the circle's email address; or, in a meeting added
-// before there was such a link, adds one after its other links. Does
-// nothing to a doc that isn't in a circle's folder.
-function refreshAnnounceLink(docId, meetingId, tabId) {
-  const circle = circleForDoc(docId);
-  if (!circle) return;
-  const tab = apiDoc(docId, {includeTabsContent: true}).tabs
-    .find(t => t.tabProperties.tabId === tabId);
-  if (!tab) return;
-  const content = tab.documentTab.body.content;
-  let zoomUrl = null;
-  const timeLine = content.find(se => se.paragraph && /^\s*Time\b/.test(paraText(se.paragraph)));
-  if (timeLine) {
-    for (const pe of timeLine.paragraph.elements || []) {
-      const link = pe.textRun && pe.textRun.textStyle.link;
-      if (!zoomUrl && link && /zoom\.us\//.test(link.url || '')) zoomUrl = link.url;
-    }
-  }
-  const url = announceUrl({
-    to: circle.email, circleName: circle.name, date: meetingTabDate(tab.tabProperties.title), zoomUrl,
-    agendaUrl: tabUrl(docId, tabId),
-  });
-
-  const table = content.find(se => se.table && apiMeetingId(se) === meetingId);
-  if (!table) return;
-  // The paragraph of the meeting's links, and the runs of its announce link.
-  let links = null;
-  let announce = [];
-  walkParagraphs([table], para => {
-    const runs = (para.elements || []).filter(pe => pe.textRun);
-    const linkOf = pe => (pe.textRun.textStyle.link || {}).url;
-    if (links || !runs.some(pe => meetingIdFromUrl(linkOf(pe)) === meetingId)) return;
-    links = para;
-    announce = runs.filter(pe => isAnnounceUrl(linkOf(pe)));
-  });
-  if (!links) return;
-  const linkStyle = (start, end, link) => ({updateTextStyle: {
-    range: {startIndex: start, endIndex: end, tabId},
-    textStyle: link ? {link: {url: link}} : {}, fields: 'link'}});
-  let requests;
-  if (announce.length) {
-    requests = [linkStyle(announce[0].startIndex, announce[announce.length - 1].endIndex, url)];
-  } else {
-    const elements = links.elements;
-    const at = elements[elements.length - 1].endIndex - 1;  // before the paragraph's newline
-    requests = [
-      {insertText: {location: {index: at, tabId}, text: LINK_GAP + ANNOUNCE_LABEL}},
-      linkStyle(at, at + LINK_GAP.length, null),
-      linkStyle(at + LINK_GAP.length, at + LINK_GAP.length + ANNOUNCE_LABEL.length, url),
-    ];
-  }
-  Docs.Documents.batchUpdate({requests}, docId);
 }
 
 // Who holds a role, from the Circle Info tab's Roles table: the choice in
@@ -616,23 +585,42 @@ function timeLineText(body) {
   return '';
 }
 
-// Updates a meeting's times, and its tab's title, if its date chip has been
-// changed; lines up its table's lists (see alignListIndents); and brings
-// its "✉ Announce agenda" link up to date (see refreshAnnounceLink).
+// Brings the rest of a meeting up to date, once DocumentApp has saved its
+// times: replaces its tab's tokens, if any (a new item's), retitles the tab
+// if its date chip has been changed (see movedTabTitle), lines up its
+// table's lists (see listIndentRequests), and rewrites its "✉ Announce
+// agenda" link (see announceLinkRequests), all in one change. Returns what
+// the reader should know.
+function updateMeetingDetails(docId, meetingId, tabId) {
+  let title = null;
+  const error = replaceTokens(docId, tabId, doc => {
+    const tab = doc.tabs.find(t => t.tabProperties.tabId === tabId);
+    const content = tab.documentTab.body.content;
+    title = movedTabTitle(doc.tabs, tab);
+    const requests = title ? [{updateDocumentTabProperties: {
+      tabProperties: {tabId, title}, fields: 'title'}}] : [];
+    const table = content.find(se => se.table && apiMeetingId(se) === meetingId);
+    if (table) {
+      requests.push(...listIndentRequests(table, tabId), ...announceLinkRequests(
+        docId, tabId, content, table, meetingTabDate(title || tab.tabProperties.title)));
+    }
+    return requests;
+  });
+  if (error) {
+    return ['Couldn\'t update the tab\'s title, the lists\' indents, and the "' + ANNOUNCE_LABEL +
+      '" link: ' + error.message];
+  }
+  return title ? ['The meeting\'s tab is now titled ' + title + '.'] : [];
+}
+
+// Updates a meeting's times, and its details (see updateMeetingDetails).
 function updateTimes(docId, meetingId) {
   const doc = DocumentApp.openById(docId);
   const found = findMeeting(doc, meetingId);
   if (!found) return notFound();
   const messages = recalculate(found.table);
   doc.saveAndClose();
-  alignListIndents(docId, meetingId, found.tabId);
-  const retitled = matchTabTitleToDate(docId, found.tabId);
-  if (retitled) messages.push('The meeting\'s tab is now titled ' + retitled + '.');
-  try {
-    refreshAnnounceLink(docId, meetingId, found.tabId);
-  } catch (e) {
-    messages.push('Couldn\'t update the "' + ANNOUNCE_LABEL + '" link: ' + e.message);
-  }
+  messages.push(...updateMeetingDetails(docId, meetingId, found.tabId));
   return {done: true, title: 'Times updated', messages};
 }
 

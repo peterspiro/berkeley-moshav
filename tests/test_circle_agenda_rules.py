@@ -278,6 +278,16 @@ class TestAnnounceUrl:
             "Please review it, and let me know of any change requests as soon as possible.\n\n"
             "Thank you!")
 
+    @pytest.mark.parametrize("name", ["Technology Circle", "Food, Fun & Fêtes Circle"])
+    def test_recipient_can_be_read_back(self, name):
+        args = json.dumps({**self.ARGS, "circleName": name})
+        assert js(f"announceRecipient(announceUrl({args}))") == {
+            "to": "tech@example.org", "circleName": name}
+
+    def test_other_links_have_no_recipient(self):
+        assert js('announceRecipient("https://x/exec?action=times&doc=D&meeting=m")') is None
+        assert js("announceRecipient(null)") is None
+
     def test_other_links_are_not_announce_links(self):
         assert js('isAnnounceUrl("https://x/exec?action=times&doc=D&meeting=m")') is False
         assert js("isAnnounceUrl(null)") is False
