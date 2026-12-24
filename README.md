@@ -829,6 +829,34 @@ status line as "calendar (members can view, not edit)".
   scripts' saved sign-in, which can also edit calendars, serves it, and if
   there's none, the sign-in it saves has only that, so the next other
   script asks you to sign in again.
+- **`summarize_vtt.py`** puts videos' captions, and a summary of each, beside
+  the videos in Drive. Given a Drive folder's link and a local folder of
+  `.vtt` files downloaded from Drive's video player (`~/Downloads` if left
+  out), it finds, for each one, the video it's named after anywhere under
+  the Drive folder (Drive names the captions of `Tour.mp4`
+  `Tour.mp4-en-asr.vtt`, and a browser saves characters like `?` as `_`,
+  which it allows for; videos are `.mp4` or `.mov`), and adds the captions
+  and `Tour.mp4.summary.txt` to that video's folder. If any `.vtt` file doesn't
+  match exactly one video, it lists those files and stops before uploading
+  anything; if a summary or upload fails, it stops there. Files already in
+  Drive are left alone, so it can be run again (delete a summary to have it
+  redone). `-n` shows the matches only; `-v` shows the files already done,
+  and lists every video under the Drive folder if a file has no unique match. `-l` only lists the videos
+  with no `.vtt` file beside them in Drive, with their links, to download
+  their captions from. Gemini writes the summaries, from the
+  captions' text, which is sent to Google's Gemini API: it needs an API key
+  in the `GEMINI_API_KEY` environment variable, from
+  [Google AI Studio](https://aistudio.google.com), billed separately from the
+  Workspace. The new files are shared with whoever can see the folder. It
+  asks only for "See and download all your Google Drive files"
+  (`drive.readonly`), to find the videos, and "See, edit, create, and delete
+  only the specific Google Drive files you use with this app"
+  (`drive.file`), to add its own. It runs as your own Google account, not
+  `admin@`: one that can add files to the videos' folders. The sign-in is
+  saved to `~/.google_vtt_summaries_token.json`, apart from the `admin@` one; delete
+  it to sign in as someone else. A personal account needs the OAuth consent
+  screen set as for `compare_member_lists.py` (above); while the app is in
+  Testing, Google ends the sign-in after a week, and the script asks again.
 - **`add_group_wiki_page.py`** creates a wiki page for one group, given
   by a prefix of its name or its acronym.
 - **`seed_circle_structure.py`** copies each group's parent from the old
