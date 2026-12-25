@@ -117,6 +117,14 @@ An event on a group calendar marked **`[no invite]`** (in its title or
 description) doesn't get the group as a guest, nor a reminder unless it also
 has a reminder tag. A group already invited stays invited.
 
+An event marked **`[no agenda]`** (in its title or description), such as a
+work party or a social, gets no "Agenda and minutes:" line, and loses one
+already added; its reminder doesn't link the agenda for the meeting either
+(it still says that the doc is where reminder times are set). "+ New
+meeting" in the circle's agenda doc passes it over (see
+`../circle_agendas/`). Tagging an event sends no email. An agenda tab
+already added to the doc stays.
+
 **Community calendars.** A community calendar's admin group (made by
 `add_new_group.py -t a`) has a footer that also names the calendar's
 audience (`Calendar audience: all.members@`). Its calendar

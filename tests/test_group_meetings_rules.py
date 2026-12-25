@@ -218,6 +218,48 @@ class TestMeetingsFaq:
             assert change is None or "description" not in change["patch"]
 
 
+class TestNoAgendaMarker:
+    AGENDA = "https://docs.google.com/document/d/AGENDA_doc-1/edit"
+    LINE = f"Agenda and minutes: {AGENDA}"
+    CTX = {**CTX_FAQ, "agendaUrl": AGENDA}
+
+    @pytest.mark.parametrize("event", [
+        {"summary": "Work party [No Agenda]"},
+        {"description": "Bring gloves. [no agenda]"},
+        {"description": "<b>[no&nbsp;agenda]</b>"},
+    ])
+    def test_no_line_but_zoom_and_guests_as_usual(self, event):
+        change = patch(event, self.CTX)
+        desc = change["patch"]["description"]
+        assert "Agenda and minutes:" not in desc
+        assert BLOCK_END in desc and FAQ_LINE in desc
+        assert change["patch"]["attendees"] == [{"email": ALL_EVENTS}, {"email": GROUP}]
+        assert patch(done_with(event, self.CTX), self.CTX) is None
+
+    @pytest.mark.parametrize("zoom", ["", " [no zoom]"])
+    def test_line_already_added_is_removed_without_email(self, zoom):
+        event = done_with({"summary": "Work party" + zoom, "description": "Notes"}, self.CTX)
+        assert self.LINE in event["description"]
+        event["summary"] += " [no agenda]"
+        change = patch(event, self.CTX)
+        assert set(change["patch"]) == {"description"}
+        assert change["sendUpdates"] == "none"
+        assert "Agenda and minutes:" not in change["patch"]["description"]
+        assert change["patch"]["description"].startswith("Notes")
+
+    def test_tag_typed_on_the_agenda_line_is_kept(self):
+        event = {"description": f"Notes\n\n{self.LINE} [no agenda] [no zoom]"}
+        event = done_with(event, self.CTX)
+        assert event["description"] == "Notes\n\n[no agenda] [no zoom]"
+        assert patch(event, self.CTX) is None
+
+    def test_reminder_leaves_out_the_link(self):
+        event = {"summary": "Work party [no agenda]", "description": self.LINE}
+        opts = {"groupEmail": GROUP, "groupName": "Tech Circle", "when": "Thu", "lead": 3600000,
+                "agendaUrl": self.AGENDA, "source": "default"}
+        assert "Agenda and minutes:" not in js("reminderMessage(e, o)", e=event, o=opts)["body"]
+
+
 class TestAgendaLink:
     AGENDA = "https://docs.google.com/document/d/AGENDA_doc-1/edit"
     LINE = f"Agenda and minutes: {AGENDA}"

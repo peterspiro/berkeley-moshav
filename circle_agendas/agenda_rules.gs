@@ -44,6 +44,12 @@ const FOOTER_ZOOM_RE = /Zoom meeting:\s*(https:\/\/\S+)/;
 const FOOTER_NAME_RE = /^(.+)'s:$/m;
 const FOOTER_GATHER_RE = /Gather group:\s*(https:\/\/\S+\/groups\/\d+)/;
 
+// In an event's title or description: it isn't a meeting with an agenda (a
+// work party, a social), so "+ New meeting" passes it over. Must match
+// group_meetings/event_rules.gs, which leaves such an event without its
+// "Agenda and minutes:" line.
+const NO_AGENDA_MARKER = '[no agenda]';
+
 // A new meeting's topics: each TOPIC_MINUTES long, as many as fit while
 // leaving the closing round at least MIN_CLOSING_MINUTES (see topicCount).
 const TOPIC_MINUTES = 10;
@@ -284,6 +290,15 @@ function formatTime(minutes) {
 function formatTimeOfDay(minutes) {
   const m = ((minutes % 1440) + 1440) % 1440;
   return formatTime(m) + (m < 720 ? ' AM' : ' PM');
+}
+
+// Whether a calendar event's title or description says "[no agenda]", in
+// any case, and whatever formatting or non-breaking spaces the
+// description's HTML has.
+function hasNoAgendaMarker(event) {
+  const text = `${event.summary || ''} ${event.description || ''}`;
+  return text.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|\u00a0/gi, ' ')
+    .toLowerCase().includes(NO_AGENDA_MARKER);
 }
 
 // The meeting's length typed after "Duration" and its parenthesized hint

@@ -57,6 +57,10 @@ const STATE_ZIP_RE = /,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/;
 // An event that shouldn't invite the group (or a community-wide calendar's
 // audience), nor, unless it has a reminder tag, remind them.
 const NO_INVITE_MARKER = '[no invite]';
+// An event that isn't a meeting with an agenda (a work party, a social): it
+// gets no "Agenda and minutes:" line. circle_agendas/agenda_rules.gs reads
+// the same tag, so "+ New meeting" passes the event over.
+const NO_AGENDA_MARKER = '[no agenda]';
 // In the description of one of the account's other calendars: its events
 // aren't for the all-events calendar, and the script leaves it alone.
 const NOT_ON_ALL_EVENTS_MARKER = '[not on all-events]';
@@ -189,7 +193,8 @@ function builtAgendaTab(doc) {
  *     were before) move down. A group with no agenda doc (agendaUrl null) loses its
  *     "Agenda and minutes:" lines that link its last one (staleAgendaUrl),
  *     since that doc was trashed or deleted; lines linking any other doc
- *     are kept.
+ *     are kept. An event marked "[no agenda]" gets no such line, and loses
+ *     one already written.
  *   - Guests: the all-events calendar and the group's Google Group (for a
  *     community-wide calendar, ctx.groupEmail is its audience), and the
  *     addresses in ctx.alsoInvite, unless the event is marked "[no invite]"
@@ -202,6 +207,10 @@ function builtAgendaTab(doc) {
  * they get the invitation), else 'none'.
  */
 function computeEventPatch(event, ctx) {
+  if (hasNoAgendaMarker(event)) {
+    ctx = Object.assign({}, ctx,
+                        { agendaUrl: null, staleAgendaUrl: ctx.agendaUrl || ctx.staleAgendaUrl });
+  }
   const patch = {};
   const description = event.description || '';
   const location = event.location || '';
@@ -377,6 +386,12 @@ function formatMeetingId(id) {
   if (id.length === 11) return `${id.slice(0, 3)} ${id.slice(3, 7)} ${id.slice(7)}`;
   if (id.length === 10) return `${id.slice(0, 3)} ${id.slice(3, 6)} ${id.slice(6)}`;
   return id;
+}
+
+/** True if the event's title or description says "[no agenda]" (see
+ * hasNoZoomMarker). */
+function hasNoAgendaMarker(event) {
+  return plainText(lower(event.summary) + ' ' + lower(event.description)).includes(NO_AGENDA_MARKER);
 }
 
 function hasNoInviteMarker(event) {
@@ -758,7 +773,8 @@ function reminderMessage(event, opts) {
   } else if (event.hangoutLink) {
     lines.push(`  Join: ${event.hangoutLink}`);
   }
-  if (opts.agendaUrl && linksDocument(event.description || '', opts.agendaUrl)) {
+  if (opts.agendaUrl && !hasNoAgendaMarker(event) &&
+      linksDocument(event.description || '', opts.agendaUrl)) {
     lines.push(`  ${AGENDA_TEXT} ${opts.agendaUrl}`);
   }
   if (event.htmlLink) lines.push(`  Calendar event: ${event.htmlLink}`);

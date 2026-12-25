@@ -603,3 +603,31 @@ class TestCarryOverItems:
                       {"topic": "Garden budget", "text": "Ask for quotes"}]
         assert js(f"carryOverItems([], {json.dumps(follow_ups)})") == [
             "garden budget: Ask for quotes", "Garden budget: Ask for quotes"]
+
+
+class TestNextEvents:
+    """nextEvents (circles.gs), which "+ New meeting" takes its meeting from."""
+
+    def next_ids(self, items, count=2):
+        program = f"""
+const vm = require('vm'), fs = require('fs');
+const ctx = vm.createContext({{Calendar: {{Events: {{list: () => ({{items: {json.dumps(items)}}})}}}}}});
+for (const f of ['agenda_rules.gs', 'circles.gs']) {{
+  vm.runInContext(fs.readFileSync({json.dumps(str(RULES.parent))} + '/' + f, 'utf8'), ctx);
+}}
+process.stdout.write(vm.runInContext(
+  "JSON.stringify(nextEvents({{calendarId: 'c'}}, new Date(0), {count}).map(e => e.id))", ctx));
+"""
+        result = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
+    def test_passes_over_events_marked_no_agenda(self):
+        timed = {"start": {"dateTime": "2026-12-10T19:00:00-08:00"}}
+        assert self.next_ids([
+            {"id": "party", "summary": "Work party [No agenda]", **timed},
+            {"id": "social", "description": "Potluck<br><b>[no&nbsp;agenda]</b>", **timed},
+            {"id": "all-day", "start": {"date": "2026-12-10"}},
+            {"id": "meeting", "summary": "Meeting", "description": "No agenda yet", **timed},
+            {"id": "tagged", "summary": "[no agenda]", **timed},
+            {"id": "following", **timed},
+        ]) == ["meeting", "following"]

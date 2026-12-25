@@ -97,7 +97,9 @@ The links:
   circle's next meeting in a tab of its own, titled with its date, after
   the Circle Info and Backlog tabs (newest first): the next meeting on the
   circle's calendar, the first timed event that hasn't ended (one under
-  way counts). It adds only that one: if a tab with its date holds a
+  way counts), passing over events marked `[no agenda]` in their title or
+  description (a work party or a social; `../group_meetings/` leaves the
+  agenda link off them too). It adds only that one: if a tab with its date holds a
   meeting that isn't over yet (by the Time and Duration at the tab's top),
   the page says so and nothing is added, so the meeting after can be added
   once it's over. Once it is, another meeting on the same day gets a tab
