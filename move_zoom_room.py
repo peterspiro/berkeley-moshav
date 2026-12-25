@@ -26,8 +26,8 @@ under, so after a move the script reminds you to give them the new user's.
 
 A community-wide calendar's room stays under community-zoom-hosts@, so its
 admin group can't be named. The group is named by its Google Group's email
-address, or by a prefix of its Google Group name or address that matches
-just one group.
+address, or by a prefix of its Google Group name or address, or its name's
+acronym ("clc" for Community Life Circle), that matches just one group.
 
 Requires Google API access, signed in as admin@ (see update_groups.py),
 and the Zoom app's credentials in zoom_credentials (see README.md).
@@ -314,8 +314,8 @@ def cli():
     )
     parser.add_argument(
         "-g", "--group", metavar="GROUP", required=True,
-        help="The group's Google Group address, or a prefix of its name or address "
-             "matching just one group",
+        help="The group's Google Group address, or a prefix of its name or address, "
+             "or its acronym ('clc' for Community Life Circle), matching just one group",
     )
     parser.add_argument(
         "-u", "--user", metavar="N", type=int,
