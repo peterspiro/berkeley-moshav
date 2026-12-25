@@ -187,7 +187,9 @@ how something works". For members. Its questions, in this order:
 | In my unit | It's in my unit | If it's somewhere else, leave this unticked and choose where below. | when Reporter isn't empty | no |
 | Location | Where is it? | A unit or a common area. | when In my unit isn't ticked | yes |
 | Room | Which room? | | when In my unit is ticked, or Location contains "Unit" | yes |
-| Type, System, Urgency, Description, Photos, May enter if I'm out, Access notes | | | always | Type and Description |
+| Type, System, Urgency, Description, Photos | | | always | Type and Description |
+| May enter if I'm out | May enter my unit even if I'm out | | always | no |
+| Access notes | What to know about entering | | always | no |
 
 A member picks themselves in "Who's reporting?"; someone who isn't in the
 list leaves it empty and types their details, and the tracker's script
