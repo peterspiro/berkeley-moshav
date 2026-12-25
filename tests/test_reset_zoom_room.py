@@ -40,6 +40,22 @@ class TestFindGroup:
         with pytest.raises(ValueError, match="no Google Group"):
             r.find_group(GROUPS, "zzz")
 
+    @pytest.mark.parametrize("query", ["clc", "CLC"])
+    def test_acronym(self, query):
+        groups = GROUPS + [{"email": "community-life@x.org", "name": "Community Life Circle"}]
+        assert r.find_group(groups, query)["email"] == "community-life@x.org"
+
+    def test_exact_address_beats_acronym(self):
+        groups = [{"email": "community-life@x.org", "name": "Community Life Circle"},
+                  {"email": "clc@x.org", "name": "Book Club"}]
+        assert r.find_group(groups, "clc")["name"] == "Book Club"
+
+    def test_ambiguous_acronym(self):
+        groups = [{"email": "community-life@x.org", "name": "Community Life Circle"},
+                  {"email": "cooking@x.org", "name": "Cooking Lessons Club"}]
+        with pytest.raises(ValueError, match="several"):
+            r.find_group(groups, "clc")
+
 
 class _Settings:
     def __init__(self, footer):

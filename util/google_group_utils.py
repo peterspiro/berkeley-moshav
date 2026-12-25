@@ -17,6 +17,8 @@ from pathlib import Path
 from google.auth.transport.requests import Request
 from google_auth_oauthlib.flow import InstalledAppFlow
 
+from util.gather_utils import group_acronyms
+
 DOMAIN = "berkeleymoshav.org"
 WHO_CAN_POST_ANYONE_ON_WEB = "ANYONE_CAN_POST"
 
@@ -215,7 +217,9 @@ def list_all_groups(dir_service) -> list[dict]:
 
 def find_group(groups: list[dict], query: str) -> dict:
     """The one group whose address is query (with or without the domain),
-    or else whose name or address starts with query (case-insensitive).
+    or else whose name or address starts with query, or whose name's acronym
+    (as group_acronyms gives it) is query ("clc" for "Community Life
+    Circle"). Case-insensitive.
     Raises ValueError if none or several match."""
     q = query.casefold()
     exact = [g for g in groups
@@ -223,9 +227,12 @@ def find_group(groups: list[dict], query: str) -> dict:
     if len(exact) == 1:
         return exact[0]
     matches = [g for g in groups
-               if g.get("name", "").casefold().startswith(q) or g["email"].casefold().startswith(q)]
+               if g.get("name", "").casefold().startswith(q)
+               or g["email"].casefold().startswith(q)
+               or q in group_acronyms(g.get("name", ""))]
     if not matches:
-        raise ValueError(f"no Google Group's name or address starts with {query!r}")
+        raise ValueError(f"no Google Group's name or address starts with {query!r}, "
+                         "or has it as its acronym")
     if len(matches) > 1:
         names = ", ".join(f"{g.get('name')} <{g['email']}>" for g in matches)
         raise ValueError(f"{query!r} matches several Google Groups: {names}")

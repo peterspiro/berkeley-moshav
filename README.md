@@ -749,7 +749,9 @@ status line as "calendar (members can view, not edit)".
   `admin@`'s calendar list.
 - **`reset_zoom_room.py`** gives a group's Zoom room a new passcode, and so a
   new link, both of which it writes into the group's footer, for when a link has
-  leaked.
+  leaked. `-g` names the group by its Google Group's address, or by a prefix
+  of its name or address or its acronym (such as `-g clc`), which must match
+  just one group.
 - **`move_zoom_room.py`** moves a group's Zoom room to another Zoom user, to
   keep its meetings from clashing with others' (a Zoom user can run only one
   meeting at a time). It lists every Zoom user a group's room may be under
@@ -770,7 +772,7 @@ status line as "calendar (members can view, not edit)".
   facilitators need the new user's host key. Within the hour,
   `group_meetings` names the new Zoom user in the group's events. A
   community calendar's room can't be moved: it stays under
-  `community-zoom-hosts@`.
+  `community-zoom-hosts@`. `-g` names the group as in `reset_zoom_room.py`.
 - **`audit_group_memberships.py`** is a read-only report of where a group's
   Gather membership, Drive permissions, and Google Group membership disagree,
   plus setup problems and anyone else with access to its Drive item
