@@ -525,7 +525,8 @@ function startNewMeeting(docId) {
   if (!event) {
     return {done: false, title: 'No meeting to add', messages: [
       'There\'s no meeting coming up on ' + circle.name + '\'s calendar. ' +
-      'Add it to the calendar first.']};
+      'Add it to the calendar first. (All-day events, and events marked [no agenda], ' +
+      'don\'t count.)']};
   }
   const start = new Date(event.start.dateTime);
   const date = Utilities.formatDate(start, TIME_ZONE, 'yyyy-MM-dd');

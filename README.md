@@ -995,7 +995,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
   once the doc has been built (it has a "Circle Info" tab), removed again
   if the doc is trashed or deleted. An event marked
   `[no invite]` doesn't get the group as a guest, nor a reminder unless it
-  has a reminder tag.
+  has a reminder tag. One marked `[no agenda]` doesn't get the agenda doc's
+  link, and "+ New meeting" in the doc (`circle_agendas/`) passes it over.
   A community calendar (one whose admin group's footer names an audience)
   is handled like a group's, except that its events invite the audience,
   not the admin group, and get no FAQ line; their reminders go to the

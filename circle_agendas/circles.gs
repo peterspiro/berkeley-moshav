@@ -140,14 +140,15 @@ function memberNames() {
   return JSON.parse(text);
 }
 
-// The circle's next count timed (not all-day) events starting after a
-// time.
+// The circle's next count timed (not all-day) events that haven't ended by
+// a time, passing over those marked "[no agenda]" (see hasNoAgendaMarker).
 function nextEvents(circle, after, count) {
   const resp = Calendar.Events.list(circle.calendarId, {
     timeMin: after.toISOString(), singleEvents: true, orderBy: 'startTime', maxResults: 20,
   });
   return (resp.items || [])
-    .filter(e => e.status !== 'cancelled' && e.start && e.start.dateTime)
+    .filter(e => e.status !== 'cancelled' && e.start && e.start.dateTime &&
+      !hasNoAgendaMarker(e))
     .slice(0, count);
 }
 
