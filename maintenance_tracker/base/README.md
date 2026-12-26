@@ -294,11 +294,11 @@ They're pages of one interface, "Maintenance tracker", each named as here, so th
 circle has one thing to open; the circle's guide calls them by these names.
 
 The menu of pages is easy to miss: on a computer it's only "Ma", in the
-strip on the left, until it's pointed at. If the layout of the page the
-interface opens to has room for a description or text, say there: "More
-pages: point at Ma, at the top left." The "start here" page and the circle's
-guide explain it too; if the interface is renamed, change the "Ma" and "M" in
-all three.
+strip on the left, until it's pointed at. The page the interface opens to
+has no place for a description that could say so, so show it to people when
+sharing the interface with them. The "start here" page and the circle's guide
+explain it too; if the interface is renamed, change the "Ma" and "M" there
+and here.
 
 **Triage**, for the coordinator. A record review layout: the queue on the
 left, the selected request on the right.
