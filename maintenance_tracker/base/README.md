@@ -121,9 +121,9 @@ Rename a row only together with the places that use its key.
 **Primary fields.** Airtable shows a record by its primary field wherever
 it's linked or picked, so a request should show as "R-3 Bath fan rattles",
 not "3". The API can create a table only with a plain primary field, so
-Requests and Claims are made with Number as theirs. In each, open the Label
+Requests and Claims are made with Number as theirs. In each, open the ID
 field's menu and choose **Change primary field**. Do this before making the
-views. Until triage gives a request a Title, its Label is its number and
+views. Until triage gives a request a Title, its ID is its number and
 location ("R-3 Unit 411").
 
 **A new request's status.** A request arrives from the form with no Status,
@@ -152,11 +152,11 @@ looks for them by name.
 
 | View | Type | Set up as |
 |---|---|---|
-| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Owner, Status. In the grid itself, hide all but Label, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
+| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Owner, Status. In the grid itself, hide all but ID, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
 | Board | Kanban | Stacked by Status. Filter: Status isn't Closed, Duplicate, or Declined. Cards show Location, Owner, Urgency |
 | By owner | Grid | Grouped by Owner. Filter as Board |
 | Patterns | Grid | Grouped by System, then Component. Show Location, Room, Submitted, Status. Sort by Location |
-| Status page | Grid | Show only Label (the request's number and the title written at triage), Location, System, Member-visible status, Submitted, Closed on. Filter: Status isn't Duplicate or Declined, and Closed on is empty or within the past month. Then **Share and sync** to make its link. No other field may be shown: it's public to anyone with the link |
+| Status page | Grid | Show only ID (the request's number and title; Airtable won't hide a primary field, so narrow the column until little more than the number shows), Title (written at triage; a column of its own so that people can sort by it), Location, System, Member-visible status, Submitted, Closed on. Filter: Status isn't Duplicate or Declined, and Closed on is empty or within the past month. Then **Share and sync** to make its link. No other field may be shown: it's public to anyone with the link |
 
 **Claims**
 
@@ -242,7 +242,7 @@ section, cut its **Fields** list down to that one.
   S"), and is filtered there to people whose Moved out isn't ticked. Anyone
   with the form's link can read that list; nothing else about a person is
   shown.
-- The update form's Request field shows only Label, and is filtered there
+- The update form's Request field shows only ID, and is filtered there
   to requests whose Status isn't Closed, Duplicate, or Declined; its By
   field shows only Name, filtered like Reporter.
 
@@ -298,7 +298,7 @@ left, the selected request on the right.
 
 - Queue: Requests whose Status is New or empty, sorted by Urgency (first
   option to last, so emergencies lead) and then by Submitted, oldest
-  first, showing Label, Urgency, Location.
+  first, showing ID, Urgency, Location.
 - The request, in this order:
 
 | Field | Editable | Why |
@@ -321,7 +321,7 @@ left, the selected request on the right.
 | Owner | yes | |
 | Status | yes | Last: changing it takes the request out of the queue |
 
-  Leave out Label, Number, Member-visible status, Acknowledged
+  Leave out ID, Number, Member-visible status, Acknowledged
   on, Status noted, and the links other tables make (Updates, Claims, and
   so on).
 
@@ -362,7 +362,7 @@ Warrantor, and Scope aren't: the form can't add a warranty or an
 organization, so requiring one would stop a claim being started while its
 row is missing, and the Draft shows what's been left out. (Warranty and
 Warrantor can be made required once Warranties and Organizations are
-complete.) Editable: every field but Label, Number, and the ones worked out
+complete.) Editable: every field but ID, Number, and the ones worked out
 (Claim deadline, Request count, Request lines, Warrantor contact, Draft,
 which are shown). Shown with each claim: its
 Requests (to link and unlink), and its Updates, with creating turned on.

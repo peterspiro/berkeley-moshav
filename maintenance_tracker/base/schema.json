@@ -54,7 +54,7 @@
   {
    "name": "Requests",
    "description": "Everything a member reports or asks. One row per problem per place.",
-   "primary": "Label",
+   "primary": "ID",
    "fields": [
     {"name": "Number", "type": "autoNumber"},
     {"name": "Title", "type": "text"},
@@ -95,7 +95,7 @@
     {"name": "Warranty starts", "type": "formula", "formula": "IF({Warranty clock} = \"One date for the building\", {Warranty start}, IF({Warranty clock} = \"Each unit's closing\", IF({Unit closing}, {Unit closing}, {Warranty start}), IF(AND({Unit closing}, {Warranty start}), IF(IS_BEFORE({Unit closing}, {Warranty start}), {Unit closing}, {Warranty start}), IF({Unit closing}, {Unit closing}, {Warranty start}))))"},
     {"name": "Claim deadline", "type": "formula", "formula": "IF(AND({Warranty starts}, {Warranty term}), DATEADD({Warranty starts}, VALUE({Warranty term} & \"\"), 'months'))"},
     {"name": "Claim line", "type": "formula", "formula": "\"R-\" & {Number} & \": \" & {Location} & IF({Room}, \", \" & {Room}) & \". \" & IF({Title}, {Title} & \". \") & \"First reported \" & DATETIME_FORMAT(SET_TIMEZONE({Submitted}, 'America/Los_Angeles'), 'MMMM D, YYYY') & \".\""},
-    {"name": "Label", "type": "formula", "formula": "\"R-\" & {Number} & IF({Title}, \" \" & {Title}, IF({Location}, \" \" & {Location}))"}
+    {"name": "ID", "type": "formula", "formula": "\"R-\" & {Number} & IF({Title}, \" \" & {Title}, IF({Location}, \" \" & {Location}))"}
    ],
    "views": [
     {"name": "Triage", "type": "grid"},
@@ -128,7 +128,7 @@
   {
    "name": "Claims",
    "description": "Each claim made to a warrantor. A claim can cover many requests.",
-   "primary": "Label",
+   "primary": "ID",
    "fields": [
     {"name": "Number", "type": "autoNumber"},
     {"name": "Title", "type": "text"},
@@ -153,7 +153,7 @@
     {"name": "Request lines", "type": "rollup", "link": "Requests", "field": "Claim line", "formula": "ARRAYJOIN(values, \"\\n\")"},
     {"name": "Warrantor contact", "type": "rollup", "link": "Warrantor", "field": "Contact name", "formula": "ARRAYJOIN(values, \", \")"},
     {"name": "Draft", "type": "formula", "formula": "\"Subject: Warranty claim C-\" & {Number} & IF({Title}, \": \" & {Title}) & \"\\n\\n\" & IF({Warrantor contact}, \"Dear \" & {Warrantor contact}, \"To whom it may concern\") & \",\\n\\n\" & \"This is written notice of a warranty claim, made by the Maintenance & Warranty Circle of Berkeley Moshav\" & IF({Warranty}, \", under \" & {Warranty}) & \".\" & IF({Scope} = \"Systemic\", \" The same defect has appeared in each of the places listed. We ask that it be investigated and corrected as one problem, wherever it occurs in the building.\") & \"\\n\\n\" & {Request lines} & \"\\n\\n\" & \"Photographs are attached. Please reply to confirm that you have received this notice, and to say when the work will be inspected and repaired.\\n\\n\" & \"Our reference: C-\" & {Number} & \"\\n\\n\" & \"Maintenance & Warranty Circle, Berkeley Moshav\""},
-    {"name": "Label", "type": "formula", "formula": "\"C-\" & {Number} & IF({Title}, \" \" & {Title})"}
+    {"name": "ID", "type": "formula", "formula": "\"C-\" & {Number} & IF({Title}, \" \" & {Title})"}
    ],
    "views": [
     {"name": "Waiting on builder", "type": "grid"}

@@ -92,9 +92,9 @@ so a volunteer can own a request without holding a paid Airtable seat.
 
 Everything a member reports or asks. One row per problem per place.
 
-- `Number` (autonumber) and `Label` (a formula: "R-123 Bath fan rattles",
+- `Number` (autonumber) and `ID` (a formula: "R-123 Bath fan rattles",
   or, until triage gives it a title, "R-123 Unit 411").
-  Label is the primary field, made so by hand, so that a request shows by
+  ID is the primary field, made so by hand, so that a request shows by
   number and title wherever it's linked or picked. Claims has the same pair.
 - `Description` and `Photos` (the
   member's own words and pictures)
@@ -154,7 +154,7 @@ aren't recorded this way yet.)
 One row per claim made to a warrantor. A claim can cover many requests (a
 systemic problem) and a request can be re-claimed.
 
-- `Number` and `Label` ("C-12 Leaking taps"), `Title`, `Requests` (links), `Warranty` (link),
+- `Number` and `ID` ("C-12 Leaking taps"), `Title`, `Requests` (links), `Warranty` (link),
   `Warrantor` (link to Organizations)
 - `Scope`: Unit / Common element / Systemic
 - `Status`: Drafting → Submitted → Acknowledged → Scheduled → Work done →
