@@ -26,7 +26,16 @@ for the building.
 | **Log an update** | Your own link, under "Log an update" below | Recording a call, a visit, or a note. Easiest on a phone. No account needed |
 | **Weekly digest** | Arrives by email on Sundays | What needs someone this week |
 
-Maintenance tracker's pages:
+Maintenance tracker has several pages, and the menu for moving between them
+is easy to miss:
+
+- **On a computer:** point at the **Ma** in the narrow strip down the left
+  side of the window, just below the Airtable icon. A list of the pages pops
+  out; click one.
+- **In the Airtable app on an Android phone:** tap **Maintenance tracker**,
+  next to the **M**. The list opens below it; tap a page.
+
+The pages are:
 
 - **Triage:** new requests, for the coordinator to sort
 - **Requests:** working on requests

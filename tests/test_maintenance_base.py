@@ -174,9 +174,9 @@ def test_apply_types_fields_and_names_inverses():
     # A link's other side has the schema's name and points back.
     assert tables["People"]["Requests owned"]["options"]["linkedTableId"] == ids["Requests"]
     assert tables["Requests"]["Duplicates"]["options"]["linkedTableId"] == ids["Requests"]
-    assert tables["Requests"]["Label"]["options"]["formula"].startswith('"R-"')
+    assert tables["Requests"]["ID"]["options"]["formula"].startswith('"R-"')
     # Until triage writes a title, a request shows by its location.
-    assert 'IF({Location}, " " & {Location})' in tables["Requests"]["Label"]["options"]["formula"]
+    assert 'IF({Location}, " " & {Location})' in tables["Requests"]["ID"]["options"]["formula"]
 
 
 def test_a_table_is_created_with_only_its_primary_field():
@@ -319,16 +319,16 @@ def test_nothing_is_deleted_or_retyped_only_reported():
 def test_formula_primary_is_asked_for_by_hand_until_made():
     # A request shows as "R-3 Bath fan rattles" wherever it's linked, not "3".
     schema = load_schema()
-    assert {t["name"] for t in schema["tables"] if t.get("primary") == "Label"} == {"Requests", "Claims"}
+    assert {t["name"] for t in schema["tables"] if t.get("primary") == "ID"} == {"Requests", "Claims"}
     client = FakeAirtable()
-    wanted = ["Requests: make 'Label' the primary field (it's 'Number').",
-              "Claims: make 'Label' the primary field (it's 'Number')."]
+    wanted = ["Requests: make 'ID' the primary field (it's 'Number').",
+              "Claims: make 'ID' the primary field (it's 'Number')."]
     # Asked for before the table exists, and after apply.
     assert all(line in plan(schema, client.tables("app")).by_hand for line in wanted)
     maintenance_base.apply(client, "app", schema, out=lambda line: None)
     assert all(line in plan(schema, client.tables("app")).by_hand for line in wanted)
-    client.change_primary_by_hand("Requests", "Label")
-    client.change_primary_by_hand("Claims", "Label")
+    client.change_primary_by_hand("Requests", "ID")
+    client.change_primary_by_hand("Claims", "ID")
     assert not any("primary" in line for line in plan(schema, client.tables("app")).by_hand)
 
 

@@ -23,6 +23,12 @@ These are the parts you'll meet:
 | Emails | Members and the circle | The tracker sends these by itself (see below) |
 | The weekly digest | The circle | A Sunday email summing up what needs attention |
 
+**To move between Maintenance tracker's pages** on a computer, point at the
+**Ma** in the narrow strip down the left side of the window, just below the
+Airtable icon, and pick a page from the list that pops out. In the Airtable
+app on an Android phone, tap **Maintenance tracker**, next to the **M**, and
+pick one from the list that opens.
+
 The coordinator can give you the links to each. Every circle member also has
 their own link to the "Log an update" form, which fills in their name; the
 circle's "start here" doc lists them.
