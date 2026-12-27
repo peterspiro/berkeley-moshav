@@ -8,10 +8,12 @@ All addresses are fictional.
 
 from types import SimpleNamespace
 
+from google.auth.exceptions import RefreshError
 from googleapiclient.errors import HttpError
 
 from datetime import date
 
+import compare_member_lists as cml
 from compare_member_lists import (
     ALL_MEMBERS,
     BERKELEY_LLC,
@@ -293,3 +295,21 @@ def test_rows_sorted_by_status_then_name():
     assert [a for _, a, _, _ in comparison_rows(lists)] == [
         "a@example.org", "d@example.org", "s@example.org", "x@example.org",
         "p@example.org", "z@example.org"]
+
+
+def test_expired_sign_in_asks_again_and_is_saved(monkeypatch, tmp_path):
+    token = tmp_path / "token.json"
+    token.write_text("{}")
+    monkeypatch.setattr(cml, "TOKEN_PATH", token)
+
+    def refresh(_):
+        raise RefreshError("expired")
+
+    old = SimpleNamespace(valid=False, scopes=cml.SCOPES, refresh_token="made-up",
+                          refresh=refresh)
+    new = SimpleNamespace(valid=True, to_json=lambda: "new sign-in")
+    flow = SimpleNamespace(run_local_server=lambda **_: new)
+    monkeypatch.setattr(cml.Credentials, "from_authorized_user_file", lambda *_: old)
+    monkeypatch.setattr(cml.InstalledAppFlow, "from_client_secrets_file", lambda *_: flow)
+    assert cml.get_member_credentials("client_secret.json") is new
+    assert token.read_text() == "new sign-in"

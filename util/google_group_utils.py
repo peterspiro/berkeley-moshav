@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google_auth_oauthlib.flow import InstalledAppFlow
 
@@ -93,6 +94,7 @@ def get_credentials(client_secrets_file: str, scopes: list[str] = SCOPES):
     currently requires (e.g. after adding a new API scope to this file),
     it's discarded and the auth flow re-run automatically rather than
     failing with a confusing 403 "insufficient authentication scopes".
+    Likewise if Google has expired or revoked it.
     """
     creds = None
     if TOKEN_PATH.exists():
@@ -100,15 +102,20 @@ def get_credentials(client_secrets_file: str, scopes: list[str] = SCOPES):
             creds = pickle.load(f)
         if creds and not scopes_cover(creds.scopes or [], scopes):
             creds = None
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
+    if creds and creds.valid:
+        return creds
+    if creds and creds.refresh_token:
+        try:
             creds.refresh(Request())
-        else:
-            flow = InstalledAppFlow.from_client_secrets_file(client_secrets_file, scopes)
-            with contextlib.redirect_stdout(_AuthUrlFormatter(sys.stdout)):
-                creds = flow.run_local_server(port=0, open_browser=False)
-        with open(TOKEN_PATH, "wb") as f:
-            pickle.dump(creds, f)
+        except RefreshError:
+            creds = None  # Expired or revoked: sign in again.
+    if not creds or not creds.valid:
+        print("Sign in to Google as admin@.")
+        flow = InstalledAppFlow.from_client_secrets_file(client_secrets_file, scopes)
+        with contextlib.redirect_stdout(_AuthUrlFormatter(sys.stdout)):
+            creds = flow.run_local_server(port=0, open_browser=False)
+    with open(TOKEN_PATH, "wb") as f:
+        pickle.dump(creds, f)
     return creds
 
 
