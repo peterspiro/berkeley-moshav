@@ -58,6 +58,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -139,9 +140,12 @@ def get_member_credentials(client_secrets_file: str) -> Credentials:
             creds = None
     if creds and creds.valid:
         return creds
-    if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    else:
+    if creds and creds.refresh_token:
+        try:
+            creds.refresh(Request())
+        except RefreshError:
+            creds = None  # Expired or revoked: sign in again.
+    if not creds or not creds.valid:
         print("Sign in to Google as a member of the lists (not admin@).")
         flow = InstalledAppFlow.from_client_secrets_file(client_secrets_file, SCOPES)
         with contextlib.redirect_stdout(_AuthUrlFormatter(sys.stdout)):
