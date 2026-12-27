@@ -142,7 +142,10 @@ the doc.
 
 A link names its doc by ID, so a doc copied by hand (File → Make a copy)
 still points at the original; copies aren't supported, and the guide for
-facilitators will say so.
+facilitators will say so. Google doesn't tell the web app which doc a link
+was clicked in, so a link can't do without the ID. Instead, a circle doc's
+"+ New meeting" link is repaired, within about 10 minutes, if it's deleted or
+names another doc (`repairNewMeetingLink`).
 
 The web app works out which circle a doc belongs to from the folder or
 shared drive it's in, by finding the Google Group whose footer links that
@@ -173,7 +176,9 @@ agenda doc, built from code rather than copied from a template doc
   only a doc that's still empty (one someone has written in is labelled
   "not empty" and left alone), and labels it "building" first, so a build
   that fails partway isn't repeated on top of itself. Nothing ever changes
-  an existing doc's contents but the web app's links and update scripts.
+  an existing doc's contents but the web app's links, update scripts, and
+  the timed runs that keep up its Roles, structure rows, recording lines,
+  and "+ New meeting" link.
 - So no "Create doc" link is needed; making a copy of a doc by
   hand isn't supported (its links point at the original).
 - Each group calendar event links its group's agenda doc ("Agenda and

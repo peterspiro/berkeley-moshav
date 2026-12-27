@@ -1101,7 +1101,8 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     the doc). On the same timer, it
     applies any change to the Circle Structure (see `structure.gs`), and puts
     back the Parent Circle and Sub-Circles rows of each doc changed since
-    if they no longer say what they should. Below
+    if they no longer say what they should, and the "+ New meeting" link if
+    it's been deleted or was copied from another circle's doc. Below
     About this circle's Zoom room row come a link to the circle's
     calendar and the Remind before meetings row, which says when the circle's
     meetings get reminders (`group_meetings` reads it); run by hand, it

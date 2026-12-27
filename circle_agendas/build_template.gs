@@ -128,6 +128,13 @@ const ATTENDEES_PER_COLUMN = 4;
 // first tab.
 const ROLES_DROPDOWN_ID = 'kix.roles';
 
+// The section of the first tab with the link that adds a meeting (which
+// repairNewMeetingLink puts back if it's deleted), and the note after it.
+const NEW_MEETING_HEADING = 'Create a new meeting';
+const NEW_MEETING_LABEL = '+ New meeting';
+const NEW_MEETING_NOTE =
+  '(each meeting gets a tab of its own, listed at the left, titled with its date)';
+
 const ANNOUNCE_LABEL = '✉ Announce agenda';
 // The space between a meeting's links.
 const LINK_GAP = '    ';
@@ -433,10 +440,8 @@ function layOut(body, docId) {
     .setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   title.editAsText().setForegroundColor(COLOR.title).setBold(true);
 
-  section(body, 'Create a new meeting');
-  writeRuns(body.appendParagraph(''), [
-    ['+ New meeting', {[A.LINK_URL]: actionUrl('meeting', docId)}],
-    ['   (each meeting gets a tab of its own, listed at the left, titled with its date)', MUTED]]);
+  section(body, NEW_MEETING_HEADING);
+  writeRuns(body.appendParagraph(''), newMeetingRuns(docId));
 
   section(body, 'Previous agendas');
   writeRuns(body.appendParagraph(''), [
@@ -579,6 +584,13 @@ function meetingTable(body, docId, details) {
   for (const c of Object.keys(COLUMN_WIDTHS)) table.setColumnWidth(Number(c), COLUMN_WIDTHS[c]);
   for (let r = 0; r < rowCount; r++) padRow(table.getRow(r));
   return meetingId;
+}
+
+// The line with the link that adds a meeting to a doc, as runs (see
+// writeRuns).
+function newMeetingRuns(docId) {
+  return [[NEW_MEETING_LABEL, {[A.LINK_URL]: actionUrl('meeting', docId)}],
+    ['   ' + NEW_MEETING_NOTE, MUTED]];
 }
 
 // A new table, appended to the body, or inserted at position at.

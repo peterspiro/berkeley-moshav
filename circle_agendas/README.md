@@ -191,7 +191,19 @@ address, and clicking that opens it (or Ctrl-click, ⌘-click on a Mac, opens
 it directly).
 A link's address names the doc by its ID, so a doc copied by hand (File →
 Make a copy) still points at the doc it was copied from; the plan has how
-that's to be handled.
+that's to be handled. (Google doesn't tell the web app which doc a link was
+clicked in, so the address has to.)
+
+If a circle's **+ New meeting** link is deleted, or replaced with one copied
+from another circle's doc (which would add meetings to that circle's doc),
+the script puts it right: `buildNewCircleDocs`, every 10 minutes, in each
+doc changed since its last run, and the daily run in every doc. It points a
+copied link at the doc it's in, and puts a deleted one back under "Create a
+new meeting" (and that heading, below the title, if it's gone too). To do it
+right away, run **`repairNewMeetingLinkInCircleDocs`** in the editor; it logs
+the docs it changed. It looks only in the first tab, and doesn't repair a
+meeting's own links. These run on a timer, not through the web app, so a
+change to them needs only `clasp push`, not a new deployment.
 
 To try the actions without the web app, run **`tryUpdateTimes`** or
 **`tryAddItem`** (on the newest meeting of the latest preview), or

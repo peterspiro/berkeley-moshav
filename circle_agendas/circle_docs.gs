@@ -17,8 +17,9 @@
  * relabels it "built", with the layout version it was built with, for
  * scripts that later update existing docs. It also applies any change to
  * the Circle Structure, and, in each built doc changed since its last run,
- * recolors past Term ends dates and puts back the structure rows if
- * they've been edited.
+ * recolors past Term ends dates, and puts back the structure rows if
+ * they've been edited and the "+ New meeting" link if it's been deleted or
+ * is another doc's.
  * addNewAboutRowsToCircleDocs, run by hand, gives docs built before the
  * Circle calendar and Remind before meetings rows were added those rows.
  */
@@ -225,7 +226,8 @@ function builtCircleDocs() {
 // (markPastTermEnds), so a date someone changes is colored within minutes
 // rather than at the daily run, and writes the structure rows
 // (refreshStructureRows) if they don't say what they should: someone's
-// edited them, or chosen a new Leader or Feedback Link. (A doc a run
+// edited them, or chosen a new Leader or Feedback Link. It also puts right
+// the "+ New meeting" link (repairNewMeetingLink). (A doc a run
 // changes counts as changed for the next one, which finds nothing to do.)
 function checkChangedCircleDocs() {
   const props = PropertiesService.getScriptProperties();
@@ -243,6 +245,7 @@ function checkChangedCircleDocs() {
       console.error('Couldn\'t check the dates in ' + file.name + ': ' + e.message);
     }
     if (ctx) refreshStructureRowsOf(file, ctx);
+    repairNewMeetingLinkOf(file);
   }
   props.setProperty(DATES_CHECKED_KEY, String(started));
 }
@@ -510,6 +513,71 @@ function reorderAboutInCircleDocs() {
   }
 }
 
+// Puts right the "+ New meeting" link in a doc's first tab, so that it adds
+// meetings to this doc: one copied from another doc (its address names
+// that doc) is pointed at this one; if there's none, the label is linked
+// again if it's still there without its link, or else the line is written
+// again under its heading, which is itself put back, below the title, if
+// it's gone too. Returns what it did, or '' (and leaves the doc alone) if
+// the link was right.
+function repairNewMeetingLink(docId) {
+  const url = actionUrl('meeting', docId);
+  const doc = DocumentApp.openById(docId);
+  const body = firstTabBody(doc);
+
+  let links = 0;
+  let wrong = 0;
+  let unlinked = null;  // {text, at}: the label, where it has no link
+  let search = body.findElement(DocumentApp.ElementType.TEXT);
+  while (search) {
+    const text = search.getElement().asText();
+    const content = text.getText();
+    const starts = text.getTextAttributeIndices();
+    starts.forEach((start, i) => {
+      const end = i + 1 < starts.length ? starts[i + 1] : content.length;
+      const linkedDoc = newMeetingDocId(text.getLinkUrl(start));
+      // (A link left on nothing but a space can't be seen to click.)
+      if (linkedDoc === null || !content.slice(start, end).trim()) return;
+      links++;
+      if (linkedDoc === docId) return;
+      text.setLinkUrl(start, end - 1, url);
+      wrong++;
+    });
+    const at = content.indexOf(NEW_MEETING_LABEL);
+    if (at >= 0 && !unlinked) unlinked = {text, at};
+    search = body.findElement(DocumentApp.ElementType.TEXT, search);
+  }
+  if (links && !wrong) return '';
+
+  let did = 'pointed it at this doc, not another';
+  if (!links && unlinked) {
+    unlinked.text.setLinkUrl(unlinked.at, unlinked.at + NEW_MEETING_LABEL.length - 1, url);
+    did = 'linked it again';
+  } else if (!links) {
+    writeNewMeetingLine(body, docId);
+    did = 'put it back';
+  }
+  doc.saveAndClose();
+  return did;
+}
+
+// Puts right the "+ New meeting" link (see repairNewMeetingLink) in every
+// built doc: run daily by updateRolesInCircleDocs, to catch any
+// checkChangedCircleDocs missed, or by hand, to do it now.
+function repairNewMeetingLinkInCircleDocs() {
+  for (const file of builtCircleDocs()) repairNewMeetingLinkOf(file);
+}
+
+// repairNewMeetingLink for a doc ({id, name}), logging what it did.
+function repairNewMeetingLinkOf(file) {
+  try {
+    const did = repairNewMeetingLink(file.id);
+    if (did) console.log(file.name + ': repaired the "+ New meeting" link (' + did + ').');
+  } catch (e) {
+    console.error('Couldn\'t repair the "+ New meeting" link in ' + file.name + ': ' + e.message);
+  }
+}
+
 // Rewrites each role label cell of a doc's Roles table that holds a list
 // item, as rolesTable writes it (the table's rows are ROLE_LABELS, in
 // order, or, in a doc built before ROLE_ORDER_LAYOUT, OLD_ROLE_ORDER).
@@ -731,13 +799,15 @@ function updateRoles(docId, circle) {
 // Run every day by the trigger installTriggers makes (or by hand): updates
 // the Roles in every built doc (see updateRoles), and logs what changed;
 // then writes each doc's structure rows that are out of date (the next
-// meetings they list, say).
+// meetings they list, say), and puts right any "+ New meeting" link that's
+// missing or another doc's.
 function updateRolesInCircleDocs() {
   try {
     refreshStructureInAllCircleDocs();
   } catch (e) {
     console.error('Couldn\'t update the docs\' structure rows: ' + e.message);
   }
+  repairNewMeetingLinkInCircleDocs();
   for (const file of builtCircleDocs()) {
     let circle = null;
     try {
@@ -916,4 +986,37 @@ function upgradeRolesOf(docId, props, circleDocId) {
     ? 'The Name dropdowns list ' + names.length + ' members of ' + circle.name + '.'
     : 'Couldn\'t find the doc\'s circle, so the Name dropdowns list no members.');
   return notes;
+}
+
+// Writes the line with the "+ New meeting" link under its heading in a
+// doc's first tab, in place of what's left of the line there (an empty
+// paragraph, or its note), if anything is. Puts the heading back too, below
+// the title (or at the top, if that's gone), if it isn't there.
+function writeNewMeetingLine(body, docId) {
+  const {ParagraphHeading, ElementType} = DocumentApp;
+  let headingAt = -1;
+  let titleAt = -1;
+  for (let i = 0; i < body.getNumChildren(); i++) {
+    const el = body.getChild(i);
+    if (el.getType() !== ElementType.PARAGRAPH) continue;
+    if (headingAt < 0 && el.getText().trim() === NEW_MEETING_HEADING) headingAt = i;
+    if (titleAt < 0 && el.getHeading() === ParagraphHeading.TITLE) titleAt = i;
+  }
+  if (headingAt < 0) {
+    headingAt = titleAt + 1;
+    body.insertParagraph(headingAt, NEW_MEETING_HEADING)
+      .setHeading(ParagraphHeading.HEADING2).editAsText().setBold(true);
+  }
+
+  const line = body.insertParagraph(headingAt + 1, '');
+  line.setHeading(ParagraphHeading.NORMAL);
+  writeRuns(line, newMeetingRuns(docId));
+
+  // (Docs won't remove a tab's last paragraph.)
+  if (headingAt + 2 >= body.getNumChildren() - 1) return;
+  const next = body.getChild(headingAt + 2);
+  if (next.getType() === ElementType.PARAGRAPH &&
+      (next.getNumChildren() === 0 || next.getText().trim() === NEW_MEETING_NOTE)) {
+    next.removeFromParent();
+  }
 }

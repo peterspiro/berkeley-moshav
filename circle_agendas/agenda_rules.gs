@@ -365,6 +365,14 @@ function meetingTabSortKey(title) {
     String(t % 60).padStart(2, '0');
 }
 
+// The ID of the doc that a "+ New meeting" link's address adds meetings to
+// ('' if it names none), or null if it isn't such a link's.
+function newMeetingDocId(url) {
+  if (!/^https:\/\/script\.google\.com\/.*[?&]action=meeting(?:[&#]|$)/.test(url || '')) return null;
+  const m = /[?&]doc=([\w-]*)/.exec(url);
+  return m ? m[1] : '';
+}
+
 // Where "+ New meeting" puts the next meeting on the calendar, event
 // ({date: 'yyyy-MM-dd', startText: "8:00 PM", start: its minutes, now:
 // milliseconds since 1970}), given a doc's meeting tabs ([{title, built,
