@@ -11,6 +11,7 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
+from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -44,11 +45,13 @@ configure(_LOG_FILE, _SCREENSHOT_DIR)
 # ── Search helpers ────────────────────────────────────────────────────────────
 
 def _search(page: Page, base_url: str, path: str, query: str):
-    """Navigate to a list page and submit a search query."""
-    page.goto(f"{base_url}/{path}", wait_until="networkidle")
-    page.locator('input[name="search"]').first.fill(query)
-    page.keyboard.press("Enter")
-    page.wait_for_load_state("networkidle")
+    """Open a list page filtered by a search query.
+
+    The query goes in the URL rather than the page's search box: Gather's
+    site-wide search box, at the top of every page, has the same field name
+    and comes first, and its results page isn't the list."""
+    page.goto(f"{base_url}/{path}?{urlencode({'search': query})}",
+              wait_until="networkidle")
 
 
 def _locator_after_search(page: Page, selector: str):
@@ -236,6 +239,8 @@ def find_guardian_for(household: dict) -> str | None:
 def create_user(page: Page, base_url: str, member: dict,
                 household_name: str, guardian_name: str | None,
                 dry_run: bool) -> bool:
+    """Create a member. Their Google ID isn't set: Gather lets only the member
+    do that, by signing in with Google."""
     full_name = f"{member['first_name']} {member['last_name']}".strip()
     is_child = member.get("child", False)
 
@@ -259,7 +264,6 @@ def create_user(page: Page, base_url: str, member: dict,
 
         if member.get("email"):
             page.fill('input[name="user[email]"]', member["email"])
-            page.fill('input[name="user[google_email]"]', member["email"])
         if member.get("phone"):
             page.fill('input[name="user[mobile_phone]"]', member["phone"])
         if member.get("pronouns"):
@@ -341,13 +345,6 @@ def update_user(page: Page, edit_url: str, member: dict, dry_run: bool) -> str:
                     changes[field] = (current, desired_val)
             elif current != desired_val:
                 changes[field] = (current, desired_val)
-
-        # Set Google ID from email only when the field exists and is blank.
-        email = member.get("email", "").strip()
-        if email:
-            google_field = page.locator('input[name="user[google_email]"]')
-            if google_field.count() > 0 and not google_field.input_value().strip():
-                changes["user[google_email]"] = ("", email)
 
         if not changes:
             log("INFO", "user", f"Up to date, skipping: {full_name}")
