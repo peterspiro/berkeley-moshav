@@ -83,7 +83,11 @@ def strip_pronunciation(name: str) -> str:
 
 
 def derive_household_name(last_names: list[str]) -> str:
-    unique = sorted(set(ln.strip() for ln in last_names if ln.strip()))
+    # Names differing only in case count once ("Green" and "green" -> "Green").
+    by_lower: dict[str, str] = {}
+    for ln in sorted(normalize_name(ln) for ln in last_names if ln.strip()):
+        by_lower.setdefault(ln.lower(), ln)
+    unique = list(by_lower.values())
     # If one name's hyphen-parts are a proper subset of another's, drop it.
     # E.g. "Taller" is dropped when "Saxe-Taller" is present.
     def _parts(n: str) -> frozenset:
@@ -209,12 +213,18 @@ def resolve_adult_name(
 # ── Main parsing logic ────────────────────────────────────────────────────────
 
 def parse_households_from_text(tsv_text: str,
-                               include_all_statuses: bool = False) -> list[dict]:
+                               include_all_statuses: bool = False,
+                               group_by_last_name: bool = False) -> list[dict]:
     """Parse TSV text (already loaded as a string) into household dicts.
 
     By default only rows whose Status starts with "member" are kept. Pass
     include_all_statuses=True to keep rows of any status (e.g. "Explorer"),
     used when importing a household that has no Member status.
+
+    Pass group_by_last_name=True to also put everyone with the same last name
+    (ignoring case) in one household, even if none of them lists the others in
+    "Others in the Household". Differing unit numbers don't keep them apart,
+    but are warned about.
     """
     all_rows = list(csv.reader(io.StringIO(tsv_text), delimiter="\t"))
     header_idx = find_header_row_index(all_rows)
@@ -282,6 +292,14 @@ def parse_households_from_text(tsv_text: str,
             parts_b = frozenset(p.lower() for p in last_b.split("-"))
             if parts_b < parts_a:  # strict subset: b's parts all appear in a
                 uf.union(name_a, name_b)
+
+    # Union everyone with the same last name, if asked to.
+    if group_by_last_name:
+        first_with_last: dict[str, str] = {}
+        for name, row in name_to_row.items():
+            last = normalize_name(row.get("Last Name", "")).lower()
+            if last:
+                uf.union(name, first_with_last.setdefault(last, name))
 
     # Map union-find root → list of known member names in that group
     groups = uf.groups()
@@ -374,10 +392,12 @@ def parse_households_from_text(tsv_text: str,
     return households
 
 
-def parse_households(tsv_path: str, include_all_statuses: bool = False) -> list[dict]:
+def parse_households(tsv_path: str, include_all_statuses: bool = False,
+                     group_by_last_name: bool = False) -> list[dict]:
     """Read a TSV file from disk and return household dicts."""
     with open(tsv_path, newline="", encoding="utf-8-sig") as f:
-        return parse_households_from_text(f.read(), include_all_statuses)
+        return parse_households_from_text(f.read(), include_all_statuses,
+                                          group_by_last_name)
 
 
 def main():

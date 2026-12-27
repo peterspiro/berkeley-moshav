@@ -387,17 +387,20 @@ def update_user(page: Page, edit_url: str, member: dict, dry_run: bool) -> str:
 
 def main(sheet_url: str, base_url: str, email: str, password: str,
          dry_run: bool = False, household_prefix: str | None = None,
-         any_contact_list_status: bool = False):
+         any_contact_list_status: bool = False,
+         group_by_last_name: bool = False):
     base_url = base_url.rstrip("/")
     init_log()
 
     log("INFO", "start",
         f"sheet_url={sheet_url} base_url={base_url} dry_run={dry_run} "
-        f"any_contact_list_status={any_contact_list_status}")
+        f"any_contact_list_status={any_contact_list_status} "
+        f"group_by_last_name={group_by_last_name}")
 
     tsv_text = fetch_sheet(sheet_url, "tsv")
     households = parse_households_from_text(
-        tsv_text, include_all_statuses=any_contact_list_status)
+        tsv_text, include_all_statuses=any_contact_list_status,
+        group_by_last_name=group_by_last_name)
     log("INFO", "parse_households", f"{len(households)} households parsed")
 
     if household_prefix is not None:
@@ -481,6 +484,11 @@ def cli():
                              "Status (e.g. 'Explorer'), not just Member statuses. "
                              "The household is still created as Member. "
                              "Requires --household.")
+    parser.add_argument("-l", "--group-by-last-name", action="store_true",
+                        help="Treat people with the same last name as one "
+                             "household, even if 'Others in the Household' "
+                             "doesn't list them. Applies to every household "
+                             "processed, so consider --household or --dry-run.")
     args = parser.parse_args()
 
     if args.any_contact_list_status and args.household is None:
@@ -489,7 +497,7 @@ def cli():
     email, password = load_credentials()
     main(args.sheet_url or require_sheet_url(SHEET_NAME), args.base_url, email, password,
          args.dry_run, args.household,
-         args.any_contact_list_status)
+         args.any_contact_list_status, args.group_by_last_name)
 
 
 if __name__ == "__main__":

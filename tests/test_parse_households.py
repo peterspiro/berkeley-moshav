@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for parse_households.py"""
 
+import contextlib
 import io
 import json
 import os
@@ -599,6 +600,55 @@ class TestPreprocess(unittest.TestCase):
         # No children: Kids column is ignored, Others has no age-qualified entries
         children = [m for m in result[0]["members"] if m["child"]]
         self.assertEqual(len(children), 0)
+
+    def _members_file(self, *people):
+        """A file of members, each (first name, last name, unit, others)."""
+        return self._tsv_file([
+            {
+                "First Name": first, "Last Name": last,
+                "Email Address": "", "Phone": "", "Unit #": unit,
+                "Others in the Household": others, "Status": "Member",
+            }
+            for first, last, unit, others in people
+        ])
+
+    def test_same_last_name_stays_separate_by_default(self):
+        path = self._members_file(("Alex", "Green", "101", ""),
+                                  ("Dana", "Green", "101", ""))
+        self.assertEqual(len(parse_households(path)), 2)
+
+    def test_group_by_last_name(self):
+        path = self._members_file(("Alex", "Green", "101", "Kim (7)"),
+                                  ("Dana", "green", "", ""),
+                                  ("Robin", "Blue", "202", ""))
+        result = parse_households(path, group_by_last_name=True)
+        self.assertEqual([h["household_name"] for h in result], ["Blue", "Green"])
+        green = result[1]
+        self.assertEqual(green["unit_num"], 101)
+        self.assertEqual({m["first_name"] for m in green["members"]},
+                         {"Alex", "Dana", "Kim"})
+
+    def test_group_by_last_name_keeps_links_from_others(self):
+        path = self._members_file(("Alex", "Green", "101", "Robin Blue"),
+                                  ("Robin", "Blue", "101", ""),
+                                  ("Dana", "Green", "101", ""))
+        result = parse_households(path, group_by_last_name=True)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(result[0]["members"]), 3)
+
+    def test_group_by_last_name_ignores_blank_last_names(self):
+        path = self._members_file(("Alex", "", "101", ""),
+                                  ("Dana", "", "202", ""))
+        result = parse_households(path, group_by_last_name=True)
+        self.assertEqual(len(result), 2)
+
+    def test_group_by_last_name_warns_of_differing_units(self):
+        path = self._members_file(("Alex", "Green", "101", ""),
+                                  ("Dana", "Green", "202", ""))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            result = parse_households(path, group_by_last_name=True)
+        self.assertEqual(len(result), 1)
+        self.assertIn("Unit # mismatch", err.getvalue())
 
 
 if __name__ == "__main__":

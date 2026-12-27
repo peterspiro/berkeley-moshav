@@ -1267,7 +1267,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
 #### `archive/data_import/`
 
 - **`import_directory.py`** created households and members in Gather from a
-  spreadsheet of community members.
+  spreadsheet of community members. `--group-by-last-name` put people with the
+  same last name in one household even if the spreadsheet's "Others in the
+  Household" column didn't list them.
 - **`parse_households.py`** grouped the members spreadsheet into households;
   it was used by `import_directory.py`, and could be run alone to check the
   grouping.
