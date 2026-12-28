@@ -25,11 +25,10 @@
  * from a list, and posts to a list an alias is a member of, are left alone. Each message handled is labelled "Threads"
  * and taken out of the inbox; other mail to admin@ isn't touched.
  *
- * The messages passed on keep their text, formatting, and attachments, with
- * a note after the sender's own text (before what a reply quotes) saying
- * who sent it and who's in the thread (see rebuildEntity and the notes in
- * thread_rules.gs). The note goes inside the message's own text, so a
- * list's footer comes after it.
+ * The messages passed on keep their text, formatting, and attachments. A
+ * thread's first message also gets a note saying where replies go, at its
+ * top (see FIRST_NOTE_AT_TOP, and firstNote and rebuildEntity in
+ * thread_rules.gs). The note goes inside the message's own text.
  *
  * Setup: see README.md in this folder.
  */
@@ -55,6 +54,9 @@ const DEFAULT_ALIASES = [
   { alias: 'thread-testing', audience: 'testing', starters: ['testing'] },
   { alias: 'thread-tech', audience: 'technology-circle', starters: ['technology-circle'] },
 ];
+// Where a thread's first message has its note (see firstNote): at the top,
+// while threads are new to people, or (false) at the very end.
+const FIRST_NOTE_AT_TOP = true;
 // The Gmail label put on each message handled.
 const LABEL_NAME = 'Threads';
 // The sheet's tabs.
@@ -298,6 +300,7 @@ function handleNewThread(msg, alias, from, ctx) {
   const sentId = passOnMessage(msg, {
     from, alias, to: threadAddress, bcc: [alias.audience], replyTo: threadAddress, subject,
     references: messageIdList(original), note: firstNote(),
+    atTop: FIRST_NOTE_AT_TOP,
   }, ctx);
   const thread = {
     code, alias: alias.address, subject, started: ctx.now, initiator: from.email, people,
@@ -477,9 +480,9 @@ function partData(messageId, part) {
 }
 
 /**
- * Sends a message on, with a note after its own text (at the top if
- * opts.atTop), from the
- * alias with the sender's name; returns the Message-ID it went with.
+ * Sends a message on, with a note at the end of its text (at the top if
+ * opts.atTop), from the alias with the sender's name; returns the
+ * Message-ID it went with.
  * opts: { from, alias, to, bcc, replyTo, subject, inReplyTo, references,
  * note, atTop }.
  */
@@ -501,7 +504,7 @@ function passOnMessage(msg, opts, ctx) {
   let parts = 0;
   const boundary = () => `=_thread_${tag}_${parts++}`;
   const bytes = buildMessage({
-    headers, note: opts.note,
+    headers, note: opts.note, atTop: opts.atTop,
     entity: rebuildEntity(msg.payload, part => partData(msg.id, part), opts.note, boundary,
       opts.atTop),
     boundary: boundary(),

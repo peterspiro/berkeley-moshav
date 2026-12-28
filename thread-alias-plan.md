@@ -112,12 +112,17 @@ isn't a reply to a thread, the script:
      programs that group by subject alone, and to find a reply's thread as
      a last resort; it was dropped as clutter. Gmail keeps threads apart by
      their In-Reply-To and References, which the script sets.)
-   - A note after the message, in its own text so a list's footer comes
-     after it: "[Replies go only to the sender and others who reply. Reply
-     "follow" to get them without posting.]"
-     It goes at the very end, after anything the message quotes or
-     forwards. (It was first above the message, and named the sender and
-     the others in the thread from the start. Then it went after the
+   - A note at the top of the message, in its own text: "[This is a
+     "thread" message: it went to the whole list, but replies go only to
+     the sender and others who reply. To get the replies without posting,
+     reply with just the word "follow".]"
+     It's at the top, and says more than it needs to, while threads are
+     new to people; the cost is that inbox previews show it instead of the
+     message. Once they're familiar, it can go back to the very end, after
+     anything the message quotes or forwards (`FIRST_NOTE_AT_TOP`), where
+     it was, in a shorter form, until the community-wide aliases were
+     about to be announced. (It was first above the message, and named the
+     sender and the others in the thread from the start. Then it went after the
      sender's own text and before any quote, but a forwarded message
      counts as a quote in Gmail, so a forward with nothing typed above it
      got the note at the top.)

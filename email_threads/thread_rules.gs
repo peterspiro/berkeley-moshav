@@ -8,10 +8,11 @@
  *   - finding a message's thread: by the code in the address, by its
  *     In-Reply-To and References;
  *   - deciding who's in a thread and who gets a reply;
- *   - writing the emails: the line put above each message passed on, the
+ *   - writing the emails: the note on a thread's first message, the
  *     summary for someone joining, and the notes back to a sender; and
  *     building a message to send, with the original's text and formatting
- *     (with the note about the thread after it) and its attachments.
+ *     (with the note about the thread at its top or end) and its
+ *     attachments.
  *
  * Bytes are arrays of numbers; signed ones (as Apps Script's Utilities give
  * them) are read as unsigned, and what's built is unsigned.
@@ -140,8 +141,9 @@ function base64Encode(bytes, lineLength, urlSafe) {
  *             { headers: [[name, value]] (its Content-* headers), body: bytes,
  *             hasNote }. With hasNote (see rebuildEntity), the note is
  *             already in it, and it's the message's body as it is;
- *             otherwise the note is a text part of its own, after it, in a
- *             multipart/mixed message
+ *             otherwise the note is a text part of its own, after it (or
+ *             before it, if atTop), in a multipart/mixed message
+ *   atTop     whether the note goes before the entity
  *   boundary  the multipart boundary, for an entity without the note
  * Without an entity, the message is the note alone, as text/plain.
  */
@@ -175,10 +177,10 @@ function buildMessage(opts) {
     .trim().toLowerCase();
   head.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
   if (encoding === '8bit' || encoding === 'binary') head.push(`Content-Transfer-Encoding: ${encoding}`);
-  const before = [...head, '', `--${boundary}`,
+  const notePart = [`--${boundary}`, ...textHeaders, '', noteBody];
+  const before = [...head, '', ...(opts.atTop ? notePart : []), `--${boundary}`,
     ...opts.entity.headers.map(([name, value]) => `${name}: ${value}`), '', ''].join('\r\n');
-  const after = [`\r\n--${boundary}`, ...textHeaders, '', noteBody, `--${boundary}--`, '']
-    .join('\r\n');
+  const after = ['', ...(opts.atTop ? [] : notePart), `--${boundary}--`, ''].join('\r\n');
   const out = utf8Encode(before);
   const body = opts.entity.body;
   for (let i = 0; i < body.length; i++) out.push(body[i] & 0xff);
@@ -296,11 +298,12 @@ function findHeaderEnd(bytes) {
 }
 
 /**
- * The note put after a thread's first message, for its audience.
+ * The note put on a thread's first message, for its audience.
  */
 function firstNote() {
-  return '[Replies go only to the sender and others who reply. Reply "follow" to ' +
-    'get them without posting.]\n';
+  return '[This is a "thread" message: it went to the whole list, but replies go only to ' +
+    'the sender and others who reply. To get the replies without posting, reply with just ' +
+    'the word "follow".]\n';
 }
 
 /**
