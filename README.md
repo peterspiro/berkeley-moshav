@@ -887,6 +887,17 @@ status line as "calendar (members can view, not edit)".
   draft email to the member saying how to sign in. Run again for a member, it skips what's
   done, only updating an existing account's recovery email and phone; it
   stops if the address is someone else's.
+- **`email_google_sign_in.py`** opens a draft email asking the members who
+  have no Google account in Gather to sign in with one (or link one), with
+  their addresses in Bcc. Gather's invitation doesn't say that a member who
+  picks a password instead gets no access to the Shared Drive, and so isn't
+  added to the email lists either; and only the member can link an account.
+  It lists the adults in the directory who haven't left, have an email
+  address outside the Workspace, and have no Google Email; `-m` keeps only
+  names containing it and `-x` leaves them out (both can be repeated). Use
+  `-x` for anyone who's only in the directory and can't sign in, whom
+  the export doesn't tell apart. It sends nothing: the draft opens in your
+  own mail program. `-n` prints the email and who it's for instead.
 - **`maintenance_base.py`** keeps the maintenance tracker's Airtable base in
   step with `maintenance_tracker/base/schema.json`: `diff` shows what the base lacks,
   `apply` creates the missing tables and fields and adds missing options to
