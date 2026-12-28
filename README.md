@@ -108,8 +108,8 @@ forwarding of `admin@`'s mail leaves them out (see "Admin accounts").
 
 A seventh, **`explorers_sync`**, keeps `explorers@` in step with the
 contact list spreadsheet, hourly: it adds the addresses on Explorer and
-Waitlist rows, and takes off those whose row has moved on to another
-status, without emailing them.
+Waitlist rows, and takes off everyone else (those whose row has moved on to
+another status, or who aren't in it), without emailing them.
 
 The repo also keeps, in `archive/`, the one-off scripts that were used to
 migrate the community into Gather (members, households, groups, photos) and
@@ -1172,8 +1172,9 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     contact list by its link (the `CONTACT_LIST_URL` Script Property),
     adds to `explorers@` the addresses on Explorer and Waitlist rows, and
     takes off members whose address the sheet lists only as Renting,
-    Member, or Member & Consultant; anyone the sheet doesn't list, and the
-    group's owners and managers, are left alone. It uses the Directory
+    Member, or Member & Consultant, or doesn't list (so someone added by
+    hand is taken off); the group's owners and managers, groups in it, and
+    addresses with any other Status are left alone. It uses the Directory
     API, which doesn't email the people added or taken off. It emails
     `group-sync-alerts@` what it changed, any Status that isn't one of
     those five, and, instead of making them, more than 10 changes at once.

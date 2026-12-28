@@ -4,10 +4,10 @@
  * Keeps explorers@ in step with the contact list spreadsheet, hourly
  * (syncExplorers), as admin@:
  *   - an address on an Explorer or Waitlist row is added to the group;
- *   - a member whose address the sheet lists only with another expected
- *     status (Renting, Member, Member & Consultant) is taken off: they've
- *     moved on. Anyone the sheet doesn't list is left alone, as are the
- *     group's owners and managers.
+ *   - a member whose address isn't on such a row is taken off: the sheet
+ *     lists it only with another expected status (Renting, Member, Member
+ *     & Consultant), or doesn't list it. The group's owners and managers,
+ *     groups in it, and addresses with an unexpected Status are left alone.
  * People added or taken off aren't emailed: the Directory API doesn't
  * notify them.
  *

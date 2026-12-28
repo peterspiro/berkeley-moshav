@@ -11,7 +11,8 @@
 // Statuses whose addresses belong on explorers@.
 const SYNC_STATUSES = ['Explorer', 'Waitlist'];
 // The other statuses expected: an address with one of these (and no
-// status above) is taken off explorers@. Any other status is reported.
+// status above) is taken off explorers@, as is one the sheet doesn't list.
+// Any other status is reported, and its addresses left as they are.
 const OTHER_STATUSES = ['Renting', 'Member', 'Member & Consultant'];
 // A run that would make more changes than this makes none, and reports
 // them instead (a sheet emptied or rearranged by mistake, say). The
@@ -30,7 +31,9 @@ const GMAIL_DOMAINS = ['gmail.com', 'googlemail.com'];
  * whose heading contains "email" or "e-mail" (a cell may hold several),
  * and the status in the "Status" column. `row` counts from 1, as the sheet
  * does. A row with addresses and a status that isn't expected (or none)
- * goes in `unexpected`, and its addresses aren't added or taken off.
+ * goes in `unexpected`, and its addresses aren't added or taken off. A
+ * sheet with no addresses at all is an error, since it would otherwise
+ * take everyone off.
  */
 function contactListEntries(rows) {
   const headerIndex = rows.findIndex(r => r.some(isEmailHeading));
@@ -55,6 +58,7 @@ function contactListEntries(rows) {
     }
     addresses.forEach(address => entries.push({ address, status, row }));
   });
+  if (!entries.length && !unexpected.length) return { error: 'no addresses in it' };
   return { entries, unexpected };
 }
 
@@ -140,31 +144,27 @@ function parseCsv(text) {
  * What to change on explorers@: { add: [address], remove: [address] }.
  * `members` are the group's members as the Directory API lists them
  * ({ email, role, type }). An address on an Explorer or Waitlist row is
- * added if it isn't a member. A member is taken off only if the sheet has
- * its address, with none but the other expected statuses (it was an
- * Explorer or on the Waitlist, and has moved on), and only if it's an
- * ordinary member: owners, managers, and groups are never taken off, nor
- * is anyone the sheet doesn't list, or lists with an unexpected status.
+ * added if it isn't a member. A member whose address isn't on such a row
+ * is taken off, whether the sheet lists it with another expected status or
+ * doesn't list it at all, but only if it's an ordinary member: owners,
+ * managers, and groups are never taken off, nor is anyone the sheet lists
+ * with an unexpected status.
  */
 function planSync(contactList, members) {
   const wanted = new Map();
-  const moved = new Set();
-  contactList.entries.forEach(e => {
+  contactList.entries.filter(e => SYNC_STATUSES.includes(e.status)).forEach(e => {
     const key = normalizeEmail(e.address);
-    if (SYNC_STATUSES.includes(e.status)) {
-      if (!wanted.has(key)) wanted.set(key, e.address);
-    } else {
-      moved.add(key);
-    }
+    if (!wanted.has(key)) wanted.set(key, e.address);
   });
-  contactList.unexpected.forEach(u => u.addresses.forEach(a => moved.delete(normalizeEmail(a))));
+  const unclear = new Set();
+  contactList.unexpected.forEach(u => u.addresses.forEach(a => unclear.add(normalizeEmail(a))));
   const memberKeys = new Set(members.map(m => normalizeEmail(m.email)));
   const add = [...wanted].filter(([key]) => !memberKeys.has(key)).map(([, address]) => address);
   const remove = members
-    .filter(m => (m.role || 'MEMBER') === 'MEMBER' && (m.type || 'USER') === 'USER')
+    .filter(m => m.email && (m.role || 'MEMBER') === 'MEMBER' && (m.type || 'USER') === 'USER')
     .filter(m => {
       const key = normalizeEmail(m.email);
-      return moved.has(key) && !wanted.has(key);
+      return !wanted.has(key) && !unclear.has(key);
     })
     .map(m => m.email);
   return { add, remove };
@@ -195,7 +195,8 @@ function syncReport(result) {
   if (remove.length) {
     lines.push(changed ? `Removed from ${group}:` : `Would remove from ${group}:`);
     remove.forEach(a => lines.push(`  - ${a}`));
-    lines.push('');
+    lines.push('', `(Not on a row of the contact list with Status ${SYNC_STATUSES.join(' or ')}. ` +
+      'To keep someone on the group, give them such a row.)', '');
   }
   if (failures.length) {
     lines.push('Failed:');
