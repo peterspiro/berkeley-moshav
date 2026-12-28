@@ -693,14 +693,14 @@ function referencesFor(ids) {
 }
 
 /**
- * The note telling the admins that a message to an alias is in Spam. info:
- * { from, email, subject, alias, mailbox, isReply }, from as "Name <email>",
- * mailbox the account whose Spam it's in.
+ * The note telling the admins that a reply to a thread is in Spam. info:
+ * { from, email, subject, alias, mailbox }, from as "Name <email>", mailbox
+ * the account whose Spam it's in.
  */
 function spamNotice(info) {
-  const where = info.isReply ? 'to the others in its thread' : 'to the list';
-  return `Gmail marked a message to ${info.alias} as spam, so it hasn't been passed on ` +
-    `${where}. Its sender hasn't been told.\n\n` +
+  return `Gmail marked a reply to a thread on ${info.alias} as spam. Its sender isn't a ` +
+    'member, so it hasn\'t been passed on to the others in the thread. The sender hasn\'t ' +
+    'been told.\n\n' +
     `From: ${info.from}\nSubject: ${info.subject || '(no subject)'}\n\n` +
     `To see it, sign in to Gmail as ${info.mailbox} and search for: ` +
     `in:spam from:${info.email}\n\n` +

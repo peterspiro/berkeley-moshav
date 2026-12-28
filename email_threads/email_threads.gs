@@ -26,9 +26,11 @@
  * alone. Each message handled is labelled "Threads" and taken out of the
  * inbox; other mail to admin@ isn't touched.
  *
- * A message to an alias that Gmail put in Spam isn't passed on, but if it
- * looks genuine (see reportSpam), admin-forwarding@ is told, once. When
- * someone marks it "Not spam", it's handled as if it had just arrived.
+ * A message to an alias that Gmail put in Spam is handled like any other if
+ * it's from someone who may start a thread there and it passed DMARC, so its
+ * From isn't forged. Otherwise it isn't passed on, but if it's a reply to a
+ * thread (see reportSpam), admin-forwarding@ is told, once. When someone
+ * marks one "Not spam", it's handled as if it had just arrived.
  *
  * The messages passed on keep their text, formatting, and attachments. A
  * thread's first message also gets a note saying where replies go, at its
@@ -230,7 +232,8 @@ function groupMembers(address, ctx) {
 /**
  * Handles one message: leaves it alone if it isn't to an alias; otherwise
  * starts a thread or passes on a reply (or sends it to the admins), and
- * labels it. One in Spam is only reported (see reportSpam).
+ * labels it. One in Spam that isn't from a verified member is at most
+ * reported (see reportSpam).
  */
 function handleMessage(id, ctx) {
   const meta = Gmail.Users.Messages.get('me', id, {
@@ -243,12 +246,12 @@ function handleMessage(id, ctx) {
   }
   const metaHeaders = ((meta.payload || {}).headers || []).map(h => [h.name, h.value]);
   if (!aliasRecipient(metaHeaders, ctx.aliases)) return;
-  if (labels.includes('SPAM')) {
-    reportSpam(id, labels, ctx);
-    return;
-  }
 
   const msg = readMessage(id);
+  if (labels.includes('SPAM') && !isVerifiedMember(msg, ctx)) {
+    reportSpam(msg, labels, ctx);
+    return;
+  }
   try {
     const read = senderAndThread(msg, ctx);
     if (!read) return;
@@ -437,6 +440,16 @@ function isExcludedAddress(email, ctx) {
 }
 
 /**
+ * Whether a message to an alias is surely from someone who may start a
+ * thread on it: it passed DMARC, so its From isn't forged. Gmail putting it
+ * in Spam then doesn't matter.
+ */
+function isVerifiedMember(msg, ctx) {
+  const read = senderAndThread(msg, ctx);
+  return !!read && passesDmarc(msg.headers) && canStart(read.from.email, read.match.alias, ctx);
+}
+
+/**
  * The ID of the label with this name, made if it's missing.
  */
 function labelId(name) {
@@ -449,10 +462,10 @@ function labelId(name) {
 }
 
 /**
- * Labels a message "Threads" and takes it out of the inbox.
+ * Labels a message "Threads" and takes it out of the inbox, and of Spam.
  */
 function markHandled(id, ctx) {
-  Gmail.Users.Messages.modify({ addLabelIds: [ctx.labelId], removeLabelIds: ['INBOX'] },
+  Gmail.Users.Messages.modify({ addLabelIds: [ctx.labelId], removeLabelIds: ['INBOX', 'SPAM'] },
     'me', id);
 }
 
@@ -579,38 +592,36 @@ function readMessage(id) {
 }
 
 /**
- * Tells the admins, once, about a message to an alias that Gmail put in
- * Spam, if it looks genuine: it passed DMARC (so its From isn't forged),
- * and it's a reply to a thread or from someone who may start one. Any other
- * is left in Spam, with a line in the log. The message itself isn't passed
- * on; taking it out of Spam brings it back to handleMessage (see
- * candidateMessageIds).
+ * Tells the admins, once, about a message in Spam that isn't from a
+ * verified member (see isVerifiedMember) but may be genuine: a reply to a
+ * thread that passed DMARC. Any other is left in Spam, with a line in the
+ * log. The message itself isn't passed on; taking it out of Spam brings it
+ * back to handleMessage (see candidateMessageIds).
  */
-function reportSpam(id, labels, ctx) {
+function reportSpam(msg, labels, ctx) {
   const spamLabelId = labelId(SPAM_LABEL_NAME);
   if (labels.includes(spamLabelId)) return;
-  const msg = readMessage(id);
   const read = senderAndThread(msg, ctx);
   if (!read) return;
   const { match, from, thread } = read;
-  if (!thread && (match.code || !canStart(from.email, match.alias, ctx))) {
-    console.log(`Message ${id}, in Spam: not a reply or from a member, so not reported`);
+  if (!passesDmarc(msg.headers)) {
+    console.log(`Message ${msg.id}, in Spam: didn't pass DMARC, so not reported`);
     return;
   }
-  if (!passesDmarc(msg.headers)) {
-    console.log(`Message ${id}, in Spam: didn't pass DMARC, so not reported`);
+  if (!thread) {
+    console.log(`Message ${msg.id}, in Spam: not from a member or in a thread, so not reported`);
     return;
   }
   sendText({
     to: ADMIN_FORWARDING, from: { name: 'Email threads', email: ctx.me },
-    subject: `A message to ${match.alias.local}@ was marked as spam`,
+    subject: `A reply to ${match.alias.local}@ was marked as spam`,
     text: spamNotice({
       from: formatPerson(from), email: from.email, subject: msg.subject,
-      alias: match.alias.address, mailbox: ctx.me, isReply: !!thread,
+      alias: match.alias.address, mailbox: ctx.me,
     }),
   });
-  Gmail.Users.Messages.modify({ addLabelIds: [spamLabelId] }, 'me', id);
-  console.log(`Message ${id}, in Spam: told the admins`);
+  Gmail.Users.Messages.modify({ addLabelIds: [spamLabelId] }, 'me', msg.id);
+  console.log(`Message ${msg.id}, in Spam: told the admins`);
 }
 
 /**

@@ -375,36 +375,34 @@ def verified(result="pass"):
 
 
 class TestSpam:
-    def test_members_message_is_reported_once_not_passed_on(self):
+    def test_verified_members_message_is_passed_on_once(self):
         box = Box()
         box.deliver(mail(f"Dana Smith <{DANA}>", THREAD, **verified()), spam=True)
-        (notice,) = box.run("processMail")
-        assert str(notice["To"]) == FORWARDING and notice["Bcc"] is None
-        text = body_text(notice)
-        assert DANA in text and "Ride to the airport?" in text and "Report not spam" in text
-        assert "Anyone going Friday?" not in text
-        assert box.threads() == []
-        assert "SPAM" in box.labels("in1") and "Label_1" not in box.labels("in1")
-        box.mailbox[0]["new"] = True  # Looked at again, after an unfinished run.
-        assert box.run("processMail") == []
-
-    def test_not_spam_passes_it_on_once(self):
-        box = Box()
-        box.deliver(mail(f"Dana Smith <{DANA}>", THREAD, **verified()), spam=True)
-        box.run("processMail")
-        box.not_spam("in1")
         (first,) = box.run("processMail")
         assert str(first["Bcc"]) == ALL and "Anyone going Friday?" in body_text(first)
-        assert len(box.threads()) == 1 and "Label_1" in box.labels("in1")
-        box.not_spam("in1")  # Marked as spam and back again.
+        assert len(box.threads()) == 1
+        assert box.labels("in1") == ["UNREAD", "Label_1"]  # Out of Spam.
+        box.not_spam("in1")  # Gmail's history lists it as taken out of Spam.
         assert box.run("processMail") == []
 
-    def test_not_spam_before_the_first_run_is_passed_on_without_a_notice(self):
+    def test_verified_members_reply_is_passed_on(self):
         box = Box()
-        box.deliver(mail(f"Dana <{DANA}>", THREAD, **verified()), spam=True)
-        box.not_spam("in1")
-        (first,) = box.run("processMail")
-        assert str(first["Bcc"]) == ALL
+        _, code = start(box)
+        box.deliver(mail(f"Sam <{SAM}>", f"thread+{code}@{DOMAIN}", body="Me too", **verified()),
+                    spam=True)
+        passed, summary = box.run("processMail")
+        assert str(passed["Bcc"]) == DANA and str(summary["To"]) == SAM
+
+    def test_member_only_of_another_aliass_group_is_not_passed_on(self):
+        box = Box()
+        box.deliver(mail(f"Alex <{ALEX}>", f"thread-testing@{DOMAIN}", **verified()), spam=True)
+        assert box.run("processMail") == []
+
+    def test_unknown_code_from_a_member_goes_to_the_admins(self):
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", f"thread+zzzz@{DOMAIN}", **verified()), spam=True)
+        (sent,) = box.run("processMail")
+        assert str(sent["To"]) == FORWARDING and "no thread has that code" in body_text(sent)
 
     def test_not_spam_works_for_one_that_wasnt_reported(self):
         box = Box()
@@ -416,7 +414,7 @@ class TestSpam:
 
     def test_deleted_from_spam_is_not_passed_on(self):
         box = Box()
-        box.deliver(mail(f"Dana <{DANA}>", THREAD, **verified()), spam=True)
+        box.deliver(mail(f"Dana <{DANA}>", THREAD), spam=True)
         box.run("processMail")
         box.not_spam("in1")
         box.mailbox[0]["labels"] = ["TRASH"]
@@ -432,20 +430,25 @@ class TestSpam:
     def test_other_spam_stays_quiet(self):
         box = Box()
         box.deliver(mail(f"Eve <{EVE}>", THREAD, **verified()), spam=True)
-        box.deliver(mail(f"Dana <{DANA}>", f"thread+zzzz@{DOMAIN}", **verified()), spam=True)
+        box.deliver(mail(f"Eve <{EVE}>", f"thread+zzzz@{DOMAIN}", **verified()), spam=True)
         box.deliver(mail(f"Dana <{DANA}>", f"admin@{DOMAIN}", **verified()), spam=True)
         box.deliver(mail(f"Dana <{DANA}>", THREAD, Auto_Submitted="auto-replied", **verified()),
                     spam=True)
         assert box.run("processMail") == []
 
-    def test_reply_from_a_nonmember_is_reported_then_passed_on(self):
+    def test_reply_from_a_nonmember_is_reported_once_then_passed_on(self):
         box = Box()
         _, code = start(box)
         box.deliver(mail(f"Eve <{EVE}>", f"thread+{code}@{DOMAIN}", body="Me too", **verified()),
                     spam=True)
         (notice,) = box.run("processMail")
-        assert str(notice["To"]) == FORWARDING and "others in its thread" in body_text(notice)
+        assert str(notice["To"]) == FORWARDING and notice["Bcc"] is None
+        text = body_text(notice)
+        assert EVE in text and "Report not spam" in text and "Me too" not in text
         assert EVE not in box.threads()[0][5]
+        assert "SPAM" in box.labels("in2") and "Label_1" not in box.labels("in2")
+        next(m for m in box.mailbox if m["id"] == "in2")["new"] = True  # Looked at again.
+        assert box.run("processMail") == []
         box.not_spam("in2")
         passed, summary = box.run("processMail")
         assert str(passed["Bcc"]) == DANA and str(summary["To"]) == EVE
@@ -454,8 +457,8 @@ class TestSpam:
         box = Box()
         box.run()
         box.deliver(mail(f"Dana <{DANA}>", THREAD, **verified()), spam=True)
-        (notice,) = box.run("processMail", history_expired=True)
-        assert str(notice["To"]) == FORWARDING
+        (first,) = box.run("processMail", history_expired=True)
+        assert str(first["Bcc"]) == ALL
         assert box.run("processMail", history_expired=True) == []
 
     def test_losing_another_label_doesnt_matter(self):
