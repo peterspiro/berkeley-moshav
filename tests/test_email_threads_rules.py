@@ -357,3 +357,23 @@ class TestBuildMessage:
         encoded = js("base64Encode(d, 0, true)", d=data)
         assert base64.urlsafe_b64decode(encoded) == bytes(data)
         assert js("base64Decode(s)", s=encoded.rstrip("=")) == data
+
+
+class TestPassesDmarc:
+    def passes(self, text):
+        return js("passesDmarc(parseHeaders(t))", t=text)
+
+    def test_pass(self):
+        assert self.passes("Authentication-Results: mx.google.com;\r\n dkim=pass header.i=@a.example;"
+                           "\r\n dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=a.example")
+
+    def test_fail_or_missing(self):
+        assert not self.passes("Authentication-Results: mx.google.com; spf=pass; dmarc=fail")
+        assert not self.passes("Authentication-Results: mx.google.com; spf=pass")
+        assert not self.passes("Subject: dmarc=pass")
+
+    def test_senders_own_claims_dont_count(self):
+        assert not self.passes("Authentication-Results: mail.example; dmarc=pass")
+        assert not self.passes("Authentication-Results: mx.google.com; dmarc=fail\r\n"
+                               "Authentication-Results: mx.google.com; dmarc=pass")
+        assert not self.passes("Authentication-Results: mx.google.com; spf=fail (x; dmarc=pass )")

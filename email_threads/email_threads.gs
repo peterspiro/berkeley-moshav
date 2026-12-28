@@ -22,8 +22,15 @@
  *      messages so far. A reply of just "stop" leaves the thread. A reply
  *      to a thread quiet for 90 days gets a note that it's closed.
  * Automatic replies and bounces, the script's own messages coming back
- * from a list, and posts to a list an alias is a member of, are left alone. Each message handled is labelled "Threads"
- * and taken out of the inbox; other mail to admin@ isn't touched.
+ * from a list, and posts to a list an alias is a member of, are left
+ * alone. Each message handled is labelled "Threads" and taken out of the
+ * inbox; other mail to admin@ isn't touched.
+ *
+ * A message to an alias that Gmail put in Spam is handled like any other if
+ * it's from someone who may start a thread there and it passed DMARC, so its
+ * From isn't forged. Otherwise it isn't passed on, but if it's a reply to a
+ * thread (see reportSpam), admin-forwarding@ is told, once. When someone
+ * marks one "Not spam", it's handled as if it had just arrived.
  *
  * The messages passed on keep their text, formatting, and attachments. A
  * thread's first message also gets a note saying where replies go, at its
@@ -59,6 +66,8 @@ const DEFAULT_ALIASES = [
 const FIRST_NOTE_AT_TOP = true;
 // The Gmail label put on each message handled.
 const LABEL_NAME = 'Threads';
+// The Gmail label put on each message in Spam the admins have been told of.
+const SPAM_LABEL_NAME = 'Spam-notice-sent';
 // The sheet's tabs.
 const THREADS_TAB = 'Threads';
 const MESSAGES_TAB = 'Messages';
@@ -104,10 +113,10 @@ function aliasList() {
 }
 
 /**
- * The IDs of messages that arrived since the last run, from Gmail's history
- * ({ ids, latest }, latest the history ID to start from next time). On the
- * first run, or if the history has expired, the last 7 days' messages not
- * yet labelled.
+ * The IDs of messages that arrived, or were taken out of Spam, since the
+ * last run, from Gmail's history ({ ids, latest }, latest the history ID to
+ * start from next time). On the first run, or if the history has expired,
+ * the last 7 days' messages not yet labelled, those in Spam included.
  */
 function candidateMessageIds() {
   const start = PropertiesService.getScriptProperties().getProperty(PROP_HISTORY_ID);
@@ -118,11 +127,14 @@ function candidateMessageIds() {
       let token;
       do {
         const page = Gmail.Users.History.list('me', {
-          startHistoryId: start, historyTypes: ['messageAdded'], pageToken: token,
-          maxResults: 500,
+          startHistoryId: start, historyTypes: ['messageAdded', 'labelRemoved'],
+          pageToken: token, maxResults: 500,
         });
         for (const record of page.history || []) {
           for (const added of record.messagesAdded || []) ids.add(added.message.id);
+          for (const removed of record.labelsRemoved || []) {
+            if ((removed.labelIds || []).includes('SPAM')) ids.add(removed.message.id);
+          }
         }
         latest = page.historyId || latest;
         token = page.nextPageToken;
@@ -136,8 +148,8 @@ function candidateMessageIds() {
   let token;
   do {
     const page = Gmail.Users.Messages.list('me', {
-      q: `newer_than:7d -label:${LABEL_NAME} -in:sent -in:drafts`, pageToken: token,
-      maxResults: 500,
+      q: `newer_than:7d -label:${LABEL_NAME} -in:sent -in:drafts -in:trash`,
+      includeSpamTrash: true, pageToken: token, maxResults: 500,
     });
     for (const m of page.messages || []) ids.add(m.id);
     token = page.nextPageToken;
@@ -220,7 +232,8 @@ function groupMembers(address, ctx) {
 /**
  * Handles one message: leaves it alone if it isn't to an alias; otherwise
  * starts a thread or passes on a reply (or sends it to the admins), and
- * labels it.
+ * labels it. One in Spam that isn't from a verified member is at most
+ * reported (see reportSpam).
  */
 function handleMessage(id, ctx) {
   const meta = Gmail.Users.Messages.get('me', id, {
@@ -228,32 +241,21 @@ function handleMessage(id, ctx) {
   });
   const labels = meta.labelIds || [];
   if (labels.includes(ctx.labelId) ||
-      ['SENT', 'DRAFT', 'SPAM', 'TRASH', 'CHAT'].some(l => labels.includes(l))) {
+      ['SENT', 'DRAFT', 'TRASH', 'CHAT'].some(l => labels.includes(l))) {
     return;
   }
   const metaHeaders = ((meta.payload || {}).headers || []).map(h => [h.name, h.value]);
   if (!aliasRecipient(metaHeaders, ctx.aliases)) return;
 
   const msg = readMessage(id);
+  if (labels.includes('SPAM') && !isVerifiedMember(msg, ctx)) {
+    reportSpam(msg, labels, ctx);
+    return;
+  }
   try {
-    const match = aliasRecipient(msg.headers, ctx.aliases);
-    const from = addressList(msg.headers, ['From'])[0];
-    if (!match || !from || isAutomatic(msg.headers)) return;
-    if (isOwnMessageId(headerValue(msg.headers, 'Message-ID'), DOMAIN) ||
-        aliasMatch(from.email, ctx.aliases) || from.email === ctx.me ||
-        isExcludedAddress(from.email, ctx)) {
-      return;  // One of its own messages, back from a list.
-    }
-    // Delivered by a mailing list, to an alias that's a member of it: a
-    // post to the list, not a message to the alias. Threads are started
-    // and replied to by writing to an alias directly.
-    if (headerValue(msg.headers, 'List-Id')) return;
-    const found = {
-      code: match.code,
-      references: [...messageIdList(headerValue(msg.headers, 'In-Reply-To')),
-        ...messageIdList(headerValue(msg.headers, 'References'))],
-    };
-    const thread = threadForMessage(ctx.threads, found, match.alias.address);
+    const read = senderAndThread(msg, ctx);
+    if (!read) return;
+    const { match, from, thread } = read;
     if (thread) {
       handleReply(msg, match.alias, thread, from, ctx);
     } else if (match.code) {
@@ -405,7 +407,7 @@ function installTriggers() {
   if (!props.getProperty(PROP_HISTORY_ID)) {
     props.setProperty(PROP_HISTORY_ID, String(Gmail.Users.getProfile('me').historyId));
   }
-  labelId();
+  labelId(LABEL_NAME);
   for (const trigger of ScriptApp.getProjectTriggers()) {
     if (trigger.getHandlerFunction() === 'processMail') ScriptApp.deleteTrigger(trigger);
   }
@@ -438,22 +440,32 @@ function isExcludedAddress(email, ctx) {
 }
 
 /**
- * The ID of the "Threads" label, made if it's missing.
+ * Whether a message to an alias is surely from someone who may start a
+ * thread on it: it passed DMARC, so its From isn't forged. Gmail putting it
+ * in Spam then doesn't matter.
  */
-function labelId() {
+function isVerifiedMember(msg, ctx) {
+  const read = senderAndThread(msg, ctx);
+  return !!read && passesDmarc(msg.headers) && canStart(read.from.email, read.match.alias, ctx);
+}
+
+/**
+ * The ID of the label with this name, made if it's missing.
+ */
+function labelId(name) {
   const labels = Gmail.Users.Labels.list('me').labels || [];
-  const found = labels.find(l => l.name === LABEL_NAME);
+  const found = labels.find(l => l.name === name);
   if (found) return found.id;
   return Gmail.Users.Labels.create({
-    name: LABEL_NAME, labelListVisibility: 'labelShow', messageListVisibility: 'show',
+    name, labelListVisibility: 'labelShow', messageListVisibility: 'show',
   }, 'me').id;
 }
 
 /**
- * Labels a message "Threads" and takes it out of the inbox.
+ * Labels a message "Threads" and takes it out of the inbox, and of Spam.
  */
 function markHandled(id, ctx) {
-  Gmail.Users.Messages.modify({ addLabelIds: [ctx.labelId], removeLabelIds: ['INBOX'] },
+  Gmail.Users.Messages.modify({ addLabelIds: [ctx.labelId], removeLabelIds: ['INBOX', 'SPAM'] },
     'me', id);
 }
 
@@ -527,7 +539,7 @@ function processMail() {
       now: new Date(),
       me: Session.getEffectiveUser().getEmail().toLowerCase(),
       aliases: aliasList(),
-      labelId: labelId(),
+      labelId: labelId(LABEL_NAME),
       sheetId,
       threads: rows.map(threadFromRow),
       rowOf: new Map(rows.map((row, i) => [String(row[0]), i + 2])),
@@ -580,6 +592,39 @@ function readMessage(id) {
 }
 
 /**
+ * Tells the admins, once, about a message in Spam that isn't from a
+ * verified member (see isVerifiedMember) but may be genuine: a reply to a
+ * thread that passed DMARC. Any other is left in Spam, with a line in the
+ * log. The message itself isn't passed on; taking it out of Spam brings it
+ * back to handleMessage (see candidateMessageIds).
+ */
+function reportSpam(msg, labels, ctx) {
+  const spamLabelId = labelId(SPAM_LABEL_NAME);
+  if (labels.includes(spamLabelId)) return;
+  const read = senderAndThread(msg, ctx);
+  if (!read) return;
+  const { match, from, thread } = read;
+  if (!passesDmarc(msg.headers)) {
+    console.log(`Message ${msg.id}, in Spam: didn't pass DMARC, so not reported`);
+    return;
+  }
+  if (!thread) {
+    console.log(`Message ${msg.id}, in Spam: not from a member or in a thread, so not reported`);
+    return;
+  }
+  sendText({
+    to: ADMIN_FORWARDING, from: { name: 'Email threads', email: ctx.me },
+    subject: `A reply to ${match.alias.local}@ was marked as spam`,
+    text: spamNotice({
+      from: formatPerson(from), email: from.email, subject: msg.subject,
+      alias: match.alias.address, mailbox: ctx.me,
+    }),
+  });
+  Gmail.Users.Messages.modify({ addLabelIds: [spamLabelId] }, 'me', msg.id);
+  console.log(`Message ${msg.id}, in Spam: told the admins`);
+}
+
+/**
  * Writes a thread's row in the sheet, adding it if it's new.
  */
 function saveThread(thread, ctx) {
@@ -607,6 +652,33 @@ function sendBytes(bytes, messageId) {
   } catch (e) {
     return messageId;
   }
+}
+
+/**
+ * Who a message to an alias is from and the thread it belongs to:
+ * { match: { alias, code }, from, thread }, thread null if none is found;
+ * or null for a message to leave alone (automatic, one of the script's own,
+ * or a post to a list).
+ */
+function senderAndThread(msg, ctx) {
+  const match = aliasRecipient(msg.headers, ctx.aliases);
+  const from = addressList(msg.headers, ['From'])[0];
+  if (!match || !from || isAutomatic(msg.headers)) return null;
+  if (isOwnMessageId(headerValue(msg.headers, 'Message-ID'), DOMAIN) ||
+      aliasMatch(from.email, ctx.aliases) || from.email === ctx.me ||
+      isExcludedAddress(from.email, ctx)) {
+    return null;  // One of its own messages, back from a list.
+  }
+  // Delivered by a mailing list, to an alias that's a member of it: a
+  // post to the list, not a message to the alias. Threads are started
+  // and replied to by writing to an alias directly.
+  if (headerValue(msg.headers, 'List-Id')) return null;
+  const found = {
+    code: match.code,
+    references: [...messageIdList(headerValue(msg.headers, 'In-Reply-To')),
+      ...messageIdList(headerValue(msg.headers, 'References'))],
+  };
+  return { match, from, thread: threadForMessage(ctx.threads, found, match.alias.address) };
 }
 
 /**
