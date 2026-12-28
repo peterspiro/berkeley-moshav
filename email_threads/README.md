@@ -5,9 +5,10 @@ list while its replies don't. The design, and why, is in
 `../thread-alias-plan.md`.
 
 A member writes to one of the aliases below. The script sends the message
-on to the alias's audience, with a note after it: "[Replies go only to
-the sender and others who reply. Reply "follow" to get them without
-posting.]" Replies come back to the
+on to the alias's audience, with a note above it: "[This is a "thread"
+message: it went to the whole list, but replies go only to the sender and
+others who reply. To get the replies without posting, reply with just the
+word "follow".]" Replies come back to the
 script, which passes each on to the people in the thread: the person who
 started it, the others the first message was addressed to, and everyone
 who's replied. Someone who replies for the first time joins the thread,
@@ -48,11 +49,12 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   no note added), to everyone in the thread except the sender and anyone
   it was already addressed to, from "<sender's name> via <alias>".
 
-  The first message's note goes at the end of the message, after
-  everything in it, including anything it quotes or forwards. It's put
-  inside the message's own text, so a list's footer comes after the note.
-  On a message sent to the admins instead, the note saying why goes at the
-  top.
+  The first message's note goes at the top of the message, inside its own
+  text, while threads are new to people. To move it to the very end (after
+  anything the message quotes or forwards, and before the list's footer),
+  set `FIRST_NOTE_AT_TOP` in `email_threads.gs` to `false` and push. On a
+  message sent to the admins instead, the note saying why always goes at
+  the top.
 - **The script's own emails** (the summary, and the notes about leaving
   or a closed thread) are sent with an HTML version as well as plain
   text, so mail programs flow their paragraphs to the window.
@@ -235,7 +237,7 @@ from members' own accounts, not `admin@`:
 
 1. From a member of `testing@`, write to `thread-testing@`, with another
    address of yours in Cc. Within a minute or two, `testing@` should get
-   it with "[thread]" at the start of the subject and the note after it,
+   it with "[thread]" at the start of the subject and the note above it,
    and the sheet should have its row, with you and the Cc'd address in
    People. The original should be under the Threads label in `admin@`'s
    mail, out of its inbox.

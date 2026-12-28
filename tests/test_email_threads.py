@@ -30,6 +30,10 @@ ALEX = "alex@example.org"
 SAM = "sam@example.org"
 EVE = "eve@example.net"
 NOW = "2026-12-09T18:00:00Z"
+# The note on a thread's first message.
+FIRST_NOTE = ('[This is a "thread" message: it went to the whole list, but replies go only to '
+              'the sender and others who reply. To get the replies without posting, reply with '
+              'just the word "follow".]')
 GROUPS = {ALL: [DANA, ALEX, SAM], f"testing@{DOMAIN}": [DANA], f"technology-circle@{DOMAIN}": [DANA, ALEX]}
 
 
@@ -132,8 +136,7 @@ class TestNewThread:
         assert str(first["Bcc"]) == ALL
         assert str(first["Subject"]) == "[thread] Ride to the airport?"
         text = body_text(first)
-        assert ('[Replies go only to the sender and others who reply. Reply "follow" to '
-                'get them without posting.]') in text
+        assert FIRST_NOTE in text
         assert "Anyone going Friday?" in text
         row = box.threads()[0]
         assert row[1] == THREAD and row[4] == DANA and row[8] == "open"
@@ -141,15 +144,14 @@ class TestNewThread:
         assert box.labels("in1") == ["UNREAD", "Label_1"]
         assert box.props["historyId"] == "600"
 
-    def test_note_is_after_the_message_in_its_text(self):
+    def test_note_is_above_the_message_in_its_text(self):
         # A list adds its footer to the end of the first text part, so the
         # note and the message must be one part, or the footer goes between.
         box = Box()
         first, _ = start(box)
         assert first.get_content_type() == "text/plain"
         text = first.get_content()
-        assert text == ('Anyone going Friday?\n\n[Replies go only to the sender and others who '
-                        'reply. Reply "follow" to get them without posting.]\n')
+        assert text.rstrip("\n") == f"{FIRST_NOTE}\n\nAnyone going Friday?"
 
     def test_html_and_attachment_kept(self):
         box = Box()
@@ -162,10 +164,10 @@ class TestNewThread:
         assert first.get_content_type() == "multipart/mixed"
         body, attachment = first.iter_parts()
         plain, html = body.iter_parts()
-        assert plain.get_content().startswith("Plain version\n\n[Replies go only")
+        assert plain.get_content().startswith(f"{FIRST_NOTE}\n\nPlain version")
         html_text = html.get_content()
-        assert html_text.index("<p>HTML <b>version</b></p>") < html_text.index("Replies go only")
-        assert html_text.index("Replies go only") < html_text.index("</body>")
+        assert html_text.index("<body>") < html_text.index("replies go only")
+        assert html_text.index("replies go only") < html_text.index("<p>HTML <b>version</b></p>")
         assert attachment.get_filename() == "map.pdf"
         assert attachment.get_payload(decode=True) == b"%PDF-1.4 fake"
 

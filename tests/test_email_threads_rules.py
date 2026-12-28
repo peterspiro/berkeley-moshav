@@ -176,8 +176,10 @@ class TestText:
         assert js("taggedSubject('')") == "[thread] (no subject)"
 
     def test_first_note(self):
-        assert js("firstNote()") == ('[Replies go only to the sender and others who reply. '
-                                     'Reply "follow" to get them without posting.]\n')
+        assert js("firstNote()") == (
+            '[This is a "thread" message: it went to the whole list, but replies go only to '
+            'the sender and others who reply. To get the replies without posting, reply with '
+            'just the word "follow".]\n')
 
     def test_stop_note(self):
         assert js("stopNote()") == \
@@ -263,13 +265,13 @@ class TestThreads:
 
 
 class TestBuildMessage:
-    def build(self, entity=None, subject="Hi"):
+    def build(self, entity=None, subject="Hi", at_top=False):
         h = [["From", js("formatAddress(p)", p={"name": "Dana Smith via thread",
                                                 "email": "thread@example.org"})],
              ["To", "thread+k7q3@example.org"], ["Bcc", "all@example.org"],
              ["Subject", js("encodeSubject(s)", s=subject)]]
-        raw = js("buildMessage({headers: h, note: 'Intro ✓', entity: e, boundary: 'BOUND'})",
-                 h=h, e=entity)
+        raw = js("buildMessage({headers: h, note: 'Intro ✓', entity: e, boundary: 'BOUND', "
+                 "atTop: t})", h=h, e=entity, t=at_top)
         return email.message_from_bytes(bytes(raw), policy=policy.default)
 
     def test_text_only_has_an_html_version_that_flows(self):
@@ -300,6 +302,9 @@ class TestBuildMessage:
         assert entity["hasNote"] is False
         msg = self.build(entity)
         image, note = msg.get_payload()
+        assert note.get_content().strip() == "Intro ✓"
+        assert image.get_filename() == "a.png" and image.get_payload(decode=True) == b"hi"
+        note, image = self.build(entity, at_top=True).get_payload()
         assert note.get_content().strip() == "Intro ✓"
         assert image.get_filename() == "a.png" and image.get_payload(decode=True) == b"hi"
 
