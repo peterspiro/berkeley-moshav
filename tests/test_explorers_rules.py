@@ -84,6 +84,9 @@ class TestContactListEntries:
     def test_no_status_column(self):
         assert "Status" in entries("Name,Email\nAlex,alex@example.org\n")["error"]
 
+    def test_no_addresses(self):
+        assert "no addresses" in entries("Name,Email,Status\nAlex,,Explorer\n")["error"]
+
 
 def plan(members, csv_text=SHEET):
     return js("planSync(contactListEntries(parseCsv(t)), m)", t=csv_text, m=members)
@@ -99,19 +102,26 @@ class TestPlanSync:
         got = plan([{"email": "danasmith@gmail.com"}])
         assert "Dana.Smith@gmail.com" not in got["add"]
 
-    def test_removes_only_those_who_moved_on(self):
+    def test_removes_those_who_moved_on_or_are_not_listed(self):
         members = [
             {"email": "sam@example.org", "role": "MEMBER", "type": "USER"},
             {"email": "pat@example.org", "role": "MEMBER", "type": "USER"},
             {"email": "kit@example.org", "role": "MEMBER", "type": "USER"},
+            {"email": "robin@example.org", "role": "MEMBER", "type": "USER"},
             {"email": "added.by.hand@example.org", "role": "MEMBER", "type": "USER"},
         ]
-        assert plan(members)["remove"] == ["sam@example.org", "pat@example.org"]
+        assert plan(members)["remove"] == [
+            "sam@example.org", "pat@example.org", "added.by.hand@example.org"]
+
+    def test_member_without_an_address_is_left_alone(self):
+        assert plan([{"role": "MEMBER", "type": "CUSTOMER"}, {"role": "MEMBER"}])["remove"] == []
 
     def test_never_removes_owners_managers_or_groups(self):
         members = [
             {"email": "sam@example.org", "role": "OWNER", "type": "USER"},
             {"email": "pat@example.org", "role": "MANAGER", "type": "USER"},
+            {"email": "unlisted.owner@example.org", "role": "OWNER", "type": "USER"},
+            {"email": "unlisted.list@example.org", "role": "MEMBER", "type": "GROUP"},
         ]
         assert plan(members)["remove"] == []
         sheet = "Email,Status\nlist@example.org,Member\n"

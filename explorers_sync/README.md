@@ -5,19 +5,32 @@ spreadsheet, hourly, as `admin@`:
 
 - An address on a row whose Status is **Explorer** or **Waitlist** is
   added to `explorers@`.
-- A member of `explorers@` whose address the sheet lists only with one of
-  the other expected statuses (**Renting**, **Member**, **Member &
-  Consultant**) is taken off: they were an Explorer or on the Waitlist,
-  and have moved on.
-- Anyone the sheet doesn't list is left alone (someone added by hand, say),
-  as is anyone on a row with a Status that isn't one of those five, and
-  the group's owners and managers. An address on an Explorer or Waitlist
-  row and on another row is kept.
+- A member of `explorers@` whose address isn't on such a row is taken off:
+  the sheet lists it only with one of the other expected statuses
+  (**Renting**, **Member**, **Member & Consultant**), or doesn't list it at
+  all (their row was deleted, or its address changed).
+- So **someone added to the group by hand is taken off within the hour**:
+  add them to the contact list instead.
+- Left alone are the group's owners and managers, any group that's a member
+  of it, and anyone on a row with a Status that isn't one of those five (or
+  is blank). An address on an Explorer or Waitlist row and on another row
+  is kept.
 
 Addresses are matched as Gmail does (dots and a "+suffix" ignored), as in
 `compare_member_lists.py`. People added or taken off aren't emailed: the
 script uses Google's admin (Directory) API, which doesn't notify them, as
 adding someone on the Groups website can. Check it with the smoke test below.
+
+## When an explorer leaves
+
+**Delete their row from the contact list**: they're taken off
+`explorers@` within the hour. If their row stays, so do they: a blank
+Status, or a new one ("Left", say), is only reported, once, and a row that
+still says Explorer or Waitlist keeps them on the group.
+
+This is why the sync takes off anyone the sheet doesn't list: so that
+people who have left the project don't go on getting its email. That it
+also takes off people added to the group by hand is an accepted cost.
 
 ## Reports
 
@@ -29,7 +42,7 @@ A report goes to `group-sync-alerts@` after a run that:
   sheet emptied or rearranged by mistake, say, could otherwise empty the
   group. If they're right, set the `MAX_CHANGES` Script Property higher,
   run `syncExplorers` once, and delete the property; or make them by hand;
-- couldn't read the contact list (then it changes nothing).
+- couldn't read the contact list, or found no addresses in it (then it changes nothing).
 
 A report that changes nothing is sent once, and again only when it
 changes, not every hour. Nothing is sent when the group is in step.
@@ -103,7 +116,8 @@ When first run, the script asks to:
 3. Change its Status to something else ("Visitor") and run
    `syncExplorers`: the report should list the row. Run it again: no
    second report.
-4. Delete the row.
+4. Change it back to **Explorer** and run `syncExplorers`, then delete the
+   row and run it again: the address should be taken off.
 
 ## Updating later
 
