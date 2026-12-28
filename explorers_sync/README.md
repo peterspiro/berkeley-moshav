@@ -21,6 +21,17 @@ Addresses are matched as Gmail does (dots and a "+suffix" ignored), as in
 script uses Google's admin (Directory) API, which doesn't notify them, as
 adding someone on the Groups website can. Check it with the smoke test below.
 
+## When an explorer leaves
+
+**Delete their row from the contact list**: they're taken off
+`explorers@` within the hour. If their row stays, so do they: a blank
+Status, or a new one ("Left", say), is only reported, once, and a row that
+still says Explorer or Waitlist keeps them on the group.
+
+This is why the sync takes off anyone the sheet doesn't list: so that
+people who have left the project don't go on getting its email. That it
+also takes off people added to the group by hand is an accepted cost.
+
 ## Reports
 
 A report goes to `group-sync-alerts@` after a run that:
