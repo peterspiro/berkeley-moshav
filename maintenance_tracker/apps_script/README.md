@@ -255,12 +255,29 @@ Then in the Apps Script editor:
    "Building Maintenance backup" in `admin@`'s My Drive).
 4. Run `installTriggers` to start the timers, at the pace the plan allows.
 
-To move to the real base, rename the test base's backup folder (see "The
-backup folder"), change `AIRTABLE_TOKEN` and `AIRTABLE_BASE_ID`, and
-delete `SEND_ALL_MAIL_TO` when the circle is ready for members to be
-emailed. Nothing else has to be cleared: the script starts afresh on a
-base it hasn't worked on (see "The script's notes"), and the links come
-from that base's own Links table.
+While there's only a test base, its timers can be slowed to spare calls to
+Airtable: see "Slowing the timers on the test base".
+
+To move to the real base:
+
+1. Rename the test base's backup folder (see "The backup folder").
+2. Change `AIRTABLE_TOKEN` and `AIRTABLE_BASE_ID`, and check that
+   `AIRTABLE_PLAN` is right for the real base's workspace. Nothing else has
+   to be cleared: the script starts afresh on a base it hasn't worked on
+   (see "The script's notes"), and the links come from that base's own
+   Links table.
+3. Run `processRequests` and then `housekeeping` by hand, as above, and
+   check what they did.
+4. **Run `installTriggers`**, even if there are timers already. They may
+   have been slowed or deleted while there was only a test base, and then
+   an emergency alert would come hours late, or not at all. It replaces
+   whatever timers there are with ones at the plan's pace.
+5. Look at the project's Triggers page (the clock icon): there should be
+   two, `processRequests` (every 2 hours on the Free plan, every 10 minutes
+   on Team) and `housekeeping`.
+6. When the circle is ready for members to be emailed, delete
+   `SEND_ALL_MAIL_TO`. Until then, every email goes to that address,
+   urgent alerts included.
 
 ## The script's notes
 
@@ -316,6 +333,20 @@ or not they're due, so that an update can be sent at once.
 
 A request uses more than one record: the script adds a row to Updates for
 each change of status, so allow five to seven records a request.
+
+### Slowing the timers on the test base
+
+While nobody depends on the script, its timers needn't use up the
+workspace's calls. On the project's Triggers page, edit
+`processRequests` to run every 12 hours, and leave `housekeeping` weekly:
+with nothing happening, that's about 175 calls a month. To try something
+without waiting for the timer, run `processRequests` by hand.
+
+`installTriggers` puts the timers back to the plan's pace. Run it before
+anyone sends real requests (it's a step in moving to the real base, under
+"Deploying"): until then, an emergency alert can come up to 12 hours late.
+
+### Moving to the Team plan
 
 **When the workspace moves to the Team plan**, set `AIRTABLE_PLAN` to
 `team` and run `installTriggers` again.
