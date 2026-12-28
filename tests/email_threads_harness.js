@@ -8,8 +8,11 @@
  * new }], groups: { address: [member addresses] } (the Workspace's),
  * sendAs: [addresses], props: {}, sheets: { tab: rows }, now (ISO),
  * run: [function names] }.
- * Messages marked new are the ones Gmail's history lists as just added.
- * Writes { sent: [{ id, raw }], mailbox, props, sheets, logs, errors }.
+ * Messages marked new are the ones Gmail's history lists as just added;
+ * those marked unspammed, as just taken out of Spam; those marked read, as
+ * just losing another label.
+ * labels (made by earlier runs) and historyExpired are optional.
+ * Writes { sent: [{ id, raw }], mailbox, props, sheets, labels, logs, errors }.
  */
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -20,7 +23,7 @@ const groups = input.groups || {};
 const props = Object.assign({}, input.props);
 const sheets = input.sheets || null;
 const sent = [], logs = [], errors = [];
-const labels = [{ id: 'INBOX', name: 'INBOX' }, { id: 'SENT', name: 'SENT' }];
+const labels = [{ id: 'INBOX', name: 'INBOX' }, { id: 'SENT', name: 'SENT' }].concat(input.labels || []);
 let nextId = 0x1000;
 const FakeDate = class extends Date {
   constructor(...args) { if (args.length) super(...args); else super(input.now || Date.now()); }
@@ -49,14 +52,22 @@ const Gmail = {
   Users: {
     getProfile: () => ({ historyId: '500' }),
     History: {
-      list: () => ({
-        history: mailbox.filter(m => m.new).map(m => ({ messagesAdded: [{ message: { id: m.id } }] })),
-        historyId: '600',
-      }),
+      list: (user, opts) => {
+        if (input.historyExpired) throw new Error('Requested entity was not found.');
+        const types = opts.historyTypes;
+        const removed = (key, label) => (types.includes('labelRemoved') ? mailbox.filter(m => m[key])
+          .map(m => ({ labelsRemoved: [{ message: { id: m.id }, labelIds: [label] }] })) : []);
+        return {
+          history: [...mailbox.filter(m => m.new)
+            .map(m => ({ messagesAdded: [{ message: { id: m.id } }] })),
+          ...removed('unspammed', 'SPAM'), ...removed('read', 'UNREAD')],
+          historyId: '600',
+        };
+      },
     },
     Labels: {
       list: () => ({ labels }),
-      create: (label) => { const made = { id: 'Label_1', name: label.name }; labels.push(made); return made; },
+      create: (label) => { const made = { id: `Label_${labels.length - 1}`, name: label.name }; labels.push(made); return made; },
     },
     Messages: {
       get: (user, id, opts) => {
@@ -70,7 +81,8 @@ const Gmail = {
       Attachments: {
         get: (user, id, attachmentId) => ({ data: find(id).attachments[attachmentId] }),
       },
-      list: () => ({ messages: mailbox.filter(m => !(m.labels || []).includes('Label_1'))
+      list: (user, opts) => ({ messages: mailbox.filter(m => !(m.labels || []).includes('Label_1') &&
+        (opts.includeSpamTrash || !(m.labels || []).includes('SPAM')))
         .map(m => ({ id: m.id })) }),
       modify: (change, user, id) => {
         const m = find(id);
@@ -173,4 +185,5 @@ context.ME = `admin@${vm.runInContext('DOMAIN', context)}`;
 for (const name of input.run || []) vm.runInContext(`${name}()`, context);
 
 const sheetsOut = book;
-process.stdout.write(JSON.stringify({ sent, mailbox, props, sheets: sheetsOut, logs, errors }));
+process.stdout.write(JSON.stringify({ sent, mailbox, props, sheets: sheetsOut, labels: labels.slice(2),
+  logs, errors }));

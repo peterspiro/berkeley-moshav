@@ -187,6 +187,15 @@ so they aren't sent it again.
   on the list and so get it twice. A condition on the From header (not
   one of the aliases) in the rule would stop that.
 
+### Messages Gmail marks as spam
+
+A genuine first message once went to `admin@`'s Spam, and nobody knew. The
+script now tells `admin-forwarding@` about such a message, and passes it on
+if an admin marks it "Not spam". A filter that keeps mail to the aliases
+out of Spam would be simpler, but the script goes by the From address, so
+spam forging a member's address could then reach the whole community. For
+the same reason, only a message that passed DMARC is reported.
+
 ### Closing threads
 
 A thread closes 90 days after its last message. (It was 30 days at first,

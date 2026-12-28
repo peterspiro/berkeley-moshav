@@ -595,6 +595,19 @@ function partHeaders(part) {
 }
 
 /**
+ * Whether Google found that a message passed DMARC (its From address isn't
+ * forged), from the Authentication-Results header Google adds on arrival.
+ * Only the first such header counts: a sender can write others, which come
+ * below it.
+ */
+function passesDmarc(headers) {
+  const value = headerValue(headers, 'Authentication-Results') || '';
+  // Without its comments, which can quote text from the message.
+  const [server, ...results] = value.replace(/\([^()]*\)/g, ' ').split(';').map(s => s.trim());
+  return server.toLowerCase() === 'mx.google.com' && results.some(r => /^dmarc=pass\b/i.test(r));
+}
+
+/**
  * A message's plain text, from Gmail's "full" format payload: its first
  * text/plain part that isn't an attachment, or else its first text/html
  * part with the markup taken out; '' if it has neither. A part's data is
@@ -677,6 +690,24 @@ function rebuildEntity(payload, dataOf, note, boundary, atTop) {
 function referencesFor(ids) {
   if (ids.length <= 10) return ids.slice();
   return [ids[0], ...ids.slice(-9)];
+}
+
+/**
+ * The note telling the admins that a message to an alias is in Spam. info:
+ * { from, email, subject, alias, mailbox, isReply }, from as "Name <email>",
+ * mailbox the account whose Spam it's in.
+ */
+function spamNotice(info) {
+  const where = info.isReply ? 'to the others in its thread' : 'to the list';
+  return `Gmail marked a message to ${info.alias} as spam, so it hasn't been passed on ` +
+    `${where}. Its sender hasn't been told.\n\n` +
+    `From: ${info.from}\nSubject: ${info.subject || '(no subject)'}\n\n` +
+    `To see it, sign in to Gmail as ${info.mailbox} and search for: ` +
+    `in:spam from:${info.email}\n\n` +
+    'If it\'s genuine, click "Report not spam". It will then be passed on, within a minute ' +
+    'or two.\n\n' +
+    'If it isn\'t, or its sender has since sent it another way, delete it or leave it where ' +
+    'it is. Gmail deletes spam after 30 days.\n';
 }
 
 /**

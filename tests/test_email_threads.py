@@ -78,28 +78,36 @@ class Box:
         self.mailbox, self.props, self.sheets, self.sent = [], {}, None, []
         self.groups = kw.get("groups", GROUPS)
         self.n = 0
+        self.gmail_labels, self.logs = [], []
 
-    def deliver(self, msg):
+    def deliver(self, msg, spam=False):
         self.n += 1
         raw = base64.urlsafe_b64encode(bytes(msg)).decode().rstrip("=")
         attachments = {}
         payload = gmail_payload(msg, attachments)
-        self.mailbox.append({"id": f"in{self.n}", "raw": raw, "labels": ["INBOX", "UNREAD"],
+        self.mailbox.append({"id": f"in{self.n}", "raw": raw, "labels": ["SPAM" if spam else "INBOX", "UNREAD"],
                              "payload": payload, "attachments": attachments, "new": True})
         return f"in{self.n}"
 
-    def run(self, *functions, now=NOW):
+    def not_spam(self, msg_id):
+        m = next(m for m in self.mailbox if m["id"] == msg_id)
+        m["labels"] = ["INBOX"] + [x for x in m["labels"] if x != "SPAM"]
+        m["unspammed"] = True
+
+    def run(self, *functions, now=NOW, history_expired=False):
         if self.sheets is None:
             functions = ("installTriggers",) + functions
         data = {"mailbox": self.mailbox, "groups": self.groups,
-                "props": self.props, "sheets": self.sheets, "now": now, "run": list(functions)}
+                "props": self.props, "sheets": self.sheets, "now": now, "run": list(functions),
+                "labels": self.gmail_labels, "historyExpired": history_expired}
         result = subprocess.run(["node", str(HARNESS)], input=json.dumps(data),
                                 capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
         out = json.loads(result.stdout)
         assert not out["errors"], out["errors"]
         for m in out["mailbox"]:
-            m["new"] = False
+            m["new"] = m["unspammed"] = m["read"] = False
+        self.gmail_labels, self.logs = out["labels"], out["logs"]
         self.mailbox, self.props, self.sheets = out["mailbox"], out["props"], out["sheets"]
         new = [email.message_from_bytes(base64.urlsafe_b64decode(s["raw"] + "=="),
                                         policy=policy.default) for s in out["sent"]]
@@ -359,6 +367,103 @@ class TestLeftAlone:
         box.deliver(mail(f"Sam <{SAM}>", f"admin@{DOMAIN}"))
         assert box.run("processMail") == []
         assert box.labels("in1") == ["INBOX", "UNREAD"]
+
+
+def verified(result="pass"):
+    return {"Authentication_Results": f"mx.google.com; dkim=pass header.i=@example.org; "
+                                      f"dmarc={result} (p=NONE) header.from=example.org"}
+
+
+class TestSpam:
+    def test_members_message_is_reported_once_not_passed_on(self):
+        box = Box()
+        box.deliver(mail(f"Dana Smith <{DANA}>", THREAD, **verified()), spam=True)
+        (notice,) = box.run("processMail")
+        assert str(notice["To"]) == FORWARDING and notice["Bcc"] is None
+        text = body_text(notice)
+        assert DANA in text and "Ride to the airport?" in text and "Report not spam" in text
+        assert "Anyone going Friday?" not in text
+        assert box.threads() == []
+        assert "SPAM" in box.labels("in1") and "Label_1" not in box.labels("in1")
+        box.mailbox[0]["new"] = True  # Looked at again, after an unfinished run.
+        assert box.run("processMail") == []
+
+    def test_not_spam_passes_it_on_once(self):
+        box = Box()
+        box.deliver(mail(f"Dana Smith <{DANA}>", THREAD, **verified()), spam=True)
+        box.run("processMail")
+        box.not_spam("in1")
+        (first,) = box.run("processMail")
+        assert str(first["Bcc"]) == ALL and "Anyone going Friday?" in body_text(first)
+        assert len(box.threads()) == 1 and "Label_1" in box.labels("in1")
+        box.not_spam("in1")  # Marked as spam and back again.
+        assert box.run("processMail") == []
+
+    def test_not_spam_before_the_first_run_is_passed_on_without_a_notice(self):
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", THREAD, **verified()), spam=True)
+        box.not_spam("in1")
+        (first,) = box.run("processMail")
+        assert str(first["Bcc"]) == ALL
+
+    def test_not_spam_works_for_one_that_wasnt_reported(self):
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", THREAD), spam=True)
+        assert box.run("processMail") == []
+        box.not_spam("in1")
+        (first,) = box.run("processMail")
+        assert str(first["Bcc"]) == ALL
+
+    def test_deleted_from_spam_is_not_passed_on(self):
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", THREAD, **verified()), spam=True)
+        box.run("processMail")
+        box.not_spam("in1")
+        box.mailbox[0]["labels"] = ["TRASH"]
+        assert box.run("processMail") == []
+
+    @pytest.mark.parametrize("extra", [{}, verified("fail")])
+    def test_unverified_sender_is_only_logged(self, extra):
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", THREAD, **extra), spam=True)
+        assert box.run("processMail") == []
+        assert any("didn't pass DMARC" in line for line in box.logs)
+
+    def test_other_spam_stays_quiet(self):
+        box = Box()
+        box.deliver(mail(f"Eve <{EVE}>", THREAD, **verified()), spam=True)
+        box.deliver(mail(f"Dana <{DANA}>", f"thread+zzzz@{DOMAIN}", **verified()), spam=True)
+        box.deliver(mail(f"Dana <{DANA}>", f"admin@{DOMAIN}", **verified()), spam=True)
+        box.deliver(mail(f"Dana <{DANA}>", THREAD, Auto_Submitted="auto-replied", **verified()),
+                    spam=True)
+        assert box.run("processMail") == []
+
+    def test_reply_from_a_nonmember_is_reported_then_passed_on(self):
+        box = Box()
+        _, code = start(box)
+        box.deliver(mail(f"Eve <{EVE}>", f"thread+{code}@{DOMAIN}", body="Me too", **verified()),
+                    spam=True)
+        (notice,) = box.run("processMail")
+        assert str(notice["To"]) == FORWARDING and "others in its thread" in body_text(notice)
+        assert EVE not in box.threads()[0][5]
+        box.not_spam("in2")
+        passed, summary = box.run("processMail")
+        assert str(passed["Bcc"]) == DANA and str(summary["To"]) == EVE
+
+    def test_found_when_the_history_has_expired(self):
+        box = Box()
+        box.run()
+        box.deliver(mail(f"Dana <{DANA}>", THREAD, **verified()), spam=True)
+        (notice,) = box.run("processMail", history_expired=True)
+        assert str(notice["To"]) == FORWARDING
+        assert box.run("processMail", history_expired=True) == []
+
+    def test_losing_another_label_doesnt_matter(self):
+        box = Box()
+        box.deliver(mail(f"Dana <{DANA}>", THREAD))
+        box.run()
+        box.mailbox[0].update(new=False, read=True)
+        assert box.run("processMail") == []
 
 
 def test_install_triggers_makes_the_sheet_and_label():

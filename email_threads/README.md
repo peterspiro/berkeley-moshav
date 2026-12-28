@@ -78,9 +78,37 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   post to a list an alias is a member of. These are labelled like the
   others.
 
+- **Marked as spam**: a message to an alias that Gmail put in Spam isn't
+  passed on. `admin-forwarding@` is told about it, once, if it's a reply to
+  a thread or from someone who may start one, and it passed DMARC (so its
+  sender's address isn't forged). See "When a message is marked as spam".
+
 Each message handled is labelled **Threads** in `admin@`'s Gmail and taken
 out of its inbox. Mail to `admin@` that isn't to an alias isn't touched.
 A message that couldn't be handled is reported to `admin-forwarding@`.
+
+## When a message is marked as spam
+
+`admin-forwarding@` gets an email naming the sender and subject. Sign in to
+Gmail as `admin@`, find the message in Spam, and read it:
+
+- **Genuine:** click **Report not spam**. Within a minute or two it's
+  handled as if it had just arrived, so its sender needn't send it again.
+- **Spam, or already sent another way** (straight to the list, for
+  example): delete it or leave it there. "Report not spam" would send it
+  to everyone a second time.
+
+This works for any message to an alias in Spam, however old, including one
+the admins weren't told about. To take one out of Spam *without* passing it
+on, give it the **Threads** label first, while it's still in Spam.
+
+Not reported, but logged under **Executions**: a message from someone who
+may not start a thread, and one that didn't pass DMARC. The second can be
+genuine, if the sender's own domain has no DMARC record; so if a member
+says a message never went out, look in Spam.
+
+A message the admins have been told of is labelled **Spam-notice-sent**, so
+they're told only once.
 
 ## Where things are kept
 
@@ -253,6 +281,13 @@ from members' own accounts, not `admin@`:
    `admin-forwarding@` should get it, marked "Not passed on".
 6. Turn on an out-of-office reply on one of the addresses and reply: the
    automatic reply shouldn't be passed on.
+
+7. Under **Triggers**, delete `processMail`'s trigger. From a member of
+   `testing@`, write to `thread-testing@`, mark the message as spam in
+   `admin@`'s Gmail, and run `processMail` from the editor:
+   `admin-forwarding@` should get a notice, and `testing@` nothing. Click
+   **Report not spam** and run it again: `testing@` should get the message.
+   Then run `installTriggers` to put the trigger back.
 
 Run **`processMail`** from the editor to force a pass, and read
 **Executions** for the log.
