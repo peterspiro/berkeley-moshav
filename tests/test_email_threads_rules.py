@@ -145,6 +145,40 @@ class TestText:
         assert not js("isFollowReply(t)", t="Follow the signs to the park.")
         assert not js("isFollowReply(t)", t="stop")
 
+    @pytest.mark.parametrize("text", [
+        "FOLLOW", '"FOLLOW"', "\u201cfollow\u201d", '"Follow."', "*FOLLOW*", "\u200bFOLLOW\u200b",
+        # A long signature, after "--" or made long by its links.
+        "FOLLOW\n\n-- \nDana Smith\n" + "Example Organization\n" * 20,
+        "FOLLOW\n\nDana Smith\nMy site <https://example.org/" + "x" * 300 + ">",
+        # Quoted messages not marked with ">".
+        "FOLLOW\n\nOn Mon, Dec 28, 2026 at 4:00 PM Dana Smith via thread <\n"
+        "thread@example.org>\nwrote:\n\n" + "Long text. " * 40,
+        "FOLLOW\n\nFrom: Dana Smith\nSent: Monday\nTo: x\n\n" + "Long text. " * 40,
+        "FOLLOW\n\n*From:* Dana Smith\n*Date:* Monday\n\n" + "Long text. " * 40,
+    ])
+    def test_follow_as_mail_programs_send_it(self, text):
+        assert js("isFollowReply(t)", t=text)
+
+    @pytest.mark.parametrize("own", [
+        "FOLLOW\r\nSent from my iPhone", "\ufffcFOLLOW\r\nSent from my iPhone",
+        "\u200eFOLLOW\u200f\r\nSent from my iPhone", "FOLLOW\u2028Sent from my iPhone",
+        "FOLLOW\rSent from my iPhone"])
+    def test_follow_from_an_iphone(self, own):
+        quoted = ("On Dec 29, 2026, at 12:53\u202fPM, Dana Smith via thread <thread@example.org> "
+                  "wrote:\r\n\r\n\ufeff\r\n" + "Long text. " * 40 + "\r\n<A1.jpeg>\r\n\r\n-- \r\nLinks")
+        text = own + "\r\n\r\n" + "\r\n".join("> " + line for line in quoted.split("\r\n"))
+        assert js("isFollowReply(t)", t=text)
+
+    @pytest.mark.parametrize("text", [
+        "", '"Follow" is a good word', "Follow\n\n" + "Here is what I think. " * 20,
+        "I'll follow", "following"])
+    def test_not_follow(self, text):
+        assert not js("isFollowReply(t)", t=text)
+
+    def test_strip_quoted_keeps_similar_text(self):
+        for text in ("On Monday I can.\n\nDana wrote:\nhello", "From: the airport\nTo: home"):
+            assert js("stripQuoted(t)", t=text) == text
+
     def test_plain_text_prefers_text_part(self):
         b64 = lambda t, enc="utf-8": base64.urlsafe_b64encode(t.encode(enc)).decode().rstrip("=")
         payload = {"mimeType": "multipart/mixed", "parts": [
@@ -167,6 +201,21 @@ class TestText:
             "utf-8")}}
         assert js("plainTextOf(p)", p=html) == "Count me in & Sam\nLine\ntwo"
         assert js("plainTextOf({mimeType: 'image/png', body: {}})") == ""
+
+    def test_html_block_after_bare_text_starts_a_line(self):
+        # As an iPhone sends it: the word isn't in a block of its own.
+        html = ('<html><body dir="auto">FOLLOW<div dir="ltr">Sent from my iPhone</div>'
+                '<div dir="ltr"><br><blockquote type="cite">On Dec 29, 2026, at 12:53 PM, Dana via '
+                'thread &lt;thread@example.org&gt; wrote:<br><br></blockquote></div>'
+                '<blockquote type="cite"><div>' + "Long text. " * 40 + "</div></blockquote></body></html>")
+        payload = {"mimeType": "text/html", "body": {
+            "data": base64.urlsafe_b64encode(html.encode()).decode()}}
+        assert js("stripQuoted(plainTextOf(p))", p=payload) == "FOLLOW\nSent from my iPhone"
+        assert js("isFollowReply(plainTextOf(p))", p=payload)
+
+    def test_html_blocks_that_meet_make_one_line_break(self):
+        assert js("htmlToText(h)", h="<div><p>One</p></div> <div>Two</div><div><br></div>Three<pre>") \
+            == "One\nTwo\n\nThree"
 
     def test_tagged_subject_drops_re_and_old_tags(self):
         assert js("taggedSubject(s)", s="Re: Fwd: Ride to the airport?") == \

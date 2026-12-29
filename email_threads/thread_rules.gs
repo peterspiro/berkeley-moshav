@@ -353,15 +353,17 @@ function headerValues(headers, name) {
 }
 
 /**
- * Plain text from HTML: line breaks for breaks, paragraphs, and list items,
- * the rest of the markup taken out, and the common entities decoded.
+ * Plain text from HTML: line breaks for breaks, and where a paragraph, list
+ * item, or other block starts or ends (one where blocks meet), the rest of
+ * the markup taken out, and the common entities decoded.
  */
 function htmlToText(html) {
   return String(html || '')
     .replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<\/?(p|div|li|tr|h[1-6]|blockquote)\b[^>]*>/gi, '\u0001')
     .replace(/<[^>]*>/g, '')
+    .replace(/\u0001(?:[ \t]*\u0001)*/g, '\n')
     .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
     .replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n)))
@@ -437,12 +439,19 @@ function isFollowReply(text) {
 
 /**
  * Whether a reply's own text (without the quoted part) is word alone, or
- * with a short signature after it.
+ * with a signature after it: any length after a "--" line, otherwise short,
+ * not counting its links. The word may be in quotation marks (as the
+ * script's notes write it) or bold or italic ("*follow*" in plain text).
+ * Invisible characters are ignored, and any kind of line break counts.
  */
 function isOneWordReply(text, word) {
-  const own = stripQuoted(text).trim();
-  const lines = own.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  return lines.length > 0 && new RegExp(`^${word}[.!]?$`, 'i').test(lines[0]) &&
+  const visible = String(text || '').replace(/[\p{Cf}\ufffc]/gu, '')
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n');
+  const own = stripQuoted(visible)
+    .split(/^--[ \t]*$/m)[0]
+    .replace(/<?\b(?:https?:\/\/|mailto:)[^\s>]*>?|\[cid:[^\]]*\]/gi, '').trim();
+  const mark = '["\'*_\\u201c\\u201d\\u2018\\u2019]*';
+  return new RegExp(`^${mark}${word}${mark}[.!]?${mark}$`, 'i').test(own.split('\n')[0].trim()) &&
     own.length <= 200;
 }
 
@@ -742,12 +751,17 @@ function stripQuoted(text) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/^\s*On\b.*\bwrote:\s*$/.test(line)) break;
-    if (/^\s*On\b/.test(line) && i + 1 < lines.length && /\bwrote:\s*$/.test(lines[i + 1]) &&
-        !/^\s*>/.test(lines[i + 1])) {
-      break;
+    // The same, wrapped onto a second or third line.
+    if (/^\s*On\b/.test(line)) {
+      const wrote = [1, 2].find(n => /\bwrote:\s*$/.test(lines[i + n] || ''));
+      const wrapped = wrote ? lines.slice(i + 1, i + wrote + 1) : [];
+      if (wrote && wrapped.every(l => l.trim() && !/^\s*>/.test(l))) break;
     }
     if (/^\s*-{2,}\s*Original Message\s*-{2,}\s*$/i.test(line)) break;
     if (/^_{10,}\s*$/.test(line) && i + 1 < lines.length && /^From:/i.test(lines[i + 1])) break;
+    // Outlook's block without the rule above it: "From:", then "Sent:" or
+    // "Date:" (the names may be bold).
+    if (/^\s*\*?From:/i.test(line) && /^\s*\*?(Sent|Date):/i.test(lines[i + 1] || '')) break;
     if (/^\s*>/.test(line)) continue;
     kept.push(line);
   }
