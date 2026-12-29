@@ -202,6 +202,21 @@ class TestText:
         assert js("plainTextOf(p)", p=html) == "Count me in & Sam\nLine\ntwo"
         assert js("plainTextOf({mimeType: 'image/png', body: {}})") == ""
 
+    def test_html_block_after_bare_text_starts_a_line(self):
+        # As an iPhone sends it: the word isn't in a block of its own.
+        html = ('<html><body dir="auto">FOLLOW<div dir="ltr">Sent from my iPhone</div>'
+                '<div dir="ltr"><br><blockquote type="cite">On Dec 29, 2026, at 12:53 PM, Dana via '
+                'thread &lt;thread@example.org&gt; wrote:<br><br></blockquote></div>'
+                '<blockquote type="cite"><div>' + "Long text. " * 40 + "</div></blockquote></body></html>")
+        payload = {"mimeType": "text/html", "body": {
+            "data": base64.urlsafe_b64encode(html.encode()).decode()}}
+        assert js("stripQuoted(plainTextOf(p))", p=payload) == "FOLLOW\nSent from my iPhone"
+        assert js("isFollowReply(plainTextOf(p))", p=payload)
+
+    def test_html_blocks_that_meet_make_one_line_break(self):
+        assert js("htmlToText(h)", h="<div><p>One</p></div> <div>Two</div><div><br></div>Three<pre>") \
+            == "One\nTwo\n\nThree"
+
     def test_tagged_subject_drops_re_and_old_tags(self):
         assert js("taggedSubject(s)", s="Re: Fwd: Ride to the airport?") == \
             "[thread] Ride to the airport?"

@@ -353,15 +353,17 @@ function headerValues(headers, name) {
 }
 
 /**
- * Plain text from HTML: line breaks for breaks, paragraphs, and list items,
- * the rest of the markup taken out, and the common entities decoded.
+ * Plain text from HTML: line breaks for breaks, and where a paragraph, list
+ * item, or other block starts or ends (one where blocks meet), the rest of
+ * the markup taken out, and the common entities decoded.
  */
 function htmlToText(html) {
   return String(html || '')
     .replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<\/?(p|div|li|tr|h[1-6]|blockquote)\b[^>]*>/gi, '\u0001')
     .replace(/<[^>]*>/g, '')
+    .replace(/\u0001(?:[ \t]*\u0001)*/g, '\n')
     .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
     .replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n)))
