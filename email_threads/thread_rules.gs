@@ -437,12 +437,16 @@ function isFollowReply(text) {
 
 /**
  * Whether a reply's own text (without the quoted part) is word alone, or
- * with a short signature after it.
+ * with a signature after it: any length after a "--" line, otherwise short,
+ * not counting its links. The word may be in quotation marks (as the
+ * script's notes write it) or bold or italic ("*follow*" in plain text).
  */
 function isOneWordReply(text, word) {
-  const own = stripQuoted(text).trim();
-  const lines = own.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  return lines.length > 0 && new RegExp(`^${word}[.!]?$`, 'i').test(lines[0]) &&
+  const own = stripQuoted(String(text || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, ''))
+    .split(/^--[ \t]*$/m)[0]
+    .replace(/<?\b(?:https?:\/\/|mailto:)[^\s>]*>?|\[cid:[^\]]*\]/gi, '').trim();
+  const mark = '["\'*_\\u201c\\u201d\\u2018\\u2019]*';
+  return new RegExp(`^${mark}${word}${mark}[.!]?${mark}$`, 'i').test(own.split('\n')[0].trim()) &&
     own.length <= 200;
 }
 
@@ -742,12 +746,17 @@ function stripQuoted(text) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/^\s*On\b.*\bwrote:\s*$/.test(line)) break;
-    if (/^\s*On\b/.test(line) && i + 1 < lines.length && /\bwrote:\s*$/.test(lines[i + 1]) &&
-        !/^\s*>/.test(lines[i + 1])) {
-      break;
+    // The same, wrapped onto a second or third line.
+    if (/^\s*On\b/.test(line)) {
+      const wrote = [1, 2].find(n => /\bwrote:\s*$/.test(lines[i + n] || ''));
+      const wrapped = wrote ? lines.slice(i + 1, i + wrote + 1) : [];
+      if (wrote && wrapped.every(l => l.trim() && !/^\s*>/.test(l))) break;
     }
     if (/^\s*-{2,}\s*Original Message\s*-{2,}\s*$/i.test(line)) break;
     if (/^_{10,}\s*$/.test(line) && i + 1 < lines.length && /^From:/i.test(lines[i + 1])) break;
+    // Outlook's block without the rule above it: "From:", then "Sent:" or
+    // "Date:" (the names may be bold).
+    if (/^\s*\*?From:/i.test(line) && /^\s*\*?(Sent|Date):/i.test(lines[i + 1] || '')) break;
     if (/^\s*>/.test(line)) continue;
     kept.push(line);
   }

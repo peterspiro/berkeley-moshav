@@ -145,6 +145,30 @@ class TestText:
         assert not js("isFollowReply(t)", t="Follow the signs to the park.")
         assert not js("isFollowReply(t)", t="stop")
 
+    @pytest.mark.parametrize("text", [
+        "FOLLOW", '"FOLLOW"', "\u201cfollow\u201d", '"Follow."', "*FOLLOW*", "\u200bFOLLOW\u200b",
+        # A long signature, after "--" or made long by its links.
+        "FOLLOW\n\n-- \nDana Smith\n" + "Example Organization\n" * 20,
+        "FOLLOW\n\nDana Smith\nMy site <https://example.org/" + "x" * 300 + ">",
+        # Quoted messages not marked with ">".
+        "FOLLOW\n\nOn Mon, Dec 28, 2026 at 4:00 PM Dana Smith via thread <\n"
+        "thread@example.org>\nwrote:\n\n" + "Long text. " * 40,
+        "FOLLOW\n\nFrom: Dana Smith\nSent: Monday\nTo: x\n\n" + "Long text. " * 40,
+        "FOLLOW\n\n*From:* Dana Smith\n*Date:* Monday\n\n" + "Long text. " * 40,
+    ])
+    def test_follow_as_mail_programs_send_it(self, text):
+        assert js("isFollowReply(t)", t=text)
+
+    @pytest.mark.parametrize("text", [
+        "", '"Follow" is a good word', "Follow\n\n" + "Here is what I think. " * 20,
+        "I'll follow", "following"])
+    def test_not_follow(self, text):
+        assert not js("isFollowReply(t)", t=text)
+
+    def test_strip_quoted_keeps_similar_text(self):
+        for text in ("On Monday I can.\n\nDana wrote:\nhello", "From: the airport\nTo: home"):
+            assert js("stripQuoted(t)", t=text) == text
+
     def test_plain_text_prefers_text_part(self):
         b64 = lambda t, enc="utf-8": base64.urlsafe_b64encode(t.encode(enc)).decode().rstrip("=")
         payload = {"mimeType": "multipart/mixed", "parts": [

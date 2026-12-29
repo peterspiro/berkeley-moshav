@@ -67,6 +67,10 @@ that was sent to one of the aliases (in To, Cc, or Bcc):
   - A reply of just `follow` isn't passed on: its sender joins the thread
     and is sent the summary, as if they'd replied. From someone already in
     the thread, it does nothing.
+  - `stop` and `follow` can be in capitals, quotation marks, or bold, and
+    can have a signature after them. With anything else on their line, or
+    more than a short signature's worth of text below, the reply is passed
+    on like any other.
   - Someone the replier put in To or Cc doesn't join the thread: they get
     that reply from the replier, and join by replying to all on it.
   - A thread with no message for 90 days is closed. A reply to it isn't
