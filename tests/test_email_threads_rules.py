@@ -159,6 +159,16 @@ class TestText:
     def test_follow_as_mail_programs_send_it(self, text):
         assert js("isFollowReply(t)", t=text)
 
+    @pytest.mark.parametrize("own", [
+        "FOLLOW\r\nSent from my iPhone", "\ufffcFOLLOW\r\nSent from my iPhone",
+        "\u200eFOLLOW\u200f\r\nSent from my iPhone", "FOLLOW\u2028Sent from my iPhone",
+        "FOLLOW\rSent from my iPhone"])
+    def test_follow_from_an_iphone(self, own):
+        quoted = ("On Dec 29, 2026, at 12:53\u202fPM, Dana Smith via thread <thread@example.org> "
+                  "wrote:\r\n\r\n\ufeff\r\n" + "Long text. " * 40 + "\r\n<A1.jpeg>\r\n\r\n-- \r\nLinks")
+        text = own + "\r\n\r\n" + "\r\n".join("> " + line for line in quoted.split("\r\n"))
+        assert js("isFollowReply(t)", t=text)
+
     @pytest.mark.parametrize("text", [
         "", '"Follow" is a good word', "Follow\n\n" + "Here is what I think. " * 20,
         "I'll follow", "following"])

@@ -440,9 +440,12 @@ function isFollowReply(text) {
  * with a signature after it: any length after a "--" line, otherwise short,
  * not counting its links. The word may be in quotation marks (as the
  * script's notes write it) or bold or italic ("*follow*" in plain text).
+ * Invisible characters are ignored, and any kind of line break counts.
  */
 function isOneWordReply(text, word) {
-  const own = stripQuoted(String(text || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, ''))
+  const visible = String(text || '').replace(/[\p{Cf}\ufffc]/gu, '')
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n');
+  const own = stripQuoted(visible)
     .split(/^--[ \t]*$/m)[0]
     .replace(/<?\b(?:https?:\/\/|mailto:)[^\s>]*>?|\[cid:[^\]]*\]/gi, '').trim();
   const mark = '["\'*_\\u201c\\u201d\\u2018\\u2019]*';
