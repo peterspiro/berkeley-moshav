@@ -394,6 +394,21 @@ Their credential files are what each admin gets in step 4 above.
   ```
   token = pat...
   ```
+  There's a token for each use, all made from `admin@`'s account. The names
+  are only labels, which can be changed without affecting the token:
+
+  | Token | Bases | Scopes | Kept in |
+  |---|---|---|---|
+  | Admin scripts (test + real) | both | the four above | `airtable_credentials` |
+  | Cloud sessions (test base only) | test | the four above | the cloud environment's network secrets |
+  | Apps Script (real base) | real | `data.records:read` and `data.records:write` | the `maintenance_tracker` project's Script Properties |
+
+  Choose each token's bases one by one, not a whole workspace. Never give
+  the cloud sessions' token the real base, which holds members' details; if
+  one token is both that and the admins', leave it to the cloud sessions and
+  make a new one for the admins. Giving a token another base doesn't change
+  its value, but **Regenerate** does, and breaks every copy.
+
   A Claude Code cloud session uses a token that reaches only the test base,
   saved on its environment as a network secret for `api.airtable.com`, not
   in a file; there, set `AIRTABLE_TOKEN=proxy-injected`, and the session's

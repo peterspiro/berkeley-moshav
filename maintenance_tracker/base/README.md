@@ -76,31 +76,83 @@ the same formula into the field in each base.
 
 ## Setting up a base
 
+The order matters: the `maintenance_tracker` script writes people's form
+links from the Links table and the Circle member boxes, so both are filled
+in before it runs, and the Docs list the links it wrote, so they come last.
+
 1. In Airtable, signed in as the workspace's owner (`admin@`'s Airtable
-   account), create an empty base with the base's name. Delete its starting "Table 1" once the script has
-   made the others. (Duplicating a base that's already set up, in Airtable,
-   may bring its views, forms, and interfaces with it, and save most of
-   steps 4 to 6: check each afterwards, delete the copied requests, updates,
-   and claims, and carry on from step 2. The copy's forms and status page
-   have links of their own.)
-2. Give the script's personal access token access to the base (see
-   README.md, "Setup").
+   account), make the base, in a workspace of its own (see "A workspace for
+   each base"): either duplicate one that's already set up (see
+   "Duplicating a base"), or create an empty one with the base's name, and
+   delete its starting "Table 1" once the script has made the others.
+2. Give the token the Python scripts use access to the base (see the
+   repo's README.md, "Airtable API").
 3. Run `python maintenance_base.py apply`, then
    `python maintenance_base.py seed`, then
    `python sync_maintenance_people.py` (each with `--real` for the real
    base).
 4. Make the changes to fields that the API can't ("Fields to change by
    hand").
-5. Make the views ("Views") and the two forms ("Forms").
+5. Make the views ("Views") and the two forms ("Forms"). The request
+   form's opening text says what to do in an emergency.
 6. Make the interfaces the circle wants ("Interfaces").
-7. Run `python maintenance_base.py diff`: it lists what's still to do of
-   steps 4 and 5, except the forms, which the API can't see. Interfaces
-   aren't checked either.
-8. Point the `maintenance_tracker` script at the base (see
-   `../apps_script/README.md`, "Deploying"). It starts afresh on a base
-   it hasn't worked on, so nothing of the test base's carries over.
-9. Fill in each link's Value in the Links table ("The Links table"),
-   and run `python update_maintenance_docs.py` (see above).
+7. Run `python maintenance_base.py diff` (with `--real` for the real
+   base): it lists what's still to do of steps 4 and 5, except the forms,
+   which the API can't see. Interfaces aren't checked either.
+8. In People, tick Circle member for each of the circle's members, and
+   Coordinator for one person.
+9. Fill in each link's Value in the Links table ("The Links table"), with
+   this base's own forms, status page, and interface.
+10. Point the `maintenance_tracker` script at the base, and run it (see
+    `../apps_script/README.md`, "Deploying"). It starts afresh on a base
+    it hasn't worked on, so nothing of the test base's carries over. Its
+    `housekeeping` writes each person's form links to People.
+11. Run `python update_maintenance_docs.py` (see above). With `--real`, it
+    points the two Docs at the real base and takes out their trial notices,
+    so leave that until the circle is ready for members to use it.
+
+### A workspace for each base
+
+Keep the test base and the real one in separate Airtable workspaces, both
+owned by `admin@`'s Airtable account. The Free plan counts people who can
+edit (5) and calls to the API (1,000 a month) by workspace, so each base
+then has its own allowance, and its own people; `admin@` is one of the 5 in
+each. Records (1,000) and attachments (1 GB) are counted by base, so
+separate workspaces make no difference to those. Only the real base's
+workspace need ever move to the Team plan, which is paid for by workspace.
+A workspace's name can be anything: the scripts find a base by the base's
+own name.
+
+### Duplicating a base
+
+Duplicating the test base, in Airtable, saves most of steps 4 to 6. When
+it asks:
+
+- Choose the workspace the copy goes in.
+- **Turn off "Duplicate records".** Otherwise the copy has the test base's
+  demo rows in every table: made-up maintenance plans, for one, would have
+  the script create work and list it in the digest. Its Links table would
+  also have the test base's links, which would send members' real reports
+  to the test base's form.
+
+Then give the copy the base's exact name ("Building Maintenance"), carry on
+from step 2, and at steps 4 to 6 check what was copied instead of making
+it:
+
+- **Fields:** the single-record links, the primary fields, and Status's
+  default.
+- **Views and interfaces:** each view's filters, and each interface page's
+  permissions.
+- **Forms:** each question's conditions, label, and Required setting, and
+  which fields each linked field's list shows ("What a form's link shows").
+  It isn't known whether a copy keeps all of these. Publish the forms, and
+  open them in a private window.
+- **Links:** the copy's forms and status page need links of their own:
+  make them, and put those in the Links table, never the test base's.
+
+If the records were copied after all, delete every row but those in
+Locations, People, and Links, and clear every Value in Links, before the
+script is pointed at the copy.
 
 ### The Links table
 

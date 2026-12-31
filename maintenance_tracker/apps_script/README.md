@@ -258,10 +258,14 @@ Then in the Apps Script editor:
 While there's only a test base, its timers can be slowed to spare calls to
 Airtable: see "Slowing the timers on the test base".
 
-To move to the real base:
+To move to the real base, once it's set up as far as step 9 of
+`../base/README.md`, "Setting up a base" (its Links table filled in, and
+its circle members ticked, or `housekeeping` can't write the form links):
 
 1. Rename the test base's backup folder (see "The backup folder").
-2. Change `AIRTABLE_TOKEN` and `AIRTABLE_BASE_ID`, and check that
+2. Make a token for the real base alone, "Apps Script (real base)" (see
+   the repo's README.md, "Airtable API"). Change `AIRTABLE_TOKEN` and
+   `AIRTABLE_BASE_ID` together, and check that
    `AIRTABLE_PLAN` is right for the real base's workspace. Nothing else has
    to be cleared: the script starts afresh on a base it hasn't worked on
    (see "The script's notes"), and the links come from that base's own
@@ -278,6 +282,13 @@ To move to the real base:
 6. When the circle is ready for members to be emailed, delete
    `SEND_ALL_MAIL_TO`. Until then, every email goes to that address,
    urgent alerts included.
+
+Keep the test base's token until the real base is working, in case the
+script has to be pointed back. Don't do that once members are using the
+real base: the script works on one base at a time, so their requests would
+get no acknowledgments, and the circle no urgent alerts. To try changes to
+the script then, deploy a second Apps Script project for the test base,
+with that token; otherwise delete it, if nothing else uses it.
 
 ## The script's notes
 
