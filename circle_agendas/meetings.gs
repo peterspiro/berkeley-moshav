@@ -269,6 +269,15 @@ function followUpItems(table) {
   return items;
 }
 
+// Whether an item's row is blank, apart from the start time recalculate
+// may have given it: a row someone inserted and hasn't filled in, or emptied.
+function isBlankRow(table, r) {
+  for (let c = 0; c < table.getRow(r).getNumCells(); c++) {
+    if (c !== COL.time && table.getCell(r, c).getText().trim()) return false;
+  }
+  return true;
+}
+
 function isMeetingTable(table) {
   if (table.getNumRows() <= MEETING_HEADER_ROWS) return false;
   const row = table.getRow(MEETING_HEADER_ROWS - 1);
@@ -276,8 +285,9 @@ function isMeetingTable(table) {
     row.getCell(COL.description).getText().trim() === MEETING_HEADINGS[COL.description];
 }
 
+// The first line with any text in an item's description, shortened; or ''.
 function itemTitle(table, r) {
-  return snippet(table.getCell(r, COL.description).getText().split('\n')[0], 40);
+  return snippet(table.getCell(r, COL.description).getText().trim().split('\n')[0], 40);
 }
 
 // The meeting ID in a link in a cell, or null.
@@ -385,7 +395,8 @@ function notFound() {
 // Rewrites each item's start time, the closing round's duration, and the end
 // time, from the meeting's start time and length and the other items'
 // durations. A duration that can't be read is shown in red and counted as
-// 0. Returns what the reader should know.
+// 0; one that's missing is counted as 0; a blank row is left out, with no
+// start time. Returns what the reader should know.
 function recalculate(table) {
   const messages = [];
   const timeLine = timeLineText(table.getParent());
@@ -406,15 +417,24 @@ function recalculate(table) {
   const closing = last - 1;
   const links = linksRowIndex(table);
   const itemRows = [];
-  for (let r = MEETING_HEADER_ROWS; r < closing; r++) if (r !== links) itemRows.push(r);
+  for (let r = MEETING_HEADER_ROWS; r < closing; r++) {
+    if (r === links) continue;
+    if (!isBlankRow(table, r)) itemRows.push(r);
+    else if (table.getCell(r, COL.time).getText()) writeMuted(table.getCell(r, COL.time), '');
+  }
   const durations = [];
   for (const r of itemRows) {
     const cell = table.getCell(r, COL.duration);
     const text = cell.getText().trim();
     const minutes = parseMinutes(text);
     if (minutes === null) {
-      messages.push('Couldn\'t read the duration "' + text + '" of "' + itemTitle(table, r) +
-        '", so it was counted as 0 and shown in red. Write it as a number of minutes.');
+      const title = itemTitle(table, r);
+      const item = title ? '"' + title + '"' : 'the untitled item in row ' + (r + 1) + ' of the table';
+      messages.push(text
+        ? 'Couldn\'t read the duration "' + text + '" of ' + item +
+          ', so it was counted as 0 and shown in red. Write it as a number of minutes.'
+        : 'There\'s no duration for ' + item +
+          ', so it was counted as 0. Write one as a number of minutes.');
     }
     if (text) cell.editAsText().setForegroundColor(minutes === null ? PROBLEM_COLOR : COLOR.muted);
     durations.push(minutes || 0);

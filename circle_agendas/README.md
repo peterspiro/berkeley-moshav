@@ -150,6 +150,7 @@ so they stay just below where new items go.
   start time and Duration (as 1.5 or 1:30) in the line above the
   table, and the other
   items' durations. A duration it can't read turns red and counts as 0; a
+  missing one counts as 0; a blank row is ignored; a
   closing round with no time left turns red. The page says why. It also
   retitles the meeting's tab, if its date chip has been changed (Docs
   can't run a script when the chip is edited): with the new date, and
