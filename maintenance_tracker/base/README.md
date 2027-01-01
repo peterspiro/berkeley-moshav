@@ -94,7 +94,11 @@ in before it runs, and the Docs list the links it wrote, so they come last.
 4. Make the changes to fields that the API can't ("Fields to change by
    hand").
 5. Make the views ("Views") and the two forms ("Forms"). The request
-   form's opening text says what to do in an emergency.
+   form's opening text says what to do in an emergency. Limit what each
+   form's lists show, then open each form in a private browser window to
+   check that no list shows anyone's email address or phone number ("What a
+   form's link shows"). Do this before giving anyone a form's link, and on
+   a duplicated base too.
 6. Make the interfaces the circle wants ("Interfaces").
 7. Run `python maintenance_base.py diff` (with `--real` for the real
    base): it lists what's still to do of steps 4 and 5, except the forms,
@@ -250,23 +254,26 @@ looks for them by name.
 ### Forms
 
 Two forms, made in Airtable's form builder and published. The labels and
-help text are set there; the fields keep their names.
+help text are set there; the fields keep their names. What each
+linked field's list shows is set there too, and matters for privacy: unless
+it's limited, a list of people can show their email addresses and phone
+numbers to anyone with the form's link (see "What a form's link shows").
 
 **The request form**, on Requests, titled "Report a building problem or ask
 how something works". For members. Its questions, in this order:
 
-| Field | Label on the form | Help text | Shown | Required |
-|---|---|---|---|---|
-| Reporter | Who's reporting? | Pick your name. Not in the list? Leave this empty and fill in your details below. | always | no |
-| Reporter name | Your name | | when Reporter is empty | yes |
-| Reporter email | Your email | We'll send updates here. | when Reporter is empty | yes |
-| Reporter phone | Your phone | Optional. Helps us arrange access. | when Reporter is empty | no |
-| In my unit | It's in my unit | If it's somewhere else, leave this unticked and choose where below. | when Reporter isn't empty | no |
-| Location | Where is it? | A unit or a common area. | when In my unit isn't ticked | yes |
-| Room | Which room? | | when In my unit is ticked, or Location contains "Unit" | yes |
-| Type, System, Urgency, Description, Photos | | | always | Type and Description |
-| May enter if I'm out | May enter my unit even if I'm out | | always | no |
-| Access notes | What to know about entering | | always | no |
+| Field | Label on the form | Help text | Shown | Required | Its list shows |
+|---|---|---|---|---|---|
+| Reporter | Who's reporting? | Pick your name. Not in the list? Leave this empty and fill in your details below. | always | no | Only Name; only people whose Moved out isn't ticked |
+| Reporter name | Your name | | when Reporter is empty | yes | |
+| Reporter email | Your email | We'll send updates here. | when Reporter is empty | yes | |
+| Reporter phone | Your phone | Optional. Helps us arrange access. | when Reporter is empty | no | |
+| In my unit | It's in my unit | If it's somewhere else, leave this unticked and choose where below. | when Reporter isn't empty | no | |
+| Location | Where is it? | A unit or a common area. | when In my unit isn't ticked | yes | Only Name |
+| Room | Which room? | | when In my unit is ticked, or Location contains "Unit" | yes | |
+| Type, System, Urgency, Description, Photos | | | always | Type and Description | |
+| May enter if I'm out | May enter my unit even if I'm out | | always | no | |
+| Access notes | What to know about entering | | always | no | |
 
 A member picks themselves in "Who's reporting?"; someone who isn't in the
 list leaves it empty and types their details, and the tracker's script
@@ -286,16 +293,16 @@ request can come 2 hours after it.
 circle volunteers only: its Request field shows each open request's number
 and title to anyone with the link. Its questions:
 
-| Field | Label on the form | Help text | Shown | Required |
-|---|---|---|---|---|
-| Request | Which request? | | always | yes |
-| Kind | What kind of update? | | always | yes |
-| Text | What happened? | | always | yes |
-| By | Who's logging this? | Pick your name. | always | no |
-| By name | Your name, if it's not in the list | So the record shows who logged this. | when By is empty | yes |
-| When | When did it happen? | Leave blank if it just happened. | always | no |
-| Attachments | | | always | no |
-| Tell the reporter | Tell the reporter | Emails the text above to the person who reported it, word for word. | always | no |
+| Field | Label on the form | Help text | Shown | Required | Its list shows |
+|---|---|---|---|---|---|
+| Request | Which request? | | always | yes | Only ID; only requests whose Status isn't Closed, Duplicate, or Declined |
+| Kind | What kind of update? | | always | yes | |
+| Text | What happened? | | always | yes | |
+| By | Who's logging this? | Pick your name. | always | no | Only Name; only people whose Moved out isn't ticked |
+| By name | Your name, if it's not in the list | So the record shows who logged this. | when By is empty | yes | |
+| When | When did it happen? | Leave blank if it just happened. | always | no | |
+| Attachments | | | always | no | |
+| Tell the reporter | Tell the reporter | Emails the text above to the person who reported it, word for word. | always | no | |
 
 An update with "Tell the reporter" ticked is emailed to the request's
 reporter by the script.
