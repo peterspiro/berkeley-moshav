@@ -179,7 +179,7 @@ which is public.
 
 ## Links
 
-The forms', the status page's, and the Triage view's links aren't Script
+The forms', the status page's, and the Triage page's links aren't Script
 Properties: they're in the base's Links table (see `../base/README.md`,
 "The Links table"), in the rows Request form, Update form, Status page,
 and Triage view, where the start-here page's script finds them too. Each

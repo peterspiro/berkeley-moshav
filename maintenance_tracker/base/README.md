@@ -161,12 +161,18 @@ repo is public: `seed` adds each row's Name and Notes, which say what it's
 for and where to find it, and its Value is filled in by hand. Each base
 has its own, so the test base's script and page use the test base's
 forms. The `maintenance_tracker` Apps Script reads the forms', status
-page's, and Triage view's links from it (within 6 hours of a change, as it
+page's, and Triage page's links from it (within 6 hours of a change, as it
 caches them), and `update_maintenance_docs.py` reads every row, naming each
 by a key made from its Name, lowercased with hyphens for spaces ("Status
 page" is `[[status-page]]`). A row with no Value is treated as missing:
 the script leaves that link out of its emails, and the Docs' script stops.
 Rename a row only together with the places that use its key.
+
+The "Triage view" row holds the address of the interface's **Triage page**,
+not the Requests table's Triage view, in spite of its name: the page is
+where the coordinator works, and lets them change only what triage needs.
+Copy the address from the published page, not the interface editor, and
+leave off any part that names one request.
 
 ### Fields to change by hand
 
@@ -190,6 +196,25 @@ marks those links `single`. Airtable's API can't make a link single, so
 `apply` makes them allowing several, and `diff` lists each one under "By
 hand": open the field's settings and turn off "Allow linking to multiple
 records".
+
+**Who can be a request's owner.** A request's owner is a circle member, but
+Owner links to People, which has every adult. In Requests, edit the Owner
+field, turn on "Filter record selection by a condition", and set the
+condition to Circle member is ticked. This applies everywhere Owner is
+picked, which is fine, as it's on neither form. Someone new to the circle
+can't be picked until their Circle member box is ticked.
+
+Airtable offers this only on the Team plan, and in a new workspace's
+two-week trial of it. Its help pages say a filter keeps working after a
+workspace moves to Free, but can't be changed there, so don't rename or
+replace the Circle member field. On Free without it, as in the test base,
+Owner lists everyone, and the coordinator has to pick a circle member.
+`diff` doesn't check this setting.
+
+When a trial ends, check that Owner can still be set, and open both forms
+in a private window to check that each list still works. Don't set field
+permissions during a trial: see "What a form's link shows" for the trouble
+one may have caused.
 
 **The script's own fields.** Acknowledged on and Status noted in Requests,
 and Told reporter on in Updates, are the script's notes of what it has
@@ -327,9 +352,9 @@ script finds fields by name), point the formulas, rollups, views, forms,
 and interfaces at the new one, and delete the old one. Deleting one side
 of a link leaves the other side behind as a text field; delete that too.
 
-Airtable's "Limit record selection to a view" isn't used: it's a setting
-of the field, not of the form, so it would limit what the circle can pick
-in the base too.
+Airtable's "Limit record selection to a view" isn't used for the forms'
+fields: it's a setting of the field, not of the form, so it would limit
+what the circle can pick in the base too.
 
 ### Interfaces
 
@@ -379,7 +404,7 @@ left, the selected request on the right.
 | Responsibility | yes | |
 | Warranty | yes | Once Warranties has rows |
 | Duplicate of | yes | With Status set to Duplicate |
-| Owner | yes | |
+| Owner | yes | Circle members only, where the field is filtered (see "Fields to change by hand") |
 | Status | yes | Last: changing it takes the request out of the queue |
 
   Leave out ID, Number, Member-visible status, Acknowledged
@@ -561,7 +586,7 @@ next), read what the member said, then fill in:
 - For a warranty item, its **Warranty**: the tracker's script then fills
   in Responsibility from it, if that's empty or Unknown. Otherwise,
   **Responsibility** (HOA, Unit owner, or Unknown).
-- **Owner**: the one person who'll see it through.
+- **Owner**: the one circle member who'll see it through.
 - **Status**, last: Triaged, or Duplicate (with Duplicate of) or Declined.
   Changing it takes the request out of Triage.
 

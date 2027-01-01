@@ -77,7 +77,7 @@
    {"Name": "Request form", "Notes": "The request form's published link (in the form builder, Share form). The script builds each person's own link from it, and puts it in acknowledgments. Without it, no form links are written."},
    {"Name": "Update form", "Notes": "The \"Log an update\" form's published link. The script builds each circle member's own link from it. Without it, no update form links are written."},
    {"Name": "Status page", "Notes": "The Requests table's \"Status page\" view's public link: open the view, choose Share and sync, and create a link to the view. Emails link to it; without it, they leave it out."},
-   {"Name": "Triage view", "Notes": "The Triage view's address in Airtable, which the circle's alerts and the digest link to. Optional."},
+   {"Name": "Triage view", "Notes": "The address of the Maintenance tracker interface's Triage page, which the circle's alerts and the digest link to. Copy it from the published page, with no request selected. Optional."},
    {"Name": "Maintenance tracker interface", "Notes": "The Maintenance tracker interface's address, for the start-here page."},
    {"Name": "After-hours number", "Notes": "The phone number members call after hours (no heat, no power, a leak), for the members' page."},
    {"Name": "Water shutoff", "Notes": "Where the building's water shutoff is, or a link to the emergency guide that says, for the members' page."},

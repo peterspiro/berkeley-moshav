@@ -104,7 +104,7 @@ Do this at least weekly, and the same day for anything urgent.
      empty: the tracker fills it in from the Warranty, within two hours.
    - **Warranty**: for a warranty item, which warranty covers it. The
      tracker then shows the date a claim must be made by.
-   - **Owner**: the one person who will see it through.
+   - **Owner**: the one circle member who will see it through.
 4. Last of all, change **Status** to **Triaged**. The request then leaves
    the Triage page, which is how you know it's dealt with.
 
