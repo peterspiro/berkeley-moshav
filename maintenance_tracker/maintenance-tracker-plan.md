@@ -133,7 +133,7 @@ Everything a member reports or asks. One row per problem per place.
 - `Duplicate of` (link to Requests), `Resolution`, `Closed on`
 - `Submitted` (created time; never edited)
 - `Member-visible status` (text the script writes; what the public view shows)
-- `Acknowledged on`, `Status noted`: the script's own notes of what it has
+- `Acknowledged on`, `Status noted`, `Owner told`: the script's own notes of what it has
   done to the request
 
 ### Updates
@@ -330,7 +330,8 @@ calls):
 - **New requests**: for a reporter who typed their details, link Reporter
   if the email is a member's; set Location to the reporter's unit if "In my
   unit" is ticked and no location was chosen; email the acknowledgment; for
-  Emergency or Urgent, email the circle's list at once. Each row carries a
+  Emergency or Urgent, email the circle's list at once, and otherwise the
+  coordinator. Each row carries a
   note of what's been done to it, not a timestamp cursor, so a failed run
   misses nothing.
 - **A visit time** on an open request sets its Status to Scheduled.
@@ -338,6 +339,7 @@ calls):
   to the warranty's own.
 - **Status changes**: add the Updates row, set `Member-visible status` and
   `Closed on`, email the reporter about a visit, finished work, or closing.
+- **A new owner**: email them about the request.
 - **Updates marked "Tell the reporter"**: email them.
 
 Daily (weekly on the Free plan):

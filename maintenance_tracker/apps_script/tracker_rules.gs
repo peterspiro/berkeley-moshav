@@ -6,8 +6,8 @@
  * A record is Airtable's { id, fields }. `ctx` is what the emails need from
  * outside the record:
  *   { peopleById, locationNames (record ID -> name), timeZone, formUrl,
- *     statusPageUrl, triageUrl, emergencyNote }
- * of which the last four may be empty.
+ *     statusPageUrl, triageUrl, requestsUrl, emergencyNote }
+ * of which the last five may be empty.
  */
 
 const URGENT = ['Emergency', 'Urgent (days)'];
@@ -114,6 +114,15 @@ function attachmentsIn(record) {
     }
   });
   return found;
+}
+
+/**
+ * The coordinators, as People records: those ticked Coordinator who
+ * haven't moved out and have an email address. There's one, except
+ * perhaps while the role changes hands.
+ */
+function coordinators(people) {
+  return people.filter(p => p.fields['Coordinator'] && !p.fields['Moved out'] && p.fields['Email']);
 }
 
 /** A date without a time ("2026-11-15"), as text: "Nov 15, 2026". */
@@ -483,6 +492,24 @@ function needsAcknowledging(request) {
 }
 
 /**
+ * The email telling the coordinator about a new request, { subject, body }.
+ * Null for an emergency or urgent one, which the circle's list, and the
+ * coordinator on it, is told of (urgentAlert); and for one that's been
+ * triaged already.
+ */
+function newRequestAlert(request, ctx) {
+  const f = request.fields;
+  if (URGENT.indexOf(f['Urgency']) >= 0 || (f['Status'] || 'New') !== 'New') return null;
+  const place = placeOf(request, ctx);
+  const lines = ['A new request to triage:', ''].concat(requestDetails(request, ctx));
+  if (ctx.triageUrl) lines.push('', `Triage: ${ctx.triageUrl}`);
+  return {
+    subject: `New request ${requestNumber(request)}${place ? ' ' + place : ''}${f['System'] ? ': ' + f['System'] : ''}`,
+    body: lines.join('\n'),
+  };
+}
+
+/**
  * What the script fills in on a new request, as fields: Reporter, for
  * someone who typed their details and whose email address is a member's
  * (either address; not a member who's moved out); and Location, the
@@ -503,6 +530,69 @@ function newRequestFields(request, people) {
     fields['Location'] = [person.fields['Location'][0]];
   }
   return fields;
+}
+
+/**
+ * Whether a request's Owner isn't the one noted in "Owner told" (their
+ * People record's ID), so that they're to be told, or, if it has no owner
+ * now, the note is to be cleared.
+ */
+function ownerChanged(request) {
+  return ownerId(request) !== (request.fields['Owner told'] || '');
+}
+
+/**
+ * The email telling someone they're now the owner of these requests (one
+ * or more); null if they have no email address. `owner` is their People
+ * record.
+ */
+function ownerEmail(owner, requests, ctx) {
+  if (!owner.fields['Email']) return null;
+  const many = requests.length > 1;
+  const title = r => requestNumber(r) + (r.fields['Title'] ? `: ${r.fields['Title']}` : '');
+  const lines = [
+    `Hi ${firstName(owner.fields['Full name'] || owner.fields['Name'])},`,
+    '',
+    many ? `You're now the owner of ${requests.length} requests: the one who'll see them through.`
+         : "You're now the owner of this request: the one who'll see it through.",
+  ];
+  requests.forEach(r => {
+    lines.push('', title(r));
+    requestDetails(r, ctx).forEach(line => lines.push(line ? '    ' + line : ''));
+    if (r.fields['Visit']) lines.push(`    Visit: ${formatVisit(r.fields['Visit'], ctx.timeZone)}`);
+  });
+  if (ctx.requestsUrl) lines.push('', `To work on ${many ? 'them' : 'it'}: ${ctx.requestsUrl}`);
+  lines.push('', `If ${many ? "any of these shouldn't be yours" : "it shouldn't be yours"}, reply to this email, which goes to the circle.`);
+  return {
+    to: owner.fields['Email'],
+    subject: many ? `You have ${requests.length} new requests: ${requests.map(requestNumber).join(', ')}`
+                  : `Request ${requestNumber(requests[0])} is yours${requests[0].fields['Title'] ? `: ${requests[0].fields['Title']}` : ''}`,
+    body: lines.join('\n'),
+  };
+}
+
+/** The ID of the People record a request's Owner is, or ''. */
+function ownerId(request) {
+  return (request.fields['Owner'] || [])[0] || '';
+}
+
+/**
+ * Who to tell of which requests they've been given: [{ owner, requests }],
+ * each owner once, `owner` their People record. Leaves out requests that
+ * are over (Closed, Duplicate, or Declined), and a coordinator's, who
+ * gave them to themselves.
+ */
+function ownersToTell(requests, people) {
+  const skip = coordinators(people).map(p => p.id);
+  const open = requests.filter(r => ownerChanged(r) && OPEN_STATUSES.indexOf(r.fields['Status'] || 'New') >= 0);
+  return people.filter(p => skip.indexOf(p.id) < 0)
+    .map(p => ({ owner: p, requests: open.filter(r => ownerId(r) === p.id) }))
+    .filter(group => group.requests.length);
+}
+
+/** The name of a request's location, or ''. */
+function placeOf(request, ctx) {
+  return (request.fields['Location'] || []).map(id => ctx.locationNames[id]).filter(Boolean).join(', ');
 }
 
 /** A form's link with one more field filled in: "…?prefill_Reporter=Dana+S". */
@@ -529,6 +619,19 @@ function reporterOf(request, peopleById) {
   }
   return { name: f['Reporter name'] || '', email: f['Reporter email'] || '',
            phone: f['Reporter phone'] || '', person: null };
+}
+
+/** What someone in the circle needs to know about a request, as lines: what it is, who reported it, and getting in. */
+function requestDetails(request, ctx) {
+  const f = request.fields;
+  const who = reporterOf(request, ctx.peopleById);
+  const lines = requestSummary(request, ctx);
+  lines.push('', `Reported by ${[who.name || 'someone who gave no name', who.phone, who.email].filter(Boolean).join(', ')}.`);
+  if (f['In my unit'] && !placeOf(request, ctx)) lines.push('"In my unit" is ticked, but the unit isn\'t known: set the location at triage.');
+  lines.push(f['May enter if I\'m out'] ? "May enter if they're out." : "Hasn't said we may enter if they're out.");
+  if (f['Access notes']) lines.push(`Access: ${String(f['Access notes']).trim()}`);
+  if ((f['Photos'] || []).length) lines.push(`${f['Photos'].length} photo(s) attached to the request.`);
+  return lines;
 }
 
 /** "R-12". */
@@ -683,14 +786,8 @@ function updatesDue(plan, lastCheckedIso, now) {
 function urgentAlert(request, ctx) {
   const f = request.fields;
   if (URGENT.indexOf(f['Urgency']) < 0) return null;
-  const who = reporterOf(request, ctx.peopleById);
-  const place = (f['Location'] || []).map(id => ctx.locationNames[id]).filter(Boolean).join(', ');
-  const lines = requestSummary(request, ctx);
-  lines.push('', `Reported by ${[who.name || 'someone who gave no name', who.phone, who.email].filter(Boolean).join(', ')}.`);
-  if (f['In my unit'] && !place) lines.push('"In my unit" is ticked, but the unit isn\'t known: set the location at triage.');
-  lines.push(f['May enter if I\'m out'] ? "May enter if they're out." : "Hasn't said we may enter if they're out.");
-  if (f['Access notes']) lines.push(`Access: ${String(f['Access notes']).trim()}`);
-  if ((f['Photos'] || []).length) lines.push(`${f['Photos'].length} photo(s) attached to the request.`);
+  const place = placeOf(request, ctx);
+  const lines = requestDetails(request, ctx);
   if (ctx.triageUrl) lines.push('', `Triage: ${ctx.triageUrl}`);
   const tag = f['Urgency'] === 'Emergency' ? 'Emergency' : 'Urgent';
   return {

@@ -28,7 +28,7 @@ past weeks), except the warranties' start date, WARRANTY_START. Airtable
 can't backdate a request's Submitted: every request shows today's date.
 
 Every request and update is written with the maintenance_tracker Apps
-Script's own markers already set (Acknowledged on, Status noted,
+Script's own markers already set (Acknowledged on, Status noted, Owner told,
 Member-visible status, Told reporter on, and By or By name), so that the
 script, which watches the test base, sees nothing to do and sends no email.
 
@@ -91,14 +91,14 @@ def format_visit(iso: str) -> str:
 
 def request_markers(fields: dict, now: str) -> dict:
     """The Apps Script's markers for a request it has already dealt with:
-    see processNewRequest, statusKey, and memberStatus."""
+    see processNewRequest, statusKey, ownerChanged, and memberStatus."""
     status = fields.get("Status") or "New"
     visit = fields.get("Visit")
     text = MEMBER_STATUS.get(status)
     if text and status == "Scheduled" and visit:
         text = f"{text} for {format_visit(visit)}"
     return {"Acknowledged on": now, "Status noted": status + (f"|{visit}" if visit else ""),
-            "Member-visible status": text}
+            "Member-visible status": text, "Owner told": (fields.get("Owner") or [None])[0]}
 
 
 def circle_members(people: list[dict]) -> list[dict]:

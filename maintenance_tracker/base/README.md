@@ -169,7 +169,7 @@ repo is public: `seed` adds each row's Name and Notes, which say what it's
 for and where to find it, and its Value is filled in by hand. Each base
 has its own, so the test base's script and page use the test base's
 forms. The `maintenance_tracker` Apps Script reads the forms', status
-page's, and Triage page's links from it (within 6 hours of a change, as it
+page's, and Triage and Requests pages' links from it (within 6 hours of a change, as it
 caches them), and `update_maintenance_docs.py` reads every row, naming each
 by a key made from its Name, lowercased with hyphens for spaces ("Status
 page" is `[[status-page]]`). A row with no Value is treated as missing:
@@ -180,7 +180,9 @@ The "Triage view" row holds the address of the interface's **Triage page**,
 not the Requests table's Triage view, in spite of its name: the page is
 where the coordinator works, and lets them change only what triage needs.
 Copy the address from the published page, not the interface editor, and
-leave off any part that names one request.
+leave off any part that names one request. The "Requests page" row, for the
+email telling someone they're a request's owner, is the same for the
+interface's Requests page.
 
 ### Fields to change by hand
 
@@ -224,8 +226,8 @@ in a private window to check that each list still works. Don't set field
 permissions during a trial: see "What a form's link shows" for the trouble
 one may have caused.
 
-**The script's own fields.** Acknowledged on and Status noted in Requests,
-and Told reporter on in Updates, are the script's notes of what it has
+**The script's own fields.** Acknowledged on, Status noted, and Owner told in
+Requests, and Told reporter on in Updates, are the script's notes of what it has
 done. Hide them from the views people work in, and don't edit them.
 
 ### Views
@@ -419,7 +421,7 @@ left, the selected request on the right.
 | Status | yes | Last: changing it takes the request out of the queue |
 
   Leave out ID, Number, Member-visible status, Acknowledged
-  on, Status noted, and the links other tables make (Updates, Claims, and
+  on, Status noted, Owner told, and the links other tables make (Updates, Claims, and
   so on).
 
 **Requests**, for whoever owns a request. A record review layout over
@@ -622,7 +624,8 @@ without the setting up: keep the two in step.
 
 ### Triaging
 
-The coordinator triages each new request: weekly, and the same day for
+The coordinator triages each new request (the script emails them about each
+one): weekly, and the same day for
 anything urgent (the script emails the circle's list about those, and the
 early alert a few people sooner). On the
 Triage interface, or in the Triage view with the request's row expanded
@@ -636,7 +639,8 @@ next), read what the member said, then fill in:
 - For a warranty item, its **Warranty**: the tracker's script then fills
   in Responsibility from it, if that's empty or Unknown. Otherwise,
   **Responsibility** (HOA, Unit owner, or Unknown).
-- **Owner**: the one circle member who'll see it through.
+- **Owner**: the one circle member who'll see it through. The script emails
+  them about it.
 - **Status**, last: Triaged, or Duplicate (with Duplicate of) or Declined.
   Changing it takes the request out of Triage.
 

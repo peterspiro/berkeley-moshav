@@ -99,6 +99,7 @@ def test_the_tracker_script_has_nothing_to_do(demo):
         assert r["Acknowledged on"]
         status = r.get("Status") or "New"
         assert r["Status noted"] == status + (f"|{r['Visit']}" if r.get("Visit") else "")
+        assert (r.get("Owner told") or "") == r.get("Owner", [""])[0]
         if status == "Scheduled":
             assert r["Member-visible status"] == f"Visit scheduled for {format_visit(r['Visit'])}"
         assert r.get("Reporter") or r.get("Reporter name")

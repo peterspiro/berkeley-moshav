@@ -42,6 +42,10 @@ You don't have to do any of these:
 - **If the request is an emergency or urgent**, it emails the circle's list
   the next time it checks. A shorter early alert goes to a few of the
   circle, such as the coordinator, within a minute or so.
+- **If it isn't**, it emails the coordinator that there's a request to
+  triage.
+- **When a request is given an owner**, it emails them about it, unless
+  they're the coordinator.
 - **When a visit is scheduled or moved**, it emails the member the time.
 - **When work is marked done**, it emails the member to ask whether it's
   fixed.
@@ -298,7 +302,7 @@ by their System, Room, and Component.
   the Triage page as soon as its Status changes. Look on the Requests
   page. If a row really was deleted, tell whoever looks after the tracker
   soon; it can be recovered for about a week.
-- **Leave these fields alone**: Acknowledged on, Status noted, Told
+- **Leave these fields alone**: Acknowledged on, Status noted, Owner told, Told
   reporter on, Member-visible status, and anything in the People and
   Locations tables. The tracker fills them in, and they're overwritten.
 - **Titles are public.** So are the status and location of each request.

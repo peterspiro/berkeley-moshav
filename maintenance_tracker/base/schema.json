@@ -85,6 +85,7 @@
     {"name": "Member-visible status", "type": "text"},
     {"name": "Acknowledged on", "type": "dateTime"},
     {"name": "Status noted", "type": "text"},
+    {"name": "Owner told", "type": "text"},
     {"name": "Submitted", "type": "createdTime"},
     {"name": "Created by", "type": "createdBy"},
     {"name": "Warranty term", "type": "lookup", "link": "Warranty", "field": "Term (months)"},
