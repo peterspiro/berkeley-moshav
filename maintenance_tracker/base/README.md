@@ -170,7 +170,7 @@ for and where to find it, and its Value is filled in by hand. Each base
 has its own, so the test base's script and page use the test base's
 forms. The `maintenance_tracker` Apps Script reads the forms', status
 page's, and Triage and Requests pages' links from it (within 6 hours of a change, as it
-caches them), and `update_maintenance_docs.py` reads every row, naming each
+caches them, or at once after `forgetCached` is run), and `update_maintenance_docs.py` reads every row, naming each
 by a key made from its Name, lowercased with hyphens for spaces ("Status
 page" is `[[status-page]]`). A row with no Value is treated as missing:
 the script leaves that link out of its emails, and the Docs' script stops.
@@ -179,10 +179,18 @@ Rename a row only together with the places that use its key.
 The "Triage view" row holds the address of the interface's **Triage page**,
 not the Requests table's Triage view, in spite of its name: the page is
 where the coordinator works, and lets them change only what triage needs.
-Copy the address from the published page, not the interface editor, and
-leave off any part that names one request. The "Requests page" row, for the
-email telling someone they're a request's owner, is the same for the
-interface's Requests page.
+Copy the address from the published page, not the interface editor, **with
+any request selected**, so that it ends with `=` and the request's ID
+(`rec…`). The script puts the ID of the request an email is about in its
+place, so each alert opens its own request; the digest's link leaves it
+out, and opens the page. An address with no request in it works too, and
+every email then opens the page. The "Requests page" row, for the email
+telling someone they're a request's owner, is the same for the interface's
+Requests page. It doesn't matter which request it was copied from, or
+whether that one is later closed or deleted. If a page is ever made again
+and its links stop opening the right request, copy a new address. Once a
+request is triaged it leaves the Triage page, so its alert's link may then
+open the page without it.
 
 ### Fields to change by hand
 
@@ -603,7 +611,9 @@ In **Automations**, make one named "Early alert: emergency or urgent":
   - **Subject:** "[Early alert]", then Urgency and ID.
   - **Message:** Description, Location, In my unit, Room, Reporter,
     Reporter name, Reporter phone, May enter if I'm out, and Access notes,
-    each with a label, and the Triage page's address.
+    each with a label, and a link to the request: the Triage row's Value in
+    Links up to and including its last `=`, and then, with no space, the
+    trigger record's Airtable record ID.
 
 It goes out before the script has seen the request, so Location is empty
 when "In my unit" was ticked, and Reporter phone is empty for someone who

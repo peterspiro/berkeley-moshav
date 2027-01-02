@@ -311,6 +311,42 @@ def test_owner_added_to_people_since_it_was_cached_is_found():
     assert out["mails"][-1]["to"] == "robin@example.org" and out["calls"].count("get People") == 2
 
 
+SAMPLE = "recSAMPLE00000000"  # the request the Links table's addresses were copied from
+
+
+def test_emails_link_to_the_request_theyre_about():
+    links = {**LINKS, "Triage view": f"https://airtable.example/triage?AbC={SAMPLE}",
+             "Requests page": f"https://airtable.example/requests?XyZ={SAMPLE}"}
+    out = run(circle([request(1), request(2, Urgency="Emergency"), assigned(3)], links=links), "processRequests")
+    new, urgent, owner = out["mails"]
+    assert new["body"].endswith("Triage: https://airtable.example/triage?AbC=req1")
+    assert urgent["body"].endswith("Triage: https://airtable.example/triage?AbC=req2")
+    assert "To work on it: https://airtable.example/requests?XyZ=req3\n" in owner["body"]
+    # Several at once: each with its own.
+    [mail] = run(circle([assigned(4), assigned(5)], links=links), "processRequests")["mails"]
+    assert "Open it: https://airtable.example/requests?XyZ=req4" in mail["body"]
+    assert "Open it: https://airtable.example/requests?XyZ=req5" in mail["body"]
+    assert "To work on" not in mail["body"] and SAMPLE not in mail["body"]
+    # The digest's is the page's.
+    [mail] = run(circle([acknowledged()], links=links), "sendDigest")["mails"]
+    assert mail["body"].endswith("Triage: https://airtable.example/triage")
+
+
+def test_page_link_takes_out_only_the_request():
+    for url, page in [(f"https://a.example/p?x={SAMPLE}", "https://a.example/p"),
+                      (f"https://a.example/p?x={SAMPLE}&y=1", "https://a.example/p?y=1"),
+                      (f"https://a.example/p?y=1&x={SAMPLE}", "https://a.example/p?y=1"),
+                      ("https://a.example/p?y=recent", "https://a.example/p?y=recent"), ("", "")]:
+        assert rule("pageLink(u)", u=url) == page
+    assert rule("requestLink(u, r)", u="https://a.example/p", r={"id": "req1"}) == "https://a.example/p"
+
+
+def test_forget_cached_has_the_next_run_read_afresh():
+    out = run(circle([request(1)]), "processRequests", "forgetCached", "more", "processRequests",
+              expr="(more = () => updateRecords('Requests', [{ id: 'req1', fields: { Owner: ['pRobin'] } }]), null)")
+    assert [out["calls"].count(f"get {t}") for t in ("People", "Locations", "Links")] == [2, 2, 2]
+
+
 def test_a_failed_run_leaves_the_request_to_try_again():
     props = {k: v for k, v in PROPS.items() if k != "CIRCLE_EMAIL"}
     payload = {"tables": tables([request(Reporter=["pDana"])]), "props": props, "run": ["processRequests"]}

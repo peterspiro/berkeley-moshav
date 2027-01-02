@@ -174,8 +174,9 @@ function baseNote(name) {
 
 /**
  * A table's records, from the cache if they're there (for up to 6 hours),
- * to spare Airtable a call. Only for People and Locations, which change
- * seldom; a change made in Airtable can take that long to be noticed.
+ * to spare Airtable a call. Only for People, Locations, and Links, which
+ * change seldom; a change made in Airtable can take that long to be
+ * noticed, unless forgetCached is run.
  */
 function cachedRecords(table, key) {
   const cache = CacheService.getScriptCache();
@@ -285,6 +286,18 @@ function firstBase() {
     props.setProperty(PROP_FIRST_BASE, first);
   }
   return first;
+}
+
+/**
+ * Forgets the rows of People, Locations, and Links kept from earlier runs
+ * (see cachedRecords), so that the next run reads them afresh. Run it by
+ * hand after changing a link or the coordinator, rather than wait up to 6
+ * hours for the change to be noticed.
+ */
+function forgetCached() {
+  const cache = CacheService.getScriptCache();
+  [CACHE_PEOPLE, CACHE_LOCATIONS, CACHE_LINKS].forEach(key => cache.remove(cacheKey(key)));
+  console.log('The next run will read People, Locations, and Links afresh.');
 }
 
 /**

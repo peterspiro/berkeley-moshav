@@ -7,7 +7,9 @@
  * outside the record:
  *   { peopleById, locationNames (record ID -> name), timeZone, formUrl,
  *     statusPageUrl, triageUrl, requestsUrl, emergencyNote }
- * of which the last five may be empty.
+ * of which the last five may be empty. triageUrl and requestsUrl are an
+ * interface page's address, or that of any one request on it, which each
+ * email turns into the address of the request it's about (requestLink).
  */
 
 const URGENT = ['Emergency', 'Urgent (days)'];
@@ -27,6 +29,8 @@ const PLANS = {
 // The weekly digest (see digest).
 const OPEN_STATUSES = ['New', 'Triaged', 'Waiting on builder', 'Waiting on vendor', 'Waiting on volunteer',
                        'Scheduled', 'Done, to confirm'];
+// An Airtable record's ID, as the value of a parameter in a link.
+const RECORD_ID = /=rec[A-Za-z0-9]{14}(?![A-Za-z0-9])/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const QUIET_DAYS = 14;          // an open request with nothing happening for this long has gone quiet
 const CONFIRM_DAYS = 7;         // "Done, to confirm" for this long can probably be closed
@@ -255,7 +259,7 @@ function digest(data, now, ctx) {
   const usage = usageReport(tableCounts, attachmentBytes(data), ctx.plan);
   lines.push(`The base holds ${usage.records.toLocaleString('en-US')} of the ${usage.recordLimit.toLocaleString('en-US')} records its plan allows` +
              `, and ${Math.round(usage.bytes / 1048576).toLocaleString('en-US')} MB of ${Math.round(usage.byteLimit / 1048576).toLocaleString('en-US')} MB of attachments.`);
-  if (ctx.triageUrl) lines.push('', `Triage: ${ctx.triageUrl}`);
+  if (ctx.triageUrl) lines.push('', `Triage: ${pageLink(ctx.triageUrl)}`);
   const head = [fresh.length ? `${fresh.length} new` : '', triage.length ? `${triage.length} to triage` : '',
                 `${open.length} open`,
                 maintenance.overdue.length ? `${maintenance.overdue.length} maintenance overdue` : '']
@@ -502,7 +506,7 @@ function newRequestAlert(request, ctx) {
   if (URGENT.indexOf(f['Urgency']) >= 0 || (f['Status'] || 'New') !== 'New') return null;
   const place = placeOf(request, ctx);
   const lines = ['A new request to triage:', ''].concat(requestDetails(request, ctx));
-  if (ctx.triageUrl) lines.push('', `Triage: ${ctx.triageUrl}`);
+  if (ctx.triageUrl) lines.push('', `Triage: ${requestLink(ctx.triageUrl, request)}`);
   return {
     subject: `New request ${requestNumber(request)}${place ? ' ' + place : ''}${f['System'] ? ': ' + f['System'] : ''}`,
     body: lines.join('\n'),
@@ -549,6 +553,7 @@ function ownerChanged(request) {
 function ownerEmail(owner, requests, ctx) {
   if (!owner.fields['Email']) return null;
   const many = requests.length > 1;
+  const eachHasLink = RECORD_ID.test(ctx.requestsUrl || '');
   const title = r => requestNumber(r) + (r.fields['Title'] ? `: ${r.fields['Title']}` : '');
   const lines = [
     `Hi ${firstName(owner.fields['Full name'] || owner.fields['Name'])},`,
@@ -560,8 +565,9 @@ function ownerEmail(owner, requests, ctx) {
     lines.push('', title(r));
     requestDetails(r, ctx).forEach(line => lines.push(line ? '    ' + line : ''));
     if (r.fields['Visit']) lines.push(`    Visit: ${formatVisit(r.fields['Visit'], ctx.timeZone)}`);
+    if (many && eachHasLink) lines.push(`    Open it: ${requestLink(ctx.requestsUrl, r)}`);
   });
-  if (ctx.requestsUrl) lines.push('', `To work on ${many ? 'them' : 'it'}: ${ctx.requestsUrl}`);
+  if (ctx.requestsUrl && !(many && eachHasLink)) lines.push('', `To work on ${many ? 'them' : 'it'}: ${requestLink(ctx.requestsUrl, requests[0])}`);
   lines.push('', `If ${many ? "any of these shouldn't be yours" : "it shouldn't be yours"}, reply to this email, which goes to the circle.`);
   return {
     to: owner.fields['Email'],
@@ -588,6 +594,11 @@ function ownersToTell(requests, people) {
   return people.filter(p => skip.indexOf(p.id) < 0)
     .map(p => ({ owner: p, requests: open.filter(r => ownerId(r) === p.id) }))
     .filter(group => group.requests.length);
+}
+
+/** An interface page's address, from that of a request on it: without the parameter naming the request. */
+function pageLink(url) {
+  return String(url || '').replace(/([?&])[^?&=#]+=rec[A-Za-z0-9]{14}(?![A-Za-z0-9])(&?)/, (_, before, after) => after && before);
 }
 
 /** The name of a request's location, or ''. */
@@ -632,6 +643,15 @@ function requestDetails(request, ctx) {
   if (f['Access notes']) lines.push(`Access: ${String(f['Access notes']).trim()}`);
   if ((f['Photos'] || []).length) lines.push(`${f['Photos'].length} photo(s) attached to the request.`);
   return lines;
+}
+
+/**
+ * The address of a request on an interface page: `url`, that of any one
+ * request on the page, with this request's ID in place of that one's. If
+ * it names no request, it's returned as it is.
+ */
+function requestLink(url, request) {
+  return String(url || '').replace(RECORD_ID, `=${request.id}`);
 }
 
 /** "R-12". */
@@ -788,7 +808,7 @@ function urgentAlert(request, ctx) {
   if (URGENT.indexOf(f['Urgency']) < 0) return null;
   const place = placeOf(request, ctx);
   const lines = requestDetails(request, ctx);
-  if (ctx.triageUrl) lines.push('', `Triage: ${ctx.triageUrl}`);
+  if (ctx.triageUrl) lines.push('', `Triage: ${requestLink(ctx.triageUrl, request)}`);
   const tag = f['Urgency'] === 'Emergency' ? 'Emergency' : 'Urgent';
   return {
     subject: `[${tag}] ${requestNumber(request)}${place ? ' ' + place : ''}${f['System'] ? ': ' + f['System'] : ''}`,

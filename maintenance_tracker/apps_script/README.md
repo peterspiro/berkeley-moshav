@@ -199,7 +199,13 @@ Properties: they're in the base's Links table (see `../base/README.md`,
 Triage view, and Requests page, where the start-here page's script finds them too. Each
 is optional: without the request form's, no form links are written;
 without the status page's, emails leave it out. The script caches them
-for up to 6 hours.
+for up to 6 hours, as it does People and Locations: after changing a link,
+or the coordinator, run `forgetCached` in the Apps Script editor to have the
+next run notice at once.
+
+The Triage and Requests pages' links are each the address of any one
+request on the page, from which the script makes the address of the
+request an email is about.
 
 ## What it's allowed to do
 
