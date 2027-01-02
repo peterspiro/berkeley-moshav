@@ -52,8 +52,10 @@ groups); work orders for a property manager.
 | The circle, its email list, folder, and calendar | A Gather group made by `add_new_group.py`, like every other | Its Google Group is where alerts go |
 
 The rule: **Airtable holds data and the screens people use; everything that
-acts on the data is code in this repo.** No Airtable automations. Formulas
-are the one exception that grew: warranty deadlines and the claim letter
+acts on the data is code in this repo.** There are two exceptions. An
+Airtable automation sends an early alert about an emergency or urgent
+request, because on the Free plan the script can take 2 hours to notice one
+(`base/README.md`, "The early alert"). And formulas grew: warranty deadlines and the claim letter
 are formulas in the base, because on Airtable's Free plan the script runs
 too seldom to work them out in time. They're still in the repo, in
 `schema.json`, and were tried against the test base.
@@ -469,7 +471,7 @@ session.
 Start on Airtable's Free plan to build and try it. It won't last the
 warranty year: its limit of about 1,000 records per base covers every table
 together, and 36 units' walkthrough lists alone could exceed that. Since
-this design uses no Airtable automations, the limits that matter are
+this design uses almost no Airtable automations, the limits that matter are
 records, attachment storage, editor seats, and API calls (the Free plan's
 monthly API allowance, reported as 1,000 calls, is far too few for a
 10-minute timer).

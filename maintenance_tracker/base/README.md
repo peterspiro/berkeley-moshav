@@ -99,10 +99,12 @@ in before it runs, and the Docs list the links it wrote, so they come last.
    check that no list shows anyone's email address or phone number ("What a
    form's link shows"). Do this before giving anyone a form's link, and on
    a duplicated base too.
-6. Make the interfaces the circle wants ("Interfaces").
+6. Make the interfaces the circle wants ("Interfaces"), and the early
+   alert, on the real base only ("The early alert").
 7. Run `python maintenance_base.py diff` (with `--real` for the real
    base): it lists what's still to do of steps 4 and 5, except the forms,
-   which the API can't see. Interfaces aren't checked either.
+   which the API can't see. Interfaces and automations aren't checked
+   either.
 8. In People, tick Circle member for each of the circle's members, and
    Coordinator for one person.
 9. Fill in each link's Value in the Links table ("The Links table"), with
@@ -151,6 +153,8 @@ it:
   which fields each linked field's list shows ("What a form's link shows").
   It isn't known whether a copy keeps all of these. Publish the forms, and
   open them in a private window.
+- **Automations:** a copy's are turned off. In a copy of the real base,
+  leave the early alert off.
 - **Links:** the copy's forms and status page need links of their own:
   make them, and put those in the Links table, never the test base's.
 
@@ -573,6 +577,44 @@ A linked field has three more settings:
 On Airtable's Free plan an interface can't be shared without the base, so
 there it's a convenience, not a protection.
 
+### The early alert
+
+On Airtable's Free plan, the script's alert about an emergency or urgent
+request can come up to 2 hours after it. An Airtable automation emails a
+few people within a minute or so. It's the only automation the tracker
+uses: the script still sends its own, fuller alert to the circle's list, so
+there are two emails for each such request. Neither replaces phoning in an
+emergency. It's made by hand, in the real base only. On the Team plan,
+where the script looks every 10 minutes, it can be turned off.
+
+In **Automations**, make one named "Early alert: emergency or urgent":
+
+- **Trigger:** "When a record matches conditions", on Requests, with both
+  of these true: Urgency is any of Emergency, Urgent (days); and
+  Acknowledged on is empty (so that correcting the urgency of a request
+  the script has handled doesn't set it off).
+- **Action:** Airtable's own "Send email".
+  - **To:** the addresses of the coordinator and others in the circle who
+    have access to the base. On the Free plan it can email only people with
+    access to the base, whose addresses Airtable has verified, so the
+    circle's list won't do, though it may seem to during a Team trial.
+  - **Subject:** "[Early alert]", then Urgency and ID.
+  - **Message:** Description, Location, In my unit, Room, Reporter,
+    Reporter name, Reporter phone, May enter if I'm out, and Access notes,
+    each with a label, and the Triage page's address.
+
+It goes out before the script has seen the request, so Location is empty
+when "In my unit" was ticked, and Reporter phone is empty for someone who
+picked their name: both are in People, and in the script's alert.
+
+To test it, tell the people it emails, turn it on, and send an emergency
+request through the form; then delete the request, and any rows the script
+added to Updates for it. (The automation's own test button sends a real
+email too.) Test it again when a Team trial ends. Change its addresses when
+the coordinator or the circle changes, and have its failure notices go to
+someone who'll read them. The Free plan allows a workspace 100 automation
+runs a month; routine requests use none.
+
 ## Using the base
 
 `../maintenance-tracker-guide.md` says the same for the circle's members,
@@ -581,7 +623,8 @@ without the setting up: keep the two in step.
 ### Triaging
 
 The coordinator triages each new request: weekly, and the same day for
-anything urgent (the script emails the circle's list about those). On the
+anything urgent (the script emails the circle's list about those, and the
+early alert a few people sooner). On the
 Triage interface, or in the Triage view with the request's row expanded
 (click its expand icon, or press space; the arrows at the top step to the
 next), read what the member said, then fill in:

@@ -40,7 +40,8 @@ You don't have to do any of these:
 - **When a member sends a request**, it emails them to say it arrived, with
   the request's number.
 - **If the request is an emergency or urgent**, it emails the circle's list
-  straight away.
+  the next time it checks. A shorter early alert goes to a few of the
+  circle, such as the coordinator, within a minute or so.
 - **When a visit is scheduled or moved**, it emails the member the time.
 - **When work is marked done**, it emails the member to ask whether it's
   fixed.
@@ -52,7 +53,7 @@ You don't have to do any of these:
   warranty report, every four weeks.
 - **It keeps a backup** of everything, including photos.
 
-These emails are not instant. For now they can take **up to two hours** to
+Apart from the early alert, these emails are not instant. For now they can take **up to two hours** to
 go out. So for a real emergency, don't rely on the tracker to raise the
 alarm: members are told to phone.
 

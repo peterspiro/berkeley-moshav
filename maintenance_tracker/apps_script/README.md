@@ -327,7 +327,9 @@ What it does on each plan (`PLANS` in `tracker_rules.gs`):
 
 On the Free plan, then, a reporter's acknowledgment and the circle's alert
 about an urgent request can come up to 2 hours after the request. The
-form's own page should say what to do in an emergency.
+form's own page should say what to do in an emergency. An automation in
+the real base alerts a few of the circle sooner (see `../base/README.md`,
+"The early alert").
 
 With nothing happening, the Free pace is about 530 calls a month (the
 housekeeping reads each table once, for the form links, the backup, and
