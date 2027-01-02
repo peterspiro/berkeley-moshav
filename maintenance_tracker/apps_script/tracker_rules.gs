@@ -663,6 +663,9 @@ function requestNumber(request) {
 function requestSummary(request, ctx) {
   const f = request.fields;
   const place = (f['Location'] || []).map(id => ctx.locationNames[id]).filter(Boolean);
+  // What was typed for "Somewhere else", or kept once a listed place is chosen at triage.
+  const other = String(f['Other location'] || '').trim();
+  if (other) place.push(place.length ? `${place.pop()} (${other})` : other);
   if (f['Room']) place.push(f['Room']);
   const lines = [];
   if (place.length) lines.push(`Where: ${place.join(', ')}`);

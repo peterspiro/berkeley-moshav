@@ -166,6 +166,15 @@ def test_a_chosen_location_wins_over_in_my_unit():
     assert "Where: Roof" in out["mails"][0]["body"]
 
 
+def test_a_location_thats_not_listed_is_in_the_emails():
+    state = circle([request(Reporter=["pDana"], Location=["locElse"], **{"Other location": " side gate by the bikes "})])
+    state["Locations"].append({"id": "locElse", "fields": {"Name": "Somewhere else", "Kind": "Other"}})
+    ack, alert = run(state, "processRequests")["mails"]
+    for mail in (ack, alert):
+        assert "Where: Somewhere else (side gate by the bikes)\n" in mail["body"]
+    assert alert["subject"] == "New request R-12 Somewhere else: Plumbing"
+
+
 def test_typed_reporter_is_linked_by_either_address():
     out = run(tables([request(**{"Reporter name": "D. Smith", "Reporter email": " Dana.S@gmail.example ",
                                  "In my unit": True})]), "processRequests")

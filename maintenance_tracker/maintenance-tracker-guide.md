@@ -23,9 +23,11 @@ These are the parts you'll meet:
 | Emails | Members and the circle | The tracker sends these by itself (see below) |
 | The weekly digest | The circle | A Sunday email summing up what needs attention |
 
-**To move between Maintenance tracker's pages** on a computer, point at the
-**Ma** in the narrow strip down the left side of the window, just below the
-Airtable icon, and pick a page from the list that pops out. In the Airtable
+**To move between Maintenance tracker's pages** on a computer, use the menu
+down the left side of the window. If it's only a narrow strip, click the
+**>>** at the bottom of it: it widens to show **Building Maintenance**, with
+the list of pages below. (Or leave it narrow, and point at the **Ma** near
+the top: the list pops out.) In the Airtable
 app on an Android phone, tap **Maintenance tracker**, next to the **M**, and
 pick one from the list that opens.
 
@@ -99,7 +101,10 @@ Do this at least weekly, and the same day for anything urgent.
    - **Title**: a few words naming the thing and what's wrong, such as
      "Bath fan rattles". **This is shown on the public status page**, so
      never put a name, a health matter, or when someone is away in it.
-   - **Location**, if it's empty or wrong.
+   - **Location**, if it's empty or wrong. If it's "Somewhere else", read
+     **Other location**, and choose a listed place if one fits. If none
+     does, leave it. The status page shows only "Somewhere else", so the
+     Title can say where.
    - **System**: plumbing, electrical, and so on. Correct the member's
      choice if needed.
    - **Component**: the particular fixture or piece of equipment, if it's

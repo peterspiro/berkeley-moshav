@@ -68,7 +68,8 @@
    {"Name": "Kids playroom", "Kind": "Common", "Floor": 1},
    {"Name": "Lounge", "Kind": "Common", "Floor": 1},
    {"Name": "Elevator room", "Kind": "Common", "Floor": 1},
-   {"Name": "Boiler room", "Kind": "Common", "Floor": 1}
+   {"Name": "Boiler room", "Kind": "Common", "Floor": 1},
+   {"Name": "Somewhere else", "Kind": "Other"}
   ]
  },
  "Links": {

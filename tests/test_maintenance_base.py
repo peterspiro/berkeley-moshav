@@ -77,6 +77,11 @@ def test_seed_file_has_the_36_units_and_the_common_areas():
     # The stairwells, and what isn't on a floor, have none.
     assert [n for n, f in floors.items() if f is None] == [
         "Roof", "Elevator", "Stairwell - outdoor", "Stairwell - indoor", "Building exterior"]
+    # And the choice for a place that isn't listed, of a Kind that sorts last on the form.
+    assert seeds["Locations"]["rows"][-1] == {"Name": "Somewhere else", "Kind": "Other"}
+    kind = next(f for t in load_schema()["tables"] if t["name"] == "Locations"
+                for f in t["fields"] if f["name"] == "Kind")
+    assert kind["choices"][-1] == "Other"
     tables = {t["name"]: {f["name"] for f in t["fields"]} for t in load_schema()["tables"]}
     for table, spec in seeds.items():
         assert all(set(row) <= tables[table] for row in spec["rows"])

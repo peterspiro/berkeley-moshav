@@ -68,9 +68,11 @@ They're all in [Maintenance tracker]([[maintenance-tracker-interface]]),
 along with Triage and Requests. The menu for moving between its pages is
 easy to miss:
 
-- **On a computer:** point at the **Ma** in the narrow strip down the left
-  side of the window, just below the Airtable icon. A list of the pages pops
-  out; click one.
+- **On a computer:** the menu is down the left side of the window. If it's
+  only a narrow strip, click the **>>** at the bottom of it. It widens to
+  show **Building Maintenance**, with the list of pages below; click one.
+  (Or leave it narrow, and point at the **Ma** near the top: the list pops
+  out.)
 - **In the Airtable app on an Android phone:** tap **Maintenance tracker**,
   next to the **M**. The list opens below it; tap a page.
 
