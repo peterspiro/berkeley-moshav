@@ -405,8 +405,9 @@ them except where it says otherwise.
 They're pages of one interface, "Maintenance tracker", each named as here, so the
 circle has one thing to open; the circle's guide calls them by these names.
 
-The menu of pages is easy to miss: on a computer it's only "Ma", in the
-strip on the left, until it's pointed at. The page the interface opens to
+The menu of pages is easy to miss: on a computer, the strip on the left
+can be collapsed, and then it's only "Ma", until it's pointed at, or the
+strip is widened with the ">>" at the bottom of it. The page the interface opens to
 has no place for a description that could say so, so show it to people when
 sharing the interface with them. The "start here" page and the circle's guide
 explain it too; if the interface is renamed, change the "Ma" and "M" there
