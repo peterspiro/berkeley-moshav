@@ -24,7 +24,7 @@
    "description": "Each unit and each common area.",
    "fields": [
     {"name": "Name", "type": "text"},
-    {"name": "Kind", "type": "select", "choices": ["Unit", "Common"]},
+    {"name": "Kind", "type": "select", "choices": ["Unit", "Common", "Other"]},
     {"name": "Floor", "type": "number"},
     {"name": "Stack", "type": "number"},
     {"name": "Plan type", "type": "text"},
@@ -62,6 +62,7 @@
     {"name": "Photos", "type": "attachments"},
     {"name": "In my unit", "type": "checkbox"},
     {"name": "Location", "type": "link", "table": "Locations", "inverse": "Requests", "single": true},
+    {"name": "Other location", "type": "text"},
     {"name": "Room", "type": "select", "choices": ["Kitchen", "Bath", "Bedroom", "Living", "Entry", "Balcony", "Laundry", "Other or whole unit"]},
     {"name": "Type", "type": "select", "choices": ["Repair or defect", "How do I…?", "Suggestion"]},
     {"name": "System", "type": "select", "choices": "@systems"},
@@ -95,7 +96,7 @@
     {"name": "Unit closing", "type": "rollup", "link": "Location", "field": "Closing date", "formula": "MIN(values)"},
     {"name": "Warranty starts", "type": "formula", "formula": "IF({Warranty clock} = \"One date for the building\", {Warranty start}, IF({Warranty clock} = \"Each unit's closing\", IF({Unit closing}, {Unit closing}, {Warranty start}), IF(AND({Unit closing}, {Warranty start}), IF(IS_BEFORE({Unit closing}, {Warranty start}), {Unit closing}, {Warranty start}), IF({Unit closing}, {Unit closing}, {Warranty start}))))"},
     {"name": "Claim deadline", "type": "formula", "formula": "IF(AND({Warranty starts}, {Warranty term}), DATEADD({Warranty starts}, VALUE({Warranty term} & \"\"), 'months'))"},
-    {"name": "Claim line", "type": "formula", "formula": "\"R-\" & {Number} & \": \" & {Location} & IF({Room}, \", \" & {Room}) & \". \" & IF({Title}, {Title} & \". \") & \"First reported \" & DATETIME_FORMAT(SET_TIMEZONE({Submitted}, 'America/Los_Angeles'), 'MMMM D, YYYY') & \".\""},
+    {"name": "Claim line", "type": "formula", "formula": "\"R-\" & {Number} & \": \" & {Location} & IF({Other location}, \" (\" & {Other location} & \")\") & IF({Room}, \", \" & {Room}) & \". \" & IF({Title}, {Title} & \". \") & \"First reported \" & DATETIME_FORMAT(SET_TIMEZONE({Submitted}, 'America/Los_Angeles'), 'MMMM D, YYYY') & \".\""},
     {"name": "ID", "type": "formula", "formula": "\"R-\" & {Number} & IF({Title}, \" \" & {Title}, IF({Location}, \" \" & {Location}))"}
    ],
    "views": [

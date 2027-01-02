@@ -99,7 +99,10 @@ Do this at least weekly, and the same day for anything urgent.
    - **Title**: a few words naming the thing and what's wrong, such as
      "Bath fan rattles". **This is shown on the public status page**, so
      never put a name, a health matter, or when someone is away in it.
-   - **Location**, if it's empty or wrong.
+   - **Location**, if it's empty or wrong. If it's "Somewhere else", read
+     **Other location**, and choose a listed place if one fits. If none
+     does, leave it. The status page shows only "Somewhere else", so the
+     Title can say where.
    - **System**: plumbing, electrical, and so on. Correct the member's
      choice if needed.
    - **Component**: the particular fixture or piece of equipment, if it's

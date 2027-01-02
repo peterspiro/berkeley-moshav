@@ -69,9 +69,10 @@ is for and why its main fields are there.
 ### Locations
 
 One row per unit and per common area (roof, garage, each corridor, common
-house rooms, mechanical rooms, site).
+house rooms, mechanical rooms, site), and "Somewhere else", for a place that
+isn't listed.
 
-- `Name` ("Unit 304", "Roof"), `Kind` (Unit / Common), `Floor`
+- `Name` ("Unit 304", "Roof"), `Kind` (Unit / Common / Other), `Floor`
 - `Stack`: the vertical line of units sharing risers ("04"). This is what
   lets leaks be grouped up and down the building.
 - `Plan type` (units with the same layout share fixtures and so defects)
@@ -107,7 +108,7 @@ Everything a member reports or asks. One row per problem per place.
   request was received.
 - `In my unit` (checkbox, ticked on the form in place of choosing a
   location; the script then sets Location to the reporter's unit)
-- `Location` (link), `Room` (Kitchen, Bath, Bedroom, Living, Entry, Balcony,
+- `Location` (link), `Other location` (typed, for "Somewhere else"), `Room` (Kitchen, Bath, Bedroom, Living, Entry, Balcony,
   Laundry, Other or whole unit; asked only for a unit)
 - `Type`: Repair or defect / How do I…? / Suggestion
 - `System`: Plumbing, HVAC & ventilation, Electrical & lighting, Windows &

@@ -248,7 +248,7 @@ looks for them by name.
 
 | View | Type | Set up as |
 |---|---|---|
-| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Assignee, Status. In the grid itself, hide all but ID, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
+| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Other location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Assignee, Status. In the grid itself, hide all but ID, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
 | Board | Kanban | Stacked by Status. Filter: Status isn't Closed, Duplicate, or Declined. Cards show Location, Assignee, Urgency |
 | By assignee | Grid | Grouped by Assignee. Filter as Board |
 | Patterns | Grid | Grouped by System, then Component. Show Location, Room, Submitted, Status. Sort by Location |
@@ -284,7 +284,8 @@ how something works". For members. Its questions, in this order:
 | Reporter email | Your email | We'll send updates here. | when Reporter is empty | yes | |
 | Reporter phone | Your phone | Optional. Helps us arrange access. | when Reporter is empty | no | |
 | In my unit | It's in my unit | If it's somewhere else, leave this unticked and choose where below. | when Reporter isn't empty | no | |
-| Location | Where is it? | A unit or a common area. | when In my unit isn't ticked | yes | Only Name |
+| Location | Where is it? | A unit or a common area. Not in the list? Choose "Somewhere else", at the end. | when In my unit isn't ticked | yes | Only Name |
+| Other location | Where exactly? | | when Location contains "Somewhere else" | yes | |
 | Room | Which room? | | when In my unit is ticked, or Location contains "Unit" | yes | |
 | Type, System, Urgency, Description, Photos | | | always | Type and Description | |
 | May enter if I'm out | May enter my unit even if I'm out | | always | no | |
@@ -296,6 +297,15 @@ links Reporter for them if their email address is a member's after all.
 Someone who isn't in the list has no unit on record, so isn't offered "It's
 in my unit" and always chooses a location. The script sets a ticked
 request's Location to the reporter's unit when the request arrives.
+
+**A place that isn't in the list** is reported as "Somewhere else", a row in
+Locations of its own Kind, Other, so that it comes last. Its Other location
+is in the emails to the reporter and the circle, and in a claim's letter,
+but not on the status page, which shows only "Somewhere else". Claim
+deadlines count it as a common area. The digest's repeats count every
+"Somewhere else" as one place, so choose a listed place at triage when one
+fits. For one that keeps coming up, add it to Locations in `seed.json`, and
+run `maintenance_base.py seed` on each base.
 
 Leave out every other field, Title above all: the circle writes it at
 triage, and it's what the status page shows. The form's opening text says
@@ -337,7 +347,8 @@ section, cut its **Fields** list down to that one.
 
 - The request form's Location field shows only Name ("Unit 411"), and
   offers every unit and common area: the units first, then the common
-  areas, each in alphabetical order (sorted by Kind, then Name).
+  areas, each in alphabetical order, then "Somewhere else" (sorted by Kind,
+  then Name).
 - The request form's Reporter field shows only Name, which
   `sync_maintenance_people.py` keeps as short as tells people apart ("Dana
   S"), and is filtered there to people whose Moved out isn't ticked. Anyone
@@ -418,6 +429,7 @@ left, the selected request on the right.
 | May enter if I'm out, Access notes | no | |
 | In my unit | no | |
 | Location | yes | To set it where the script couldn't, or correct it |
+| Other location | yes | What the member typed after choosing "Somewhere else" |
 | Room | yes | |
 | Type, Urgency | yes | To correct the member's choice. An urgent request's alert has already gone |
 | Title | yes | The summary the status page shows: the thing and the fault, nothing personal |
@@ -610,7 +622,7 @@ In **Automations**, make one named "Early alert: emergency or urgent":
     access to the base, whose addresses Airtable has verified, so the
     circle's list won't do, though it may seem to during a Team trial.
   - **Subject:** "[Early alert]", then Urgency and ID.
-  - **Message:** Description, Location, In my unit, Room, Reporter,
+  - **Message:** Description, Location, Other location, In my unit, Room, Reporter,
     Reporter name, Reporter phone, May enter if I'm out, and Access notes,
     each with a label, and a link to the request: the Triage row's Value in
     Links up to and including its last `=`, and then, with no space, the
@@ -645,7 +657,8 @@ next), read what the member said, then fill in:
 
 - **Title**: the thing and the fault ("Bath fan rattles"), nothing personal.
   It's what the status page shows.
-- **Location**, if it's empty or wrong; **System**; **Component**, once
+- **Location**, if it's empty or wrong, or is "Somewhere else" and a listed
+  place fits what's in Other location; **System**; **Component**, once
   Assets has rows.
 - For a warranty item, its **Warranty**: the tracker's script then fills
   in Responsibility from it, if that's empty or Unknown. Otherwise,
