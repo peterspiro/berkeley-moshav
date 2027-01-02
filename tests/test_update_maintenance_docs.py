@@ -41,6 +41,27 @@ def test_values_come_from_the_base():
             doc.base_values("appX", crowd, links)
 
 
+def test_a_link_to_a_request_on_a_page_becomes_the_pages():
+    request = "recSAMPLE00000000"
+    for url, page in [(f"https://x.example/p?AbC={request}", "https://x.example/p"),
+                      (f"https://x.example/p?AbC={request}&y=1", "https://x.example/p?y=1"),
+                      (f"https://x.example/p?y=1&AbC={request}", "https://x.example/p?y=1"),
+                      ("https://x.example/p?y=recent", "https://x.example/p?y=recent"), ("510-555-0101", "510-555-0101")]:
+        assert doc.page_link(url) == page
+    people = [{"fields": {"Name": "Dana S", "Coordinator": True, "Circle member": True,
+                          "Update form link": "https://x.example/u"}}]
+    links = [{"fields": {"Name": "Triage view", "Value": f"https://x.example/p?AbC={request}"}}]
+    assert doc.base_values("appX", people, links)["triage-view"] == "https://x.example/p"
+
+
+def test_the_start_here_page_links_to_sections_the_guide_has():
+    guide = (ROOT / "maintenance_tracker/maintenance-tracker-guide.md").read_text()
+    # GitHub's anchor for a heading: lowercased, without punctuation, hyphens for spaces.
+    anchors = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.+)$", guide, re.M)}
+    used = re.findall(r"maintenance-tracker-guide\.md#([\w-]+)", doc.START_HERE_SOURCE.read_text())
+    assert len(used) == 2 and set(used) <= anchors
+
+
 def test_update_links_list_the_circle_by_name():
     def person(name, **fields):
         return {"fields": dict({"Name": name, "Circle member": True,

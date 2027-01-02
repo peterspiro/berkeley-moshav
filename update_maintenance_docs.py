@@ -24,7 +24,9 @@ in from the maintenance tracker's base:
     [[members-page]]  the members' Doc's link (on the start-here page)
     [[status-page]]   and every other key: the Value of the row in the
                       Links table whose Name makes that key, lowercased with
-                      hyphens for spaces ("Status page")
+                      hyphens for spaces ("Status page"). A link to a
+                      request on an interface page, as the Triage view and
+                      Requests page rows hold, is made the page's own
 
 The Links table is also where the maintenance_tracker Apps Script finds the
 forms' and the status page's links, so each link is kept in one place.
@@ -77,6 +79,7 @@ MEMBERS_TITLE = "Building maintenance"
 DOC_MIME = "application/vnd.google-apps.document"
 UPLOAD_MIME = "text/markdown"
 PLACEHOLDER = re.compile(r"\[\[([^\[\]]+)\]\]")
+REQUEST_IN_LINK = re.compile(r"([?&])[^?&=#]+=rec[A-Za-z0-9]{14}(?![A-Za-z0-9])(&?)")
 TRIAL = re.compile(r"\{\{trial:(.*?)\}\}", re.DOTALL)
 
 
@@ -105,7 +108,7 @@ def base_values(base_id: str, people: list[dict], links: list[dict]) -> dict[str
     for row in links:
         key, value = link_key(row["fields"].get("Name")), str(row["fields"].get("Value") or "").strip()
         if key and value:
-            values[key] = value
+            values[key] = page_link(value)
     values["base"] = f"https://airtable.com/{base_id}"
     values["coordinator"] = (coordinators[0].get("Name") or "").split(" ")[0]
     values["update-links"], _ = update_links(people)
@@ -113,6 +116,13 @@ def base_values(base_id: str, people: list[dict], links: list[dict]) -> dict[str
         raise ValueError("No one ticked as Circle member in People has an Update form link. The "
                          "maintenance_tracker Apps Script writes them (run writeFormLinks).")
     return values
+
+
+def page_link(url: str) -> str:
+    """An interface page's address, from that of a request on it, as the
+    Apps Script's pageLink makes it: without the parameter naming the
+    request. Anything else is returned as it is."""
+    return REQUEST_IN_LINK.sub(lambda m: m.group(1) if m.group(2) else "", url)
 
 
 def trial_text(text: str, real: bool) -> str:

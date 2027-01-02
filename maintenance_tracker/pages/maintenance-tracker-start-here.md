@@ -9,8 +9,22 @@ the real one is ready, and this page will then point to it.}}
 Everything the circle uses to track repairs, questions, and warranty claims
 for the building.
 
-**New to this? Read the guide first:**
-[the circle's guide to the tracker](https://github.com/peterspiro/berkeley-moshav/blob/main/maintenance_tracker/maintenance-tracker-guide.md)
+## Start with these two pages
+
+For now, nearly everything we do is on two pages:
+
+| Page | What it's for | How to use it |
+|---|---|---|
+| [**Triage**]([[triage-view]]) | Sorting new requests. For the coordinator | [**Read: how to triage**](https://github.com/peterspiro/berkeley-moshav/blob/main/maintenance_tracker/maintenance-tracker-guide.md#triage-the-coordinator) |
+| [**Requests**]([[requests-page]]) | Seeing a request through: visits, updates, and closing it. For whoever owns one | [**Read: working on a request**](https://github.com/peterspiro/berkeley-moshav/blob/main/maintenance_tracker/maintenance-tracker-guide.md#working-on-a-request-the-owner) |
+
+**New here?** Read those two sections of the guide before you start. They're
+short. You'll need an Airtable account to open the pages: ask
+[[tracker-help]].
+
+The tracker emails you when there's something to do: the coordinator when a
+request arrives, and you when you're made a request's owner. Each email
+links to the request.
 
 ## Who's who
 
@@ -18,37 +32,11 @@ for the building.
 - **Problems with the tracker itself** (something won't save, a wrong
   email, a missing choice in a list): [[tracker-help]].
 
-## What you'll use
-
-| | Link | For |
-|---|---|---|
-| **Maintenance tracker** | [Open Maintenance tracker]([[maintenance-tracker-interface]]) | Triage, working on requests, warranty claims, and regular maintenance: its pages are listed below. Needs an Airtable account: ask [[tracker-help]] |
-| **Log an update** | Your own link, under "Log an update" below | Recording a call, a visit, or a note. Easiest on a phone. No account needed |
-| **Weekly digest** | Arrives by email on Sundays | What needs someone this week |
-
-Maintenance tracker has several pages, and the menu for moving between them
-is easy to miss:
-
-- **On a computer:** point at the **Ma** in the narrow strip down the left
-  side of the window, just below the Airtable icon. A list of the pages pops
-  out; click one.
-- **In the Airtable app on an Android phone:** tap **Maintenance tracker**,
-  next to the **M**. The list opens below it; tap a page.
-
-The pages are:
-
-- **Triage:** new requests, for the coordinator to sort
-- **Requests:** working on requests
-- **Claims:** warranty claims
-- **Maintenance work:** regular maintenance: what's due, and what's been done
-- **Contacts:** contractors' numbers
-- **Warranties:** each warranty's terms
-- **Patterns:** what's repeating
-
 ## Log an update
 
-Each of us has our own link to the "Log an update" form, which fills in our
-name.{{trial: For now, these open the test copy's form.}} Open yours:
+On a phone, this is easier than the Requests page, and it needs no Airtable
+account. Use it to record a call, a visit, or a note. Each of us has our
+own link to the "Log an update" form, which fills in our name.{{trial: For now, these open the test copy's form.}} Open yours:
 
 [[update-links]]
 
@@ -66,6 +54,28 @@ It helps to see what they see.
 | **Request form** | [Open the request form]([[request-form]]) |
 | **Status page** | [Open the status page]([[status-page]]) |
 | **Members' page** | [Open the members' page]([[members-page]]) |
+
+## Other pages, for later
+
+You don't need these day to day yet:
+
+- **Contacts:** contractors' numbers, and who in the circle deals with each
+- **Claims** and **Warranties:** for warranty claims
+- **Maintenance work:** regular maintenance
+- **Patterns:** what keeps going wrong, and where
+
+They're all in [Maintenance tracker]([[maintenance-tracker-interface]]),
+along with Triage and Requests. The menu for moving between its pages is
+easy to miss:
+
+- **On a computer:** point at the **Ma** in the narrow strip down the left
+  side of the window, just below the Airtable icon. A list of the pages pops
+  out; click one.
+- **In the Airtable app on an Android phone:** tap **Maintenance tracker**,
+  next to the **M**. The list opens below it; tap a page.
+
+[The full guide](https://github.com/peterspiro/berkeley-moshav/blob/main/maintenance_tracker/maintenance-tracker-guide.md) covers these pages too, and the **weekly digest**, an
+email on Sundays of what needs someone that week.
 
 ## The base itself
 

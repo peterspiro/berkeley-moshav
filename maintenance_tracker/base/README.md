@@ -187,7 +187,8 @@ out, and opens the page. An address with no request in it works too, and
 every email then opens the page. The "Requests page" row, for the email
 telling someone they're a request's owner, is the same for the interface's
 Requests page. It doesn't matter which request it was copied from, or
-whether that one is later closed or deleted. If a page is ever made again
+whether that one is later closed or deleted. The start-here page links to
+both pages too, with the request taken out. If a page is ever made again
 and its links stop opening the right request, copy a new address. Once a
 request is triaged it leaves the Triage page, so its alert's link may then
 open the page without it.
