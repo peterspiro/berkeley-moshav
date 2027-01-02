@@ -24,7 +24,7 @@ on the web".
   and photos, and what was said and done about it afterwards, in a record
   that survives a disputed claim (and survives Airtable).
 - **Who is looking into what** is always visible: every open request has one
-  owner and a status.
+  assignee and a status.
 - **One contact per vendor.** Many volunteers share the work, but the
   builder and each subcontractor hear from one named person (Cambridge
   Cohousing's rule).
@@ -52,8 +52,10 @@ groups); work orders for a property manager.
 | The circle, its email list, folder, and calendar | A Gather group made by `add_new_group.py`, like every other | Its Google Group is where alerts go |
 
 The rule: **Airtable holds data and the screens people use; everything that
-acts on the data is code in this repo.** No Airtable automations. Formulas
-are the one exception that grew: warranty deadlines and the claim letter
+acts on the data is code in this repo.** There are two exceptions. An
+Airtable automation sends an early alert about an emergency or urgent
+request, because on the Free plan the script can take 2 hours to notice one
+(`base/README.md`, "The early alert"). And formulas grew: warranty deadlines and the claim letter
 are formulas in the base, because on Airtable's Free plan the script runs
 too seldom to work them out in time. They're still in the repo, in
 `schema.json`, and were tried against the test base.
@@ -85,7 +87,7 @@ apart, "Dana S", since the request form shows it), `Full name`, `Email`,
 script; see "What people use"), `Update form link` (a circle member's own
 link to the "Log an update" form).
 
-Owners and contacts are links to People, not Airtable's collaborator field,
+Assignees and contacts are links to People, not Airtable's collaborator field,
 so a volunteer can own a request without holding a paid Airtable seat.
 
 ### Requests
@@ -122,7 +124,7 @@ Everything a member reports or asks. One row per problem per place.
 - `Status`: New → Triaged → Waiting on builder / Waiting on vendor /
   Waiting on volunteer → Scheduled → Done, to confirm → Closed. Also
   Duplicate, Declined.
-- `Owner` (link to People), `Responsibility`: Builder warranty /
+- `Assignee` (link to People), `Responsibility`: Builder warranty /
   Manufacturer warranty / HOA / Unit owner / Unknown
 - `Claims` (links), `Vendor` (link to Organizations), `Visit` (date and
   time; filling it in is what schedules a request)
@@ -131,7 +133,7 @@ Everything a member reports or asks. One row per problem per place.
 - `Duplicate of` (link to Requests), `Resolution`, `Closed on`
 - `Submitted` (created time; never edited)
 - `Member-visible status` (text the script writes; what the public view shows)
-- `Acknowledged on`, `Status noted`: the script's own notes of what it has
+- `Acknowledged on`, `Status noted`, `Assignee told`: the script's own notes of what it has
   done to the request
 
 ### Updates
@@ -235,7 +237,7 @@ same fan model" countable.
 (Maintenance / Inspection / Test), `Every` (months), `Season`, `Done by`
 (Volunteers / Vendor, with the Organization), `Required by` (Warranty /
 Code / Manufacturer / Good practice), `Procedure` (link to a Guide),
-`Owner` (link to People), `First due`.
+`Assignee` (link to People), `First due`.
 
 **Maintenance work** is each occurrence: `Plan` (link), `Due`, `Status` (Due
 / Scheduled / Done / Skipped), `Scheduled for`, `Done on`, `Done by`,
@@ -295,10 +297,10 @@ requests it settled, which shows what's worth writing next).
 **The circle**
 
 - **Triage**: new requests, emergencies first, then oldest: write the
-  Title, set System, Component, Responsibility, Warranty, and Owner; mark
+  Title, set System, Component, Responsibility, Warranty, and Assignee; mark
   duplicates. A named coordinator does this weekly, and the same day for
   anything urgent. As a view, and as an interface.
-- **Board**: kanban of open requests by Status. **By owner**.
+- **Board**: kanban of open requests by Status. **By assignee**.
 - **Waiting on builder**: claims by age, with promised dates.
 - **Patterns**: all requests grouped by System and Component.
 - **Contacts**: Organizations by trade, with after-hours numbers.
@@ -310,7 +312,7 @@ requests it settled, which shows what's worth writing next).
   "Interfaces"). Seven pages: Triage, Requests, Claims, and Maintenance work,
   to work on; Contacts, to keep; Warranties and Patterns, to read.
 - The **weekly digest** email to the circle's list: new requests; ones to
-  triage, with no owner, with no visit time, waiting to be confirmed, or
+  triage, with no assignee, with no visit time, waiting to be confirmed, or
   gone quiet; warranty deadlines with no claim made; claims the builder
   is sitting on; and repeats across units.
 
@@ -328,7 +330,8 @@ calls):
 - **New requests**: for a reporter who typed their details, link Reporter
   if the email is a member's; set Location to the reporter's unit if "In my
   unit" is ticked and no location was chosen; email the acknowledgment; for
-  Emergency or Urgent, email the circle's list at once. Each row carries a
+  Emergency or Urgent, email the circle's list at once, and otherwise the
+  coordinator. Each row carries a
   note of what's been done to it, not a timestamp cursor, so a failed run
   misses nothing.
 - **A visit time** on an open request sets its Status to Scheduled.
@@ -336,6 +339,7 @@ calls):
   to the warranty's own.
 - **Status changes**: add the Updates row, set `Member-visible status` and
   `Closed on`, email the reporter about a visit, finished work, or closing.
+- **A new assignee**: email them about the request.
 - **Updates marked "Tell the reporter"**: email them.
 
 Daily (weekly on the Free plan):
@@ -469,7 +473,7 @@ session.
 Start on Airtable's Free plan to build and try it. It won't last the
 warranty year: its limit of about 1,000 records per base covers every table
 together, and 36 units' walkthrough lists alone could exceed that. Since
-this design uses no Airtable automations, the limits that matter are
+this design uses almost no Airtable automations, the limits that matter are
 records, attachment storage, editor seats, and API calls (the Free plan's
 monthly API allowance, reported as 1,000 calls, is far too few for a
 10-minute timer).

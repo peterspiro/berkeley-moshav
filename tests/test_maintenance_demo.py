@@ -85,11 +85,11 @@ def test_links_name_rows_that_exist(demo):
                     assert (v.key in keys[v.table]) if isinstance(v, Ref) else (v in ids or not v.startswith("rec"))
 
 
-def test_owners_are_circle_members(demo):
+def test_assignees_are_circle_members(demo):
     rows, people, _ = demo
     members = {p["id"] for p in circle_members(people)}
-    owned = [r["Owner"][0] for _, r in rows["Requests"] if "Owner" in r]
-    assert owned and set(owned) <= members and len(set(owned)) == 3
+    assignees = [r["Assignee"][0] for _, r in rows["Requests"] if "Assignee" in r]
+    assert assignees and set(assignees) <= members and len(set(assignees)) == 3
     assert all(set(r.get("By", [])) <= members for _, r in rows["Updates"])
 
 
@@ -99,6 +99,7 @@ def test_the_tracker_script_has_nothing_to_do(demo):
         assert r["Acknowledged on"]
         status = r.get("Status") or "New"
         assert r["Status noted"] == status + (f"|{r['Visit']}" if r.get("Visit") else "")
+        assert (r.get("Assignee told") or "") == r.get("Assignee", [""])[0]
         if status == "Scheduled":
             assert r["Member-visible status"] == f"Visit scheduled for {format_visit(r['Visit'])}"
         assert r.get("Reporter") or r.get("Reporter name")

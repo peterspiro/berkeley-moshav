@@ -30,7 +30,7 @@ CIRCLE = "maintenance@example.org"
 FORM = "https://airtable.example/form"
 PROPS = {"AIRTABLE_TOKEN": "pat", "AIRTABLE_BASE_ID": "appTest", "CIRCLE_EMAIL": CIRCLE}
 LINKS = {"Request form": FORM, "Status page": "https://airtable.example/status",
-         "Triage view": "https://airtable.example/triage"}
+         "Triage view": "https://airtable.example/triage", "Requests page": "https://airtable.example/requests"}
 DANA_LINK = FORM + "?prefill_Reporter=Dana+S&prefill_Location=Unit+411"
 
 
@@ -135,7 +135,7 @@ def test_new_request_from_a_member_in_their_unit():
     f = one(out)
     assert f["Location"] == ["loc411"]
     assert f["Acknowledged on"] and f["Status noted"] == "New" and f["Member-visible status"] == "Received"
-    [mail] = out["mails"]
+    mail, _ = out["mails"]  # the other tells the coordinator
     assert (mail["to"], mail["subject"], mail["replyTo"]) == ("dana@example.org", "Request R-12 received", CIRCLE)
     assert mail["name"] == "Berkeley Moshav Maintenance"
     body = mail["body"]
@@ -180,7 +180,7 @@ def test_typed_reporter_who_isnt_a_member():
                                  "In my unit": True})]), "processRequests")
     f = one(out)
     assert "Reporter" not in f and "Location" not in f and f["Acknowledged on"]
-    [mail] = out["mails"]
+    mail, _ = out["mails"]
     assert mail["to"] == "pat@elsewhere.example" and mail["body"].startswith("Hi Pat,")
     assert "prefill" not in mail["body"]
     # Nor is someone who's moved out linked, though the address was theirs.
@@ -191,7 +191,7 @@ def test_typed_reporter_who_isnt_a_member():
 
 def test_request_with_no_address_is_still_acknowledged():
     out = run(tables([request(**{"Reporter name": "Someone"})]), "processRequests")
-    assert out["mails"] == [] and one(out)["Acknowledged on"]
+    assert [m["to"] for m in out["mails"]] == [CIRCLE] and one(out)["Acknowledged on"]
 
 
 def test_urgent_request_alerts_the_circle():
@@ -209,6 +209,142 @@ def test_urgent_request_alerts_the_circle():
     [alert] = out["mails"]
     assert alert["subject"] == "[Urgent] R-12: Plumbing"
     assert "the unit isn't known" in alert["body"] and "gave no name" in alert["body"]
+
+
+ALEX = {"id": "pAlex", "fields": {"Name": "Alex G", "Full name": "Alex Green", "Email": "alex@example.org",
+                                  "Circle member": True, "Coordinator": True}}
+ROBIN = {"id": "pRobin", "fields": {"Name": "Robin L", "Full name": "Robin Lee", "Email": "robin@example.org",
+                                    "Circle member": True}}
+
+
+def circle(requests, **kwargs):
+    """tables(), with a coordinator (Alex) and another circle member (Robin)."""
+    state = tables(requests, **kwargs)
+    state["People"] += copy.deepcopy([ALEX, ROBIN])
+    return state
+
+
+def test_routine_request_is_emailed_to_the_coordinator():
+    out = run(circle([request(Reporter=["pDana"], **{"In my unit": True})]), "processRequests")
+    ack, alert = out["mails"]
+    assert ack["to"] == "dana@example.org"
+    assert (alert["to"], alert["subject"]) == ("alex@example.org", "New request R-12 Unit 411: Plumbing")
+    for text in ("Where: Unit 411", '"Tap drips"', "Reported by Dana Smith, 510-555-0101, dana@example.org.",
+                 "Triage: https://airtable.example/triage"):
+        assert text in alert["body"]
+    # Once.
+    assert run(out["tables"], "processRequests", props=out["props"])["mails"] == []
+
+
+def test_new_request_goes_to_the_circle_when_nobody_is_coordinator():
+    for change in ({"Coordinator": False}, {"Moved out": True}, {"Email": None}):
+        state = circle([request(Reporter=["pDana"])])
+        state["People"][-2]["fields"].update(change)
+        assert [m["to"] for m in run(state, "processRequests")["mails"]] == ["dana@example.org", CIRCLE]
+
+
+def test_coordinator_isnt_emailed_about_what_the_circle_was_or_whats_triaged():
+    out = run(circle([request(Urgency="Emergency")]), "processRequests")
+    assert [m["to"] for m in out["mails"]] == [CIRCLE]
+    out = run(circle([request(Status="Triaged")]), "processRequests")
+    assert out["mails"] == []
+    # One that gave no urgency is told of as routine.
+    out = run(circle([request(Urgency=None)]), "processRequests")
+    assert [m["to"] for m in out["mails"]] == ["alex@example.org"]
+
+
+def assigned(number=12, assignee="pRobin", told=None, status="Triaged", **fields):
+    return acknowledged(number, Status=status, Assignee=[assignee] if assignee else None,
+                        **{"Status noted": status, "Assignee told": told}, **fields)
+
+
+def test_new_assignee_is_emailed_once():
+    out = run(circle([assigned(Title="Tap drips", **{"Access notes": "ring first"})]), "processRequests")
+    [mail] = out["mails"]
+    assert (mail["to"], mail["subject"]) == ("robin@example.org", "Request R-12 is assigned to you: Tap drips")
+    for text in ("Hi Robin,", "R-12: Tap drips", "Where: Unit 411", "Reported by Dana Smith", "Access: ring first",
+                 "https://airtable.example/requests"):
+        assert text in mail["body"]
+    assert one(out)["Assignee told"] == "pRobin"
+    again = run(out["tables"], "processRequests:timer", props=out["props"])
+    assert again["mails"] == [] and again["calls"] == ["get Requests"]
+
+
+def test_several_requests_for_one_assignee_are_one_email():
+    out = run(circle([assigned(1), assigned(2), assigned(3, assignee="pDana")]), "processRequests")
+    assert {m["to"]: m["subject"] for m in out["mails"]} == {
+        "robin@example.org": "2 requests are assigned to you: R-1, R-2", "dana@example.org": "Request R-3 is assigned to you"}
+    assert len(out["mails"]) == 2 and out["calls"].count("patch Requests") == 1
+
+
+def test_change_of_assignee_tells_the_new_one_and_clearing_it_nobody():
+    out = run(circle([assigned(told="pDana")]), "processRequests")
+    assert [m["to"] for m in out["mails"]] == ["robin@example.org"]
+    out = run(circle([assigned(assignee=None, told="pRobin")]), "processRequests")
+    assert out["mails"] == [] and "Assignee told" not in one(out)
+
+
+def test_assignee_isnt_told_when_its_the_coordinator_or_the_request_is_over():
+    for r in (assigned(assignee="pAlex"), assigned(status="Closed"), assigned(status="Duplicate")):
+        out = run(circle([r]), "processRequests")
+        assert out["mails"] == [] and one(out)["Assignee told"] == r["fields"]["Assignee"][0]
+
+
+def test_assignee_set_along_with_a_visit_or_before_the_first_look():
+    out = run(circle([assigned(Visit=FUTURE)]), "processRequests")
+    assert one(out)["Status"] == "Scheduled"
+    assert {m["to"] for m in out["mails"]} == {"dana@example.org", "robin@example.org"}
+    assert "Visit: " in next(m for m in out["mails"] if m["to"] == "robin@example.org")["body"]
+    out = run(circle([request(Reporter=["pDana"], Assignee=["pRobin"], Status="Triaged", **{"In my unit": True})]),
+              "processRequests")
+    assert [m["to"] for m in out["mails"]] == ["dana@example.org", "robin@example.org"]
+    assert "Where: Unit 411" in out["mails"][1]["body"]
+
+
+def test_assignee_added_to_people_since_it_was_cached_is_found():
+    state = circle([request(1, Reporter=["pDana"])])
+    out = run(state, "processRequests", "addOwner", "processRequests", expr="(addOwner = () => {"
+              " const cache = CacheService.getScriptCache();"
+              " cache.put(cacheKey('people'), JSON.stringify(JSON.parse(cache.get(cacheKey('people')))"
+              "   .filter(p => p.id !== 'pRobin'))); "
+              " updateRecords('Requests', [{ id: 'req1', fields: { Assignee: ['pRobin'] } }]); }, null)")
+    assert out["mails"][-1]["to"] == "robin@example.org" and out["calls"].count("get People") == 2
+
+
+SAMPLE = "recSAMPLE00000000"  # the request the Links table's addresses were copied from
+
+
+def test_emails_link_to_the_request_theyre_about():
+    links = {**LINKS, "Triage view": f"https://airtable.example/triage?AbC={SAMPLE}",
+             "Requests page": f"https://airtable.example/requests?XyZ={SAMPLE}"}
+    out = run(circle([request(1), request(2, Urgency="Emergency"), assigned(3)], links=links), "processRequests")
+    new, urgent, assignee = out["mails"]
+    assert new["body"].endswith("Triage: https://airtable.example/triage?AbC=req1")
+    assert urgent["body"].endswith("Triage: https://airtable.example/triage?AbC=req2")
+    assert "To work on it: https://airtable.example/requests?XyZ=req3\n" in assignee["body"]
+    # Several at once: each with its own.
+    [mail] = run(circle([assigned(4), assigned(5)], links=links), "processRequests")["mails"]
+    assert "Open it: https://airtable.example/requests?XyZ=req4" in mail["body"]
+    assert "Open it: https://airtable.example/requests?XyZ=req5" in mail["body"]
+    assert "To work on" not in mail["body"] and SAMPLE not in mail["body"]
+    # The digest's is the page's.
+    [mail] = run(circle([acknowledged()], links=links), "sendDigest")["mails"]
+    assert mail["body"].endswith("Triage: https://airtable.example/triage")
+
+
+def test_page_link_takes_out_only_the_request():
+    for url, page in [(f"https://a.example/p?x={SAMPLE}", "https://a.example/p"),
+                      (f"https://a.example/p?x={SAMPLE}&y=1", "https://a.example/p?y=1"),
+                      (f"https://a.example/p?y=1&x={SAMPLE}", "https://a.example/p?y=1"),
+                      ("https://a.example/p?y=recent", "https://a.example/p?y=recent"), ("", "")]:
+        assert rule("pageLink(u)", u=url) == page
+    assert rule("requestLink(u, r)", u="https://a.example/p", r={"id": "req1"}) == "https://a.example/p"
+
+
+def test_forget_cached_has_the_next_run_read_afresh():
+    out = run(circle([request(1)]), "processRequests", "forgetCached", "more", "processRequests",
+              expr="(more = () => updateRecords('Requests', [{ id: 'req1', fields: { Assignee: ['pRobin'] } }]), null)")
+    assert [out["calls"].count(f"get {t}") for t in ("People", "Locations", "Links")] == [2, 2, 2]
 
 
 def test_a_failed_run_leaves_the_request_to_try_again():
@@ -541,13 +677,13 @@ def test_digest_sections():
     requests = [
         request(1, Status="New", Submitted=days_ago(2), Location=["loc411"], Description="Tap  drips\nbadly"),
         old(2, "New", 9, Title="Door sticks"),
-        old(3, "Triaged", 5, Title="Fan rattles"),                      # no owner; new this week
-        old(4, "Scheduled", 20, Title="No time", Owner=["pDana"]),
-        old(5, "Scheduled", 20, Title="Missed", Owner=["pDana"], Visit=days_ago(3)),
-        old(6, "Scheduled", 40, Title="Booked", Owner=["pDana"], Visit=days_ago(-10)),
-        old(7, "Done, to confirm", 30, Title="Fixed?", Owner=["pDana"]),
-        old(8, "Waiting on builder", 60, Title="Stalled", Owner=["pDana"]),
-        old(9, "Waiting on vendor", 60, Title="Moving", Owner=["pDana"]),
+        old(3, "Triaged", 5, Title="Fan rattles"),                      # no assignee; new this week
+        old(4, "Scheduled", 20, Title="No time", Assignee=["pDana"]),
+        old(5, "Scheduled", 20, Title="Missed", Assignee=["pDana"], Visit=days_ago(3)),
+        old(6, "Scheduled", 40, Title="Booked", Assignee=["pDana"], Visit=days_ago(-10)),
+        old(7, "Done, to confirm", 30, Title="Fixed?", Assignee=["pDana"]),
+        old(8, "Waiting on builder", 60, Title="Stalled", Assignee=["pDana"]),
+        old(9, "Waiting on vendor", 60, Title="Moving", Assignee=["pDana"]),
         old(10, "Closed", 3, Title="Quick one"),
     ]
     updates = [{"id": "u1", "fields": {"Request": ["req7"], "Logged": days_ago(8)}},
@@ -560,7 +696,7 @@ def test_digest_sections():
         "R-3 Unit 411: Fan rattles - Triaged", "R-10 Unit 411: Quick one - Closed", "R-1 Unit 411: Tap drips badly"]
     assert section(body, "To triage (2)") == [
         "R-2 Unit 411: Door sticks - waiting 9 days", "R-1 Unit 411: Tap drips badly - waiting 2 days"]
-    assert section(body, "No owner (1)") == ["R-3 Unit 411: Fan rattles - Triaged"]
+    assert section(body, "No assignee (1)") == ["R-3 Unit 411: Fan rattles - Triaged"]
     assert section(body, "Scheduled, but with no visit time (1)") == ["R-4 Unit 411: No time (Dana S)"]
     assert section(body, "Visit has passed") == ["R-5 Unit 411: Missed (Dana S) - visit was Thu, Nov 12, 12:00 PM"]
     assert section(body, "Done, and waiting to be confirmed") == ["R-7 Unit 411: Fixed? (Dana S) - for 8 days"]
@@ -569,12 +705,12 @@ def test_digest_sections():
     assert "Repeats" not in body
     assert ("Open requests: 9 (2 New, 1 Triaged, 1 Waiting on builder, 1 Waiting on vendor, "
             "3 Scheduled, 1 Done, to confirm)") in body
-    assert "The base holds 20 of the 1,000 records its plan allows, and 0 MB of 1,024 MB of attachments." in body
+    assert "The base holds 21 of the 1,000 records its plan allows, and 0 MB of 1,024 MB of attachments." in body
     assert body.endswith("Triage: https://airtable.example/triage")
 
 
 def test_digest_with_nothing_needing_attention():
-    mail = digest_of([old(1, "Triaged", 10, Title="In hand", Owner=["pDana"])])
+    mail = digest_of([old(1, "Triaged", 10, Title="In hand", Assignee=["pDana"])])
     assert mail["subject"] == "Maintenance digest: 1 open"
     assert mail["body"].startswith("Nothing needs attention this week.\n\nOpen requests: 1 (1 Triaged)")
 
@@ -623,14 +759,14 @@ def test_digest_warranty_deadlines():
     def due(number, in_days, status="Triaged", **fields):
         # As the base's formula gives it: a date at midnight UTC.
         deadline = days_ago(-in_days)[:10] + "T00:00:00.000Z"
-        return old(number, status, Title=f"T{number}", Owner=["pDana"], **{"Claim deadline": deadline}, **fields)
+        return old(number, status, Title=f"T{number}", Assignee=["pDana"], **{"Claim deadline": deadline}, **fields)
 
     requests = [due(1, 91), due(2, 90), due(3, 12), due(4, 0), due(5, -3),
                 due(6, 5, Claims=["claim1"]),               # claimed
                 due(7, 5, Claims=["claim2"]),               # only drafted
                 due(8, 5, Claims=["claim3"]),               # withdrawn
                 due(9, 5, status="Closed"),                 # no longer open
-                old(10, "Triaged", Title="No warranty", Owner=["pDana"])]
+                old(10, "Triaged", Title="No warranty", Assignee=["pDana"])]
     claims = [claim(1, "Submitted", **{"Submitted on": days_ago(1)[:10]}), claim(2, "Drafting"), claim(3, "Withdrawn")]
     body = digest_of(requests, claims=claims)["body"]
     assert section(body, "Warranty deadline within 90 days, and no claim made (6)") == [
@@ -652,7 +788,7 @@ def test_digest_claims_waiting_on_the_builder():
         claim(5, "Work done", Title="Done", **{"Promised by": "2026-10-01"}),           # nothing owed
         claim(6, "Drafting", Title="Draft", **{"Promised by": "2026-10-01"}),
     ]
-    body = digest_of([old(1, "Triaged", Owner=["pDana"], Title="x")], claims=claims)["body"]
+    body = digest_of([old(1, "Triaged", Assignee=["pDana"], Title="x")], claims=claims)["body"]
     assert section(body, "Claims the builder hasn't acknowledged in 14 days (1)") == ["C-1: Taps - sent Nov 1, 2026"]
     assert section(body, "Claims past the date the builder promised (1)") == ["C-3: Roof - promised by Nov 14, 2026"]
 
@@ -944,8 +1080,8 @@ def maintenance_digest(occurrences, requests=()):
     data = tables(requests)
     data["Organizations"] = [{"id": "orgLift", "fields": {"Company": "Uplift Elevator Co."}}]
     data["Maintenance plans"] = [
-        plan("lift", Task="Elevator visit", Vendor=["orgLift"], Owner=["pDana"]),
-        plan("drains", Task="Clear drains", Owner=["pDana"]),
+        plan("lift", Task="Elevator visit", Vendor=["orgLift"], Assignee=["pDana"]),
+        plan("drains", Task="Clear drains", Assignee=["pDana"]),
         plan("alarm", Task="Alarm test")]
     data["Maintenance work"] = list(occurrences)
     return rule("digest(d, new Date(n), c)", d=data, n=NOW, c={"timeZone": "America/Los_Angeles", "plan": "free"})
@@ -965,7 +1101,7 @@ def test_digest_lists_maintenance_overdue_passed_and_coming_up():
         work("w10", "drains", "Done", Due="2026-05-01"),
         work("w11", "drains", "Skipped", Due="2026-08-01"),
         work("w12", "alarm", "Due"),                                        # no date at all
-    ], [old(1, "Triaged", 10, Title="In hand", Owner=["pDana"])])
+    ], [old(1, "Triaged", 10, Title="In hand", Assignee=["pDana"])])
     body = mail["body"]
     assert section(body, "Maintenance overdue (2)") == [
         "Clear drains (Dana S) - was due Nov 1, 2026 (14 days ago)",

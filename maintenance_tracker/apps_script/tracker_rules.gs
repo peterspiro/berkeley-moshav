@@ -6,8 +6,10 @@
  * A record is Airtable's { id, fields }. `ctx` is what the emails need from
  * outside the record:
  *   { peopleById, locationNames (record ID -> name), timeZone, formUrl,
- *     statusPageUrl, triageUrl, emergencyNote }
- * of which the last four may be empty.
+ *     statusPageUrl, triageUrl, requestsUrl, emergencyNote }
+ * of which the last five may be empty. triageUrl and requestsUrl are an
+ * interface page's address, or that of any one request on it, which each
+ * email turns into the address of the request it's about (requestLink).
  */
 
 const URGENT = ['Emergency', 'Urgent (days)'];
@@ -27,6 +29,8 @@ const PLANS = {
 // The weekly digest (see digest).
 const OPEN_STATUSES = ['New', 'Triaged', 'Waiting on builder', 'Waiting on vendor', 'Waiting on volunteer',
                        'Scheduled', 'Done, to confirm'];
+// An Airtable record's ID, as the value of a parameter in a link.
+const RECORD_ID = /=rec[A-Za-z0-9]{14}(?![A-Za-z0-9])/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const QUIET_DAYS = 14;          // an open request with nothing happening for this long has gone quiet
 const CONFIRM_DAYS = 7;         // "Done, to confirm" for this long can probably be closed
@@ -96,6 +100,66 @@ function addMonths(isoDate, months) {
   return `${Math.floor(month / 12)}-${two(month % 12 + 1)}-${two(Math.min(+isoDate.slice(8, 10), lastDay))}`;
 }
 
+/**
+ * Whether a request's Assignee isn't the one noted in "Assignee told" (their
+ * People record's ID), so that they're to be told, or, if it has no assignee
+ * now, the note is to be cleared.
+ */
+function assigneeChanged(request) {
+  return assigneeId(request) !== (request.fields['Assignee told'] || '');
+}
+
+/**
+ * The email telling someone they're now the assignee of these requests (one
+ * or more); null if they have no email address. `assignee` is their People
+ * record.
+ */
+function assigneeEmail(assignee, requests, ctx) {
+  if (!assignee.fields['Email']) return null;
+  const many = requests.length > 1;
+  const eachHasLink = RECORD_ID.test(ctx.requestsUrl || '');
+  const title = r => requestNumber(r) + (r.fields['Title'] ? `: ${r.fields['Title']}` : '');
+  const lines = [
+    `Hi ${firstName(assignee.fields['Full name'] || assignee.fields['Name'])},`,
+    '',
+    many ? `${requests.length} requests are now assigned to you, to see through to the end.`
+         : 'This request is now assigned to you, to see through to the end.',
+  ];
+  requests.forEach(r => {
+    lines.push('', title(r));
+    requestDetails(r, ctx).forEach(line => lines.push(line ? '    ' + line : ''));
+    if (r.fields['Visit']) lines.push(`    Visit: ${formatVisit(r.fields['Visit'], ctx.timeZone)}`);
+    if (many && eachHasLink) lines.push(`    Open it: ${requestLink(ctx.requestsUrl, r)}`);
+  });
+  if (ctx.requestsUrl && !(many && eachHasLink)) lines.push('', `To work on ${many ? 'them' : 'it'}: ${requestLink(ctx.requestsUrl, requests[0])}`);
+  lines.push('', `If ${many ? "any of these shouldn't be yours" : "it shouldn't be yours"}, reply to this email, which goes to the circle.`);
+  return {
+    to: assignee.fields['Email'],
+    subject: many ? `${requests.length} requests are assigned to you: ${requests.map(requestNumber).join(', ')}`
+                  : `Request ${requestNumber(requests[0])} is assigned to you${requests[0].fields['Title'] ? `: ${requests[0].fields['Title']}` : ''}`,
+    body: lines.join('\n'),
+  };
+}
+
+/** The ID of the People record a request's Assignee is, or ''. */
+function assigneeId(request) {
+  return (request.fields['Assignee'] || [])[0] || '';
+}
+
+/**
+ * Who to tell of which requests they've been given: [{ assignee, requests }],
+ * each assignee once, `assignee` their People record. Leaves out requests that
+ * are over (Closed, Duplicate, or Declined), and a coordinator's, who
+ * gave them to themselves.
+ */
+function assigneesToTell(requests, people) {
+  const skip = coordinators(people).map(p => p.id);
+  const open = requests.filter(r => assigneeChanged(r) && OPEN_STATUSES.indexOf(r.fields['Status'] || 'New') >= 0);
+  return people.filter(p => skip.indexOf(p.id) < 0)
+    .map(p => ({ assignee: p, requests: open.filter(r => assigneeId(r) === p.id) }))
+    .filter(group => group.requests.length);
+}
+
 /** The size of every attachment in the base, in bytes, counting one linked from two records once. */
 function attachmentBytes(data) {
   const sizes = {};
@@ -114,6 +178,15 @@ function attachmentsIn(record) {
     }
   });
   return found;
+}
+
+/**
+ * The coordinators, as People records: those ticked Coordinator who
+ * haven't moved out and have an email address. There's one, except
+ * perhaps while the role changes hands.
+ */
+function coordinators(people) {
+  return people.filter(p => p.fields['Coordinator'] && !p.fields['Moved out'] && p.fields['Email']);
 }
 
 /** A date without a time ("2026-11-15"), as text: "Nov 15, 2026". */
@@ -141,7 +214,7 @@ function daysFromToday(isoDate, now, timeZone) {
  * Its sections, each left out when empty:
  *  - New this week: requests submitted in the last 7 days.
  *  - To triage: requests still New.
- *  - No owner: open, triaged requests with nobody assigned.
+ *  - No assignee: open, triaged requests with nobody assigned.
  *  - Scheduled without a time, and visits that have passed (by
  *    VISIT_PASSED_DAYS) with the request still Scheduled.
  *  - Waiting to be confirmed: "Done, to confirm" for CONFIRM_DAYS.
@@ -173,9 +246,9 @@ function digest(data, now, ctx) {
   const line = (r, note) => {
     const place = (r.fields['Location'] || []).map(id => names[id]).filter(Boolean).join(', ');
     const what = r.fields['Title'] || String(r.fields['Description'] || '').trim().replace(/\s+/g, ' ').slice(0, 60);
-    const owner = people[(r.fields['Owner'] || [])[0]];
+    const assignee = people[(r.fields['Assignee'] || [])[0]];
     return `  ${requestNumber(r)}${place ? ' ' + place : ''}${what ? ': ' + what : ''}` +
-           `${owner ? ' (' + owner + ')' : ''}${note ? ' - ' + note : ''}`;
+           `${assignee ? ' (' + assignee + ')' : ''}${note ? ' - ' + note : ''}`;
   };
   const ago = n => (n === 0 ? 'today' : n === 1 ? '1 day' : `${n} days`);
   const byAge = (a, b) => submitted(a) - submitted(b);
@@ -188,7 +261,7 @@ function digest(data, now, ctx) {
 
   const visit = r => (r.fields['Visit'] ? new Date(r.fields['Visit']).getTime() : null);
   const triage = open.filter(r => status(r) === 'New');
-  const unowned = open.filter(r => status(r) !== 'New' && !(r.fields['Owner'] || []).length);
+  const unassigned = open.filter(r => status(r) !== 'New' && !(r.fields['Assignee'] || []).length);
   const noTime = open.filter(r => status(r) === 'Scheduled' && !visit(r));
   const passed = open.filter(r => status(r) === 'Scheduled' && visit(r) && days(visit(r)) >= VISIT_PASSED_DAYS);
   const confirm = open.filter(r => status(r) === 'Done, to confirm' && idle(r) >= CONFIRM_DAYS);
@@ -219,7 +292,7 @@ function digest(data, now, ctx) {
   const sections = [
     ['New this week', fresh.map(r => line(r, status(r) === 'New' ? '' : status(r)))],
     ['To triage', triage.map(r => line(r, days(submitted(r)) ? `waiting ${ago(days(submitted(r)))}` : 'arrived today'))],
-    ['No owner', unowned.map(r => line(r, status(r)))],
+    ['No assignee', unassigned.map(r => line(r, status(r)))],
     ['Scheduled, but with no visit time', noTime.map(r => line(r))],
     ['Visit has passed: mark it done, or give it a new time',
      passed.map(r => line(r, `visit was ${formatVisit(r.fields['Visit'], ctx.timeZone)}`))],
@@ -246,7 +319,7 @@ function digest(data, now, ctx) {
   const usage = usageReport(tableCounts, attachmentBytes(data), ctx.plan);
   lines.push(`The base holds ${usage.records.toLocaleString('en-US')} of the ${usage.recordLimit.toLocaleString('en-US')} records its plan allows` +
              `, and ${Math.round(usage.bytes / 1048576).toLocaleString('en-US')} MB of ${Math.round(usage.byteLimit / 1048576).toLocaleString('en-US')} MB of attachments.`);
-  if (ctx.triageUrl) lines.push('', `Triage: ${ctx.triageUrl}`);
+  if (ctx.triageUrl) lines.push('', `Triage: ${pageLink(ctx.triageUrl)}`);
   const head = [fresh.length ? `${fresh.length} new` : '', triage.length ? `${triage.length} to triage` : '',
                 `${open.length} open`,
                 maintenance.overdue.length ? `${maintenance.overdue.length} maintenance overdue` : '']
@@ -270,7 +343,7 @@ function digestDue(now, lastSentIso, timeZone) {
  *    MAINTENANCE_AHEAD_DAYS. One scheduled later than it was due is here,
  *    not in overdue: it's in hand.
  * Each line names the plan's Task, who does it (the plan's Vendor, if it
- * has one, and its Owner), and the date. Work with neither a Due date
+ * has one, and its Assignee), and the date. Work with neither a Due date
  * nor a time isn't listed.
  */
 function digestMaintenance(data, now, timeZone) {
@@ -281,7 +354,7 @@ function digestMaintenance(data, now, timeZone) {
   const lists = { overdue: [], passed: [], coming: [] };
   const add = (list, when, w, note) => {
     const plan = plans[(w.fields['Plan'] || [])[0]] || {};
-    const who = [vendors[(plan['Vendor'] || [])[0]], people[(plan['Owner'] || [])[0]]].filter(Boolean).join(', ');
+    const who = [vendors[(plan['Vendor'] || [])[0]], people[(plan['Assignee'] || [])[0]]].filter(Boolean).join(', ');
     lists[list].push([when, `  ${plan['Task'] || `Maintenance work ${w.fields['Number'] || ''}`.trim()}` +
                             `${who ? ' (' + who + ')' : ''} - ${note}`]);
   };
@@ -483,6 +556,24 @@ function needsAcknowledging(request) {
 }
 
 /**
+ * The email telling the coordinator about a new request, { subject, body }.
+ * Null for an emergency or urgent one, which the circle's list, and the
+ * coordinator on it, is told of (urgentAlert); and for one that's been
+ * triaged already.
+ */
+function newRequestAlert(request, ctx) {
+  const f = request.fields;
+  if (URGENT.indexOf(f['Urgency']) >= 0 || (f['Status'] || 'New') !== 'New') return null;
+  const place = placeOf(request, ctx);
+  const lines = ['A new request to triage:', ''].concat(requestDetails(request, ctx));
+  if (ctx.triageUrl) lines.push('', `Triage: ${requestLink(ctx.triageUrl, request)}`);
+  return {
+    subject: `New request ${requestNumber(request)}${place ? ' ' + place : ''}${f['System'] ? ': ' + f['System'] : ''}`,
+    body: lines.join('\n'),
+  };
+}
+
+/**
  * What the script fills in on a new request, as fields: Reporter, for
  * someone who typed their details and whose email address is a member's
  * (either address; not a member who's moved out); and Location, the
@@ -503,6 +594,16 @@ function newRequestFields(request, people) {
     fields['Location'] = [person.fields['Location'][0]];
   }
   return fields;
+}
+
+/** An interface page's address, from that of a request on it: without the parameter naming the request. */
+function pageLink(url) {
+  return String(url || '').replace(/([?&])[^?&=#]+=rec[A-Za-z0-9]{14}(?![A-Za-z0-9])(&?)/, (_, before, after) => after && before);
+}
+
+/** The name of a request's location, or ''. */
+function placeOf(request, ctx) {
+  return (request.fields['Location'] || []).map(id => ctx.locationNames[id]).filter(Boolean).join(', ');
 }
 
 /** A form's link with one more field filled in: "…?prefill_Reporter=Dana+S". */
@@ -529,6 +630,28 @@ function reporterOf(request, peopleById) {
   }
   return { name: f['Reporter name'] || '', email: f['Reporter email'] || '',
            phone: f['Reporter phone'] || '', person: null };
+}
+
+/** What someone in the circle needs to know about a request, as lines: what it is, who reported it, and getting in. */
+function requestDetails(request, ctx) {
+  const f = request.fields;
+  const who = reporterOf(request, ctx.peopleById);
+  const lines = requestSummary(request, ctx);
+  lines.push('', `Reported by ${[who.name || 'someone who gave no name', who.phone, who.email].filter(Boolean).join(', ')}.`);
+  if (f['In my unit'] && !placeOf(request, ctx)) lines.push('"In my unit" is ticked, but the unit isn\'t known: set the location at triage.');
+  lines.push(f['May enter if I\'m out'] ? "May enter if they're out." : "Hasn't said we may enter if they're out.");
+  if (f['Access notes']) lines.push(`Access: ${String(f['Access notes']).trim()}`);
+  if ((f['Photos'] || []).length) lines.push(`${f['Photos'].length} photo(s) attached to the request.`);
+  return lines;
+}
+
+/**
+ * The address of a request on an interface page: `url`, that of any one
+ * request on the page, with this request's ID in place of that one's. If
+ * it names no request, it's returned as it is.
+ */
+function requestLink(url, request) {
+  return String(url || '').replace(RECORD_ID, `=${request.id}`);
 }
 
 /** "R-12". */
@@ -683,15 +806,9 @@ function updatesDue(plan, lastCheckedIso, now) {
 function urgentAlert(request, ctx) {
   const f = request.fields;
   if (URGENT.indexOf(f['Urgency']) < 0) return null;
-  const who = reporterOf(request, ctx.peopleById);
-  const place = (f['Location'] || []).map(id => ctx.locationNames[id]).filter(Boolean).join(', ');
-  const lines = requestSummary(request, ctx);
-  lines.push('', `Reported by ${[who.name || 'someone who gave no name', who.phone, who.email].filter(Boolean).join(', ')}.`);
-  if (f['In my unit'] && !place) lines.push('"In my unit" is ticked, but the unit isn\'t known: set the location at triage.');
-  lines.push(f['May enter if I\'m out'] ? "May enter if they're out." : "Hasn't said we may enter if they're out.");
-  if (f['Access notes']) lines.push(`Access: ${String(f['Access notes']).trim()}`);
-  if ((f['Photos'] || []).length) lines.push(`${f['Photos'].length} photo(s) attached to the request.`);
-  if (ctx.triageUrl) lines.push('', `Triage: ${ctx.triageUrl}`);
+  const place = placeOf(request, ctx);
+  const lines = requestDetails(request, ctx);
+  if (ctx.triageUrl) lines.push('', `Triage: ${requestLink(ctx.triageUrl, request)}`);
   const tag = f['Urgency'] === 'Emergency' ? 'Emergency' : 'Urgent';
   return {
     subject: `[${tag}] ${requestNumber(request)}${place ? ' ' + place : ''}${f['System'] ? ': ' + f['System'] : ''}`,

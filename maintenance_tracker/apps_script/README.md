@@ -14,7 +14,18 @@ Airtable base ("Building Maintenance") without anyone doing it. It runs as
     reporter is emailed that it arrived, with its number, what they said, the
     status page, and their own link to the form. If it's an emergency or
     urgent, the circle's list is emailed at once, with the reporter's phone
-    number and what they said about access.
+    number and what they said about access. If it isn't, the coordinator
+    (whoever's ticked Coordinator in People) is emailed the same, with the
+    Triage page's link; with nobody ticked, the circle's list is, so that
+    nothing is missed. A request already triaged by the time the script
+    sees it sends neither.
+  - **A request given an assignee**, or a different one: the new assignee is
+    emailed about it, with the Requests page's link, in one email if
+    they've been given several since the last run. Assignee told, in Requests,
+    notes who was told, so it's sent once. Nobody is emailed about a
+    request that's Closed, Duplicate, or Declined; nor is the coordinator
+    about one assigned to them, as they'll have taken it themselves; nor is the
+    previous assignee.
   - **A request given a visit time** is scheduled: filling in Visit is all
     anyone has to do, and the script sets Status to Scheduled itself, if
     the request is open and the time is still to come. (A time left on a
@@ -80,7 +91,7 @@ Airtable base ("Building Maintenance") without anyone doing it. It runs as
   maintenance work is listed:
   - **New this week**: requests that arrived in the last 7 days.
   - **To triage**: requests still New, and how long they've waited.
-  - **No owner**: open, triaged requests with nobody assigned.
+  - **No assignee**: open, triaged requests with nobody assigned.
   - **Scheduled, but with no visit time**; and **Visit has passed**:
     still Scheduled 2 days after its visit.
   - **Done, and waiting to be confirmed**: for 7 days or more, so the
@@ -104,7 +115,7 @@ Airtable base ("Building Maintenance") without anyone doing it. It runs as
     days after its Scheduled for. **Maintenance coming up in the next 30
     days**: due, or scheduled for a time, within 30 days; work scheduled
     for later than it was due is here, as it's in hand. Each line has the
-    plan's Task, its Vendor and Owner, and the date. The subject says how
+    plan's Task, its Vendor and Assignee, and the date. The subject says how
     many are overdue.
   - Then how many requests are open, by status, and how full the base is.
 
@@ -145,9 +156,12 @@ going to the circle's list. A member is emailed at the address Gather has
 for them; someone who typed their details, at the address they typed.
 
 Each record carries the script's own note of what's been done to it:
-Acknowledged on and Status noted in Requests, Told reporter on in Updates.
+Acknowledged on, Status noted, and Assignee told in Requests, Told reporter on
+in Updates.
 Don't edit those. To have the script treat a request as new again, clear
-its Acknowledged on.
+its Acknowledged on. Assignee told is written just before the assignee is emailed,
+and the others after their emails: so if an assignee's email fails to send, it
+isn't tried again.
 
 Claim deadlines and the claim letter aren't the script's work: they're
 formulas in the base (see `../base/README.md`, "Warranty claims").
@@ -179,13 +193,19 @@ which is public.
 
 ## Links
 
-The forms', the status page's, and the Triage view's links aren't Script
+The forms', the status page's, and the Triage and Requests pages' links aren't Script
 Properties: they're in the base's Links table (see `../base/README.md`,
 "The Links table"), in the rows Request form, Update form, Status page,
-and Triage view, where the start-here page's script finds them too. Each
+Triage view, and Requests page, where the start-here page's script finds them too. Each
 is optional: without the request form's, no form links are written;
 without the status page's, emails leave it out. The script caches them
-for up to 6 hours.
+for up to 6 hours, as it does People and Locations: after changing a link,
+or the coordinator, run `forgetCached` in the Apps Script editor to have the
+next run notice at once.
+
+The Triage and Requests pages' links are each the address of any one
+request on the page, from which the script makes the address of the
+request an email is about.
 
 ## What it's allowed to do
 
@@ -244,7 +264,12 @@ lacks the permissions the script needs: put the repo's back with
 clasp push
 ```
 
-Then in the Apps Script editor:
+When a change uses a new field or link, add it to the base first
+(`python maintenance_base.py apply`, then `seed`, each with `--real` for
+the real base): a script that can't find a field it writes to stops with an
+error at that step on every run.
+
+Then, the first time, in the Apps Script editor:
 
 1. Set the Script Properties above. Start with the test base and
    `SEND_ALL_MAIL_TO` set to your own address.
@@ -258,10 +283,14 @@ Then in the Apps Script editor:
 While there's only a test base, its timers can be slowed to spare calls to
 Airtable: see "Slowing the timers on the test base".
 
-To move to the real base:
+To move to the real base, once it's set up as far as step 9 of
+`../base/README.md`, "Setting up a base" (its Links table filled in, and
+its circle members ticked, or `housekeeping` can't write the form links):
 
 1. Rename the test base's backup folder (see "The backup folder").
-2. Change `AIRTABLE_TOKEN` and `AIRTABLE_BASE_ID`, and check that
+2. Make a token for the real base alone, "Apps Script (real base)" (see
+   the repo's README.md, "Airtable API"). Change `AIRTABLE_TOKEN` and
+   `AIRTABLE_BASE_ID` together, and check that
    `AIRTABLE_PLAN` is right for the real base's workspace. Nothing else has
    to be cleared: the script starts afresh on a base it hasn't worked on
    (see "The script's notes"), and the links come from that base's own
@@ -278,6 +307,13 @@ To move to the real base:
 6. When the circle is ready for members to be emailed, delete
    `SEND_ALL_MAIL_TO`. Until then, every email goes to that address,
    urgent alerts included.
+
+Keep the test base's token until the real base is working, in case the
+script has to be pointed back. Don't do that once members are using the
+real base: the script works on one base at a time, so their requests would
+get no acknowledgments, and the circle no urgent alerts. To try changes to
+the script then, deploy a second Apps Script project for the test base,
+with that token; otherwise delete it, if nothing else uses it.
 
 ## The script's notes
 
@@ -316,7 +352,9 @@ What it does on each plan (`PLANS` in `tracker_rules.gs`):
 
 On the Free plan, then, a reporter's acknowledgment and the circle's alert
 about an urgent request can come up to 2 hours after the request. The
-form's own page should say what to do in an emergency.
+form's own page should say what to do in an emergency. An automation in
+the real base alerts a few of the circle sooner (see `../base/README.md`,
+"The early alert").
 
 With nothing happening, the Free pace is about 530 calls a month (the
 housekeeping reads each table once, for the form links, the backup, and
@@ -324,7 +362,8 @@ the digest together, and writes only when a maintenance plan's next
 occurrence is due). Each new
 request or change of status adds one or two, and the first of them in any
 6 hours two more (People and Locations are then kept for 6 hours, so a
-change made to them in Airtable can take that long to be noticed).
+change made to them in Airtable, such as a new coordinator, can take that long to
+be noticed). Telling someone they're a request's assignee adds one more.
 `maintenance_base.py`, `sync_maintenance_people.py`, and anything done to
 the test base, if it's in the same workspace, come out of the same 1,000.
 Running a function by hand costs the same as the timer running it;

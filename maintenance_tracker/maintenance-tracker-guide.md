@@ -40,7 +40,12 @@ You don't have to do any of these:
 - **When a member sends a request**, it emails them to say it arrived, with
   the request's number.
 - **If the request is an emergency or urgent**, it emails the circle's list
-  straight away.
+  the next time it checks. A shorter early alert goes to a few of the
+  circle, such as the coordinator, within a minute or so.
+- **If it isn't**, it emails the coordinator that there's a request to
+  triage.
+- **When a request is given an assignee**, it emails them about it, unless
+  they're the coordinator.
 - **When a visit is scheduled or moved**, it emails the member the time.
 - **When work is marked done**, it emails the member to ask whether it's
   fixed.
@@ -52,7 +57,7 @@ You don't have to do any of these:
   warranty report, every four weeks.
 - **It keeps a backup** of everything, including photos.
 
-These emails are not instant. For now they can take **up to two hours** to
+Apart from the early alert, these emails are not instant. For now they can take **up to two hours** to
 go out. So for a real emergency, don't rely on the tracker to raise the
 alarm: members are told to phone.
 
@@ -60,7 +65,7 @@ alarm: members are told to phone.
 
 - **The coordinator** looks at each new request and sorts it out. This is
   called triage. The coordinator changes from time to time.
-- **The owner** of a request is the one circle member who sees it through
+- **The assignee** of a request is the one circle member who sees it through
   to the end. Every request should have exactly one.
 - **Anyone in the circle** can record what happened on a request: a call
   they made, a visit, something they noticed.
@@ -73,7 +78,7 @@ member sees on the status page:
 | Status | Meaning | What the member sees |
 |---|---|---|
 | New | Just arrived; nobody has looked at it | Received |
-| Triaged | Looked at, and given an owner | Being looked into |
+| Triaged | Looked at, and given an assignee | Being looked into |
 | Waiting on builder | The builder has to act | Waiting on the builder |
 | Waiting on vendor | A contractor has to act | Waiting on a contractor |
 | Waiting on volunteer | One of us has to act | Waiting on a volunteer |
@@ -104,7 +109,7 @@ Do this at least weekly, and the same day for anything urgent.
      empty: the tracker fills it in from the Warranty, within two hours.
    - **Warranty**: for a warranty item, which warranty covers it. The
      tracker then shows the date a claim must be made by.
-   - **Owner**: the one person who will see it through.
+   - **Assignee**: the one circle member who will see it through.
 4. Last of all, change **Status** to **Triaged**. The request then leaves
    the Triage page, which is how you know it's dealt with.
 
@@ -120,11 +125,11 @@ doesn't email them about this.
 **If the member ticked "It's in my unit"**, the tracker fills in their unit
 as the location. If Location is still empty, set it yourself.
 
-## Working on a request (the owner)
+## Working on a request (the assignee)
 
 Open **Maintenance tracker** and go to its **Requests** page. It shows every request
 that isn't finished,
-grouped by owner.
+grouped by assignee.
 
 ### Scheduling a visit
 
@@ -267,11 +272,11 @@ Each section appears only when it has something in it:
 |---|---|
 | New this week | Nothing; for information |
 | To triage | The coordinator triages them |
-| No owner | Give each one an owner |
+| No assignee | Give each one an assignee |
 | Scheduled, but with no visit time | Fill in Visit, or change the Status |
 | Visit has passed | Mark it done, or give it a new time |
 | Done, and waiting to be confirmed | Close them, unless the member said it isn't fixed |
-| Gone quiet | Nothing has happened for two weeks: the owner should chase it |
+| Gone quiet | Nothing has happened for two weeks: the assignee should chase it |
 | Warranty deadline within 90 days, and no claim made | Make the claim |
 | Claims the builder hasn't acknowledged | Chase the builder |
 | Claims past the date the builder promised | Chase the builder |
@@ -297,7 +302,7 @@ by their System, Room, and Component.
   the Triage page as soon as its Status changes. Look on the Requests
   page. If a row really was deleted, tell whoever looks after the tracker
   soon; it can be recovered for about a week.
-- **Leave these fields alone**: Acknowledged on, Status noted, Told
+- **Leave these fields alone**: Acknowledged on, Status noted, Assignee told, Told
   reporter on, Member-visible status, and anything in the People and
   Locations tables. The tracker fills them in, and they're overwritten.
 - **Titles are public.** So are the status and location of each request.

@@ -394,6 +394,21 @@ Their credential files are what each admin gets in step 4 above.
   ```
   token = pat...
   ```
+  There's a token for each use, all made from `admin@`'s account. The names
+  are only labels, which can be changed without affecting the token:
+
+  | Token | Bases | Scopes | Kept in |
+  |---|---|---|---|
+  | Admin scripts (test + real) | both | the four above | `airtable_credentials` |
+  | Cloud sessions (test base only) | test | the four above | the cloud environment's network secrets |
+  | Apps Script (real base) | real | `data.records:read` and `data.records:write` | the `maintenance_tracker` project's Script Properties |
+
+  Choose each token's bases one by one, not a whole workspace. Never give
+  the cloud sessions' token the real base, which holds members' details; if
+  one token is both that and the admins', leave it to the cloud sessions and
+  make a new one for the admins. Giving a token another base doesn't change
+  its value, but **Regenerate** does, and breaks every copy.
+
   A Claude Code cloud session uses a token that reaches only the test base,
   saved on its environment as a network secret for `api.airtable.com`, not
   in a file; there, set `AIRTABLE_TOKEN=proxy-injected`, and the session's
@@ -1201,8 +1216,10 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     reporter linked (if they typed an email address that's a member's) and
     its location set to the reporter's unit (if they ticked "In my unit"),
     an email to the reporter saying it arrived, and, if it's an emergency
-    or urgent, an email to the circle's list. A request given a visit
-    time is set to Scheduled. A request whose status
+    or urgent, an email to the circle's list, or otherwise to the
+    coordinator. A request given a visit
+    time is set to Scheduled. Someone made a request's assignee is emailed
+    about it. A request whose status
     changed gets a row in Updates, its wording on the status page, and an
     email to the reporter about a visit, about work that's done, or that
     it's closed. An update marked "Tell the reporter" is emailed to them.
@@ -1213,7 +1230,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     the circle when the base nears the records or storage its Airtable
     plan allows. On Airtable's Free plan, which rations calls to its API,
     it runs every 2 hours and weekly instead. On Sundays it emails the
-    circle a digest: what came in, what's waiting for triage, an owner, a
+    circle a digest: what came in, what's waiting for triage, an assignee, a
     visit time, or confirmation, what's gone quiet, warranty deadlines
     with no claim made, claims the builder is sitting on, what's
     repeating across units, and maintenance work that's overdue or coming

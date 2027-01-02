@@ -9,7 +9,8 @@
  *  - A new request: its reporter is linked, if they typed an email address
  *    that's a member's; its location is set to the reporter's unit, if they
  *    ticked "In my unit"; the reporter is emailed that it arrived; and the
- *    circle is emailed at once if it's an emergency or urgent.
+ *    circle is emailed at once if it's an emergency or urgent, and the
+ *    coordinator (ticked in People) if it isn't.
  *  - A request that's been given a visit time is set to Scheduled.
  *  - A request given a warranty, with no Responsibility (or Unknown), is
  *    given its warranty's: Builder warranty or Manufacturer warranty.
@@ -17,6 +18,8 @@
  *    added to Updates, the status page's wording is set, the day it closed
  *    is recorded, and the reporter is emailed about a visit, about work
  *    that's done, or that it's closed.
+ *  - Someone made a request's Assignee is emailed about it, unless they're
+ *    the coordinator.
  *  - An update marked "Tell the reporter" is emailed to them.
  *  - An update that doesn't say who wrote it, made by someone signed in to
  *    Airtable, is given its author (By), from the account that made it.
@@ -40,6 +43,7 @@
  * carries its own marker of what's been done to it ("Acknowledged on",
  * "Status noted", "Told reporter on"), written after the work is done, so a
  * run that fails partway misses nothing, and repeats only the step it was on.
+ * ("Assignee told" is the exception: see tellAssignees.)
  *
  * Script Properties (Project Settings): see README.md. None is in the
  * repo, which is public.
@@ -170,8 +174,9 @@ function baseNote(name) {
 
 /**
  * A table's records, from the cache if they're there (for up to 6 hours),
- * to spare Airtable a call. Only for People and Locations, which change
- * seldom; a change made in Airtable can take that long to be noticed.
+ * to spare Airtable a call. Only for People, Locations, and Links, which
+ * change seldom; a change made in Airtable can take that long to be
+ * noticed, unless forgetCached is run.
  */
 function cachedRecords(table, key) {
   const cache = CacheService.getScriptCache();
@@ -217,6 +222,7 @@ function context(people, locations) {
     formUrl: link('request-form'),
     statusPageUrl: link('status-page'),
     triageUrl: link('triage-view'),
+    requestsUrl: link('requests-page'),
     emergencyNote: setting('EMERGENCY_NOTE', true),
   };
 }
@@ -280,6 +286,18 @@ function firstBase() {
     props.setProperty(PROP_FIRST_BASE, first);
   }
   return first;
+}
+
+/**
+ * Forgets the rows of People, Locations, and Links kept from earlier runs
+ * (see cachedRecords), so that the next run reads them afresh. Run it by
+ * hand after changing a link or the coordinator, rather than wait up to 6
+ * hours for the change to be noticed.
+ */
+function forgetCached() {
+  const cache = CacheService.getScriptCache();
+  [CACHE_PEOPLE, CACHE_LOCATIONS, CACHE_LINKS].forEach(key => cache.remove(cacheKey(key)));
+  console.log('The next run will read People, Locations, and Links afresh.');
 }
 
 /**
@@ -369,6 +387,10 @@ function processNewRequest(request, people, ctx) {
   if (ack) sendMail(ack);
   const alert = urgentAlert(current, ctx);
   if (alert) sendMail(Object.assign({ to: setting('CIRCLE_EMAIL') }, alert));
+  const toTriage = newRequestAlert(current, ctx);
+  // With nobody ticked as coordinator, the circle is told instead.
+  const to = coordinators(people).map(p => p.fields['Email']).join(',') || setting('CIRCLE_EMAIL');
+  if (toTriage) sendMail(Object.assign({ to: to }, toTriage));
   fields['Acknowledged on'] = new Date().toISOString();
   fields['Status noted'] = statusKey(current);
   fields['Member-visible status'] = memberStatus(current, TIME_ZONE);
@@ -378,7 +400,7 @@ function processNewRequest(request, people, ctx) {
 }
 
 /**
- * On the timer: new requests, changes of status, and updates to pass on
+ * On the timer: new requests, changes of status and assignee, and updates to pass on
  * (see the file's comment). Looks at the requests not yet acknowledged and
  * those changed since the last run, and, when they're due a look
  * (updatesDue), for updates to pass on; with nothing to do, that's one or
@@ -407,17 +429,27 @@ function processRequests(event) {
       .filter(change => change.fields['Responsibility']);
     updateRecords('Requests', responsibilities);
 
-    if (fresh.length || changed.length || updates.length || unsigned.length) {
-      const people = cachedRecords('People', CACHE_PEOPLE);
+    const assigned = requests.filter(assigneeChanged);
+
+    if (fresh.length || changed.length || assigned.length || updates.length || unsigned.length) {
+      let people = cachedRecords('People', CACHE_PEOPLE);
+      // An assignee added to People since it was cached.
+      if (assigned.some(r => assigneeId(r) && !people.some(p => p.id === assigneeId(r)))) {
+        CacheService.getScriptCache().remove(cacheKey(CACHE_PEOPLE));
+        people = cachedRecords('People', CACHE_PEOPLE);
+      }
       const authors = unsigned.map(u => ({ id: u.id, fields: { 'By': [updateAuthor(u, people)] } }))
         .filter(change => change.fields['By'][0]);
       updateRecords('Updates', authors);
       const ctx = context(people, cachedRecords('Locations', CACHE_LOCATIONS));
-      fresh.forEach(request => processNewRequest(request, people, ctx));
+      const seen = {};  // new requests, as they now are, with what was filled in
+      fresh.forEach(request => { seen[request.id] = processNewRequest(request, people, ctx); });
       changed.forEach(request => processStatusChange(request, ctx));
+      tellAssignees(assigned.map(request => seen[request.id] || request), people, ctx);
       updates.forEach(update => processUpdate(update, ctx));
     }
     console.log(`${fresh.length} new request(s), ${changed.length} status change(s), ` +
+                `${assigned.length} change(s) of assignee, ` +
                 `${responsibilities.length} responsibility(ies) filled in, ` +
                 (lookForUpdates ? `${updates.length} update(s) passed on.`
                                 : 'updates to pass on not looked for this time.'));
@@ -549,6 +581,22 @@ function tableData(data) {
   const read = {};
   TABLES.forEach(table => { read[table] = listRecords(table); });
   return read;
+}
+
+/**
+ * Emails each person who's been made a request's assignee (assigneesToTell), one
+ * email for all they've been given since the last run, and notes in "Assignee
+ * told" who each request's assignee now is. The note is written first: if it
+ * can't be (the base has no such field yet, say), the run stops with an
+ * error, rather than email the assignee again on every run.
+ */
+function tellAssignees(requests, people, ctx) {
+  const groups = assigneesToTell(requests, people);
+  updateRecords('Requests', requests.map(r => ({ id: r.id, fields: { 'Assignee told': assigneeId(r) || null } })));
+  groups.forEach(group => {
+    const email = assigneeEmail(group.assignee, group.requests, ctx);
+    if (email) sendMail(email);
+  });
 }
 
 /** Changes records, [{ id, fields }], in a table. */

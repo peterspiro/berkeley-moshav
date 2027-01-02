@@ -76,35 +76,91 @@ the same formula into the field in each base.
 
 ## Setting up a base
 
+The order matters: the `maintenance_tracker` script writes people's form
+links from the Links table and the Circle member boxes, so both are filled
+in before it runs, and the Docs list the links it wrote, so they come last.
+
 1. In Airtable, signed in as the workspace's owner (`admin@`'s Airtable
-   account), create an empty base with the base's name. Delete its starting "Table 1" once the script has
-   made the others. (Duplicating a base that's already set up, in Airtable,
-   may bring its views, forms, and interfaces with it, and save most of
-   steps 4 to 6: check each afterwards, delete the copied requests, updates,
-   and claims, and carry on from step 2. The copy's forms and status page
-   have links of their own.)
-2. Give the script's personal access token access to the base (see
-   README.md, "Setup").
+   account), make the base, in a workspace of its own (see "A workspace for
+   each base"): either duplicate one that's already set up (see
+   "Duplicating a base"), or create an empty one with the base's name, and
+   delete its starting "Table 1" once the script has made the others.
+2. Give the token the Python scripts use access to the base (see the
+   repo's README.md, "Airtable API").
 3. Run `python maintenance_base.py apply`, then
    `python maintenance_base.py seed`, then
    `python sync_maintenance_people.py` (each with `--real` for the real
    base).
 4. Make the changes to fields that the API can't ("Fields to change by
    hand").
-5. Make the views ("Views") and the two forms ("Forms"). Limit what each
+5. Make the views ("Views") and the two forms ("Forms"). The request
+   form's opening text says what to do in an emergency. Limit what each
    form's lists show, then open each form in a private browser window to
    check that no list shows anyone's email address or phone number ("What a
    form's link shows"). Do this before giving anyone a form's link, and on
    a duplicated base too.
-6. Make the interfaces the circle wants ("Interfaces").
-7. Run `python maintenance_base.py diff`: it lists what's still to do of
-   steps 4 and 5, except the forms, which the API can't see. Interfaces
-   aren't checked either.
-8. Point the `maintenance_tracker` script at the base (see
-   `../apps_script/README.md`, "Deploying"). It starts afresh on a base
-   it hasn't worked on, so nothing of the test base's carries over.
-9. Fill in each link's Value in the Links table ("The Links table"),
-   and run `python update_maintenance_docs.py` (see above).
+6. Make the interfaces the circle wants ("Interfaces"), and the early
+   alert, on the real base only ("The early alert").
+7. Run `python maintenance_base.py diff` (with `--real` for the real
+   base): it lists what's still to do of steps 4 and 5, except the forms,
+   which the API can't see. Interfaces and automations aren't checked
+   either.
+8. In People, tick Circle member for each of the circle's members, and
+   Coordinator for one person.
+9. Fill in each link's Value in the Links table ("The Links table"), with
+   this base's own forms, status page, and interface.
+10. Point the `maintenance_tracker` script at the base, and run it (see
+    `../apps_script/README.md`, "Deploying"). It starts afresh on a base
+    it hasn't worked on, so nothing of the test base's carries over. Its
+    `housekeeping` writes each person's form links to People.
+11. Run `python update_maintenance_docs.py` (see above). With `--real`, it
+    points the two Docs at the real base and takes out their trial notices,
+    so leave that until the circle is ready for members to use it.
+
+### A workspace for each base
+
+Keep the test base and the real one in separate Airtable workspaces, both
+owned by `admin@`'s Airtable account. The Free plan counts people who can
+edit (5) and calls to the API (1,000 a month) by workspace, so each base
+then has its own allowance, and its own people; `admin@` is one of the 5 in
+each. Records (1,000) and attachments (1 GB) are counted by base, so
+separate workspaces make no difference to those. Only the real base's
+workspace need ever move to the Team plan, which is paid for by workspace.
+A workspace's name can be anything: the scripts find a base by the base's
+own name.
+
+### Duplicating a base
+
+Duplicating the test base, in Airtable, saves most of steps 4 to 6. When
+it asks:
+
+- Choose the workspace the copy goes in.
+- **Turn off "Duplicate records".** Otherwise the copy has the test base's
+  demo rows in every table: made-up maintenance plans, for one, would have
+  the script create work and list it in the digest. Its Links table would
+  also have the test base's links, which would send members' real reports
+  to the test base's form.
+
+Then give the copy the base's exact name ("Building Maintenance"), carry on
+from step 2, and at steps 4 to 6 check what was copied instead of making
+it:
+
+- **Fields:** the single-record links, the primary fields, and Status's
+  default.
+- **Views and interfaces:** each view's filters, and each interface page's
+  permissions.
+- **Forms:** each question's conditions, label, and Required setting, and
+  which fields each linked field's list shows ("What a form's link shows").
+  It isn't known whether a copy keeps all of these. Publish the forms, and
+  open them in a private window.
+- **Automations:** a copy's are turned off. In a copy of the real base,
+  leave the early alert off.
+- **Links:** the copy's forms and status page need links of their own:
+  make them, and put those in the Links table, never the test base's.
+
+If the records were copied after all, delete every row but those in
+Locations, People, and Links, and clear every Value in Links, before the
+script is pointed at the copy.
 
 ### The Links table
 
@@ -113,12 +169,29 @@ repo is public: `seed` adds each row's Name and Notes, which say what it's
 for and where to find it, and its Value is filled in by hand. Each base
 has its own, so the test base's script and page use the test base's
 forms. The `maintenance_tracker` Apps Script reads the forms', status
-page's, and Triage view's links from it (within 6 hours of a change, as it
-caches them), and `update_maintenance_docs.py` reads every row, naming each
+page's, and Triage and Requests pages' links from it (within 6 hours of a change, as it
+caches them, or at once after `forgetCached` is run), and `update_maintenance_docs.py` reads every row, naming each
 by a key made from its Name, lowercased with hyphens for spaces ("Status
 page" is `[[status-page]]`). A row with no Value is treated as missing:
 the script leaves that link out of its emails, and the Docs' script stops.
 Rename a row only together with the places that use its key.
+
+The "Triage view" row holds the address of the interface's **Triage page**,
+not the Requests table's Triage view, in spite of its name: the page is
+where the coordinator works, and lets them change only what triage needs.
+Copy the address from the published page, not the interface editor, **with
+any request selected**, so that it ends with `=` and the request's ID
+(`rec…`). The script puts the ID of the request an email is about in its
+place, so each alert opens its own request; the digest's link leaves it
+out, and opens the page. An address with no request in it works too, and
+every email then opens the page. The "Requests page" row, for the email
+telling someone they're a request's assignee, is the same for the interface's
+Requests page. It doesn't matter which request it was copied from, or
+whether that one is later closed or deleted. The start-here page links to
+both pages too, with the request taken out. If a page is ever made again
+and its links stop opening the right request, copy a new address. Once a
+request is triaged it leaves the Triage page, so its alert's link may then
+open the page without it.
 
 ### Fields to change by hand
 
@@ -136,15 +209,34 @@ set its default to New. (Triage also shows requests whose Status is empty,
 so that none can be missed if the default is ever lost.)
 
 **Links that hold one record.** Airtable lets a link field hold several
-records unless told otherwise. A request has one owner, one location, and
+records unless told otherwise. A request has one assignee, one location, and
 one warranty (its deadline is worked out from it), and so on: `schema.json`
 marks those links `single`. Airtable's API can't make a link single, so
 `apply` makes them allowing several, and `diff` lists each one under "By
 hand": open the field's settings and turn off "Allow linking to multiple
 records".
 
-**The script's own fields.** Acknowledged on and Status noted in Requests,
-and Told reporter on in Updates, are the script's notes of what it has
+**Who can be a request's assignee.** A request's assignee is a circle member, but
+Assignee links to People, which has every adult. In Requests, edit the Assignee
+field, turn on "Filter record selection by a condition", and set the
+condition to Circle member is ticked. This applies everywhere Assignee is
+picked, which is fine, as it's on neither form. Someone new to the circle
+can't be picked until their Circle member box is ticked.
+
+Airtable offers this only on the Team plan, and in a new workspace's
+two-week trial of it. Its help pages say a filter keeps working after a
+workspace moves to Free, but can't be changed there, so don't rename or
+replace the Circle member field. On Free without it, as in the test base,
+Assignee lists everyone, and the coordinator has to pick a circle member.
+`diff` doesn't check this setting.
+
+When a trial ends, check that Assignee can still be set, and open both forms
+in a private window to check that each list still works. Don't set field
+permissions during a trial: see "What a form's link shows" for the trouble
+one may have caused.
+
+**The script's own fields.** Acknowledged on, Status noted, and Assignee told in
+Requests, and Told reporter on in Updates, are the script's notes of what it has
 done. Hide them from the views people work in, and don't edit them.
 
 ### Views
@@ -156,9 +248,9 @@ looks for them by name.
 
 | View | Type | Set up as |
 |---|---|---|
-| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Owner, Status. In the grid itself, hide all but ID, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
-| Board | Kanban | Stacked by Status. Filter: Status isn't Closed, Duplicate, or Declined. Cards show Location, Owner, Urgency |
-| By owner | Grid | Grouped by Owner. Filter as Board |
+| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Assignee, Status. In the grid itself, hide all but ID, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
+| Board | Kanban | Stacked by Status. Filter: Status isn't Closed, Duplicate, or Declined. Cards show Location, Assignee, Urgency |
+| By assignee | Grid | Grouped by Assignee. Filter as Board |
 | Patterns | Grid | Grouped by System, then Component. Show Location, Room, Submitted, Status. Sort by Location |
 | Status page | Grid | Show only ID (the request's number and title; Airtable won't hide a primary field, so narrow the column until little more than the number shows), Title (written at triage; a column of its own so that people can sort by it), Location, System, Member-visible status, Submitted, Closed on. Filter: Status isn't Duplicate or Declined, and Closed on is empty or within the past month. Then **Share and sync** to make its link. No other field may be shown: it's public to anyone with the link |
 
@@ -282,9 +374,9 @@ script finds fields by name), point the formulas, rollups, views, forms,
 and interfaces at the new one, and delete the old one. Deleting one side
 of a link leaves the other side behind as a text field; delete that too.
 
-Airtable's "Limit record selection to a view" isn't used: it's a setting
-of the field, not of the form, so it would limit what the circle can pick
-in the base too.
+Airtable's "Limit record selection to a view" isn't used for the forms'
+fields: it's a setting of the field, not of the form, so it would limit
+what the circle can pick in the base too.
 
 ### Interfaces
 
@@ -334,18 +426,18 @@ left, the selected request on the right.
 | Responsibility | yes | |
 | Warranty | yes | Once Warranties has rows |
 | Duplicate of | yes | With Status set to Duplicate |
-| Owner | yes | |
+| Assignee | yes | Circle members only, where the field is filtered (see "Fields to change by hand") |
 | Status | yes | Last: changing it takes the request out of the queue |
 
   Leave out ID, Number, Member-visible status, Acknowledged
-  on, Status noted, and the links other tables make (Updates, Claims, and
+  on, Status noted, Assignee told, and the links other tables make (Updates, Claims, and
   so on).
 
-**Requests**, for whoever owns a request. A record review layout over
-every request that isn't Closed, Duplicate, or Declined, grouped by Owner,
+**Requests**, for whoever a request is assigned to. A record review layout over
+every request that isn't Closed, Duplicate, or Declined, grouped by Assignee,
 with a filter for Status.
 
-- Editable: Status, Visit, Vendor, Resolution, Owner, Title, System,
+- Editable: Status, Visit, Vendor, Resolution, Assignee, Title, System,
   Component, Responsibility, Warranty. Claim deadline is shown, read-only.
   To schedule a visit, fill in Visit: the tracker's script then sets
   Status to Scheduled and tells the reporter.
@@ -434,7 +526,7 @@ The occurrence, in this order:
 
 | Field | Editable | Why |
 |---|---|---|
-| Plan | no | Opens the plan's details (see the linked fields, below): Task, Asset, Kind, Every (months), Done by, Vendor, Owner, Required by, and Procedure, which say what the task is, who does it, and how |
+| Plan | no | Opens the plan's details (see the linked fields, below): Task, Asset, Kind, Every (months), Done by, Vendor, Assignee, Required by, and Procedure, which say what the task is, who does it, and how |
 | Due | yes | To move work that has to wait. The next occurrence is counted from this date |
 | Scheduled for | yes | The time booked with the vendor or the volunteers |
 | Status | yes | Scheduled once it has a time; Done or Skipped when it's over. Unlike a request, it isn't set by filling in the time |
@@ -458,7 +550,7 @@ Assets, Maintenance plans, and Guides get theirs when those tables come
 into use.
 
 For a linked field on an interface (Location, Component, Warranty,
-Warrantor, Duplicate of, Owner, Found, and the like), "editable" means turning on
+Warrantor, Duplicate of, Assignee, Found, and the like), "editable" means turning on
 **Link / unlink records** in its user actions, and leaving **Add records
 through a form** off, so that nobody adds a location, person, warranty,
 organization, or request from another row's page. (An organization is added
@@ -486,7 +578,7 @@ A linked field has three more settings:
 | Component | on | The asset: its model, where it is, its manual |
 | Vendor, Warrantor | on | Who to call |
 | Location | off | Nothing more to read |
-| Reporter, Owner, Accepted by, Our contact | off | A person's row holds their contact details and their own form links. What's needed of a reporter is on the request |
+| Reporter, Assignee, Accepted by, Our contact | off | A person's row holds their contact details and their own form links. What's needed of a reporter is on the request |
 
   The details a link opens are set up with it: make every field there
   read-only, and leave off the links that table has to others, so that
@@ -496,6 +588,46 @@ A linked field has three more settings:
 On Airtable's Free plan an interface can't be shared without the base, so
 there it's a convenience, not a protection.
 
+### The early alert
+
+On Airtable's Free plan, the script's alert about an emergency or urgent
+request can come up to 2 hours after it. An Airtable automation emails a
+few people within a minute or so. It's the only automation the tracker
+uses: the script still sends its own, fuller alert to the circle's list, so
+there are two emails for each such request. Neither replaces phoning in an
+emergency. It's made by hand, in the real base only. On the Team plan,
+where the script looks every 10 minutes, it can be turned off.
+
+In **Automations**, make one named "Early alert: emergency or urgent":
+
+- **Trigger:** "When a record matches conditions", on Requests, with both
+  of these true: Urgency is any of Emergency, Urgent (days); and
+  Acknowledged on is empty (so that correcting the urgency of a request
+  the script has handled doesn't set it off).
+- **Action:** Airtable's own "Send email".
+  - **To:** the addresses of the coordinator and others in the circle who
+    have access to the base. On the Free plan it can email only people with
+    access to the base, whose addresses Airtable has verified, so the
+    circle's list won't do, though it may seem to during a Team trial.
+  - **Subject:** "[Early alert]", then Urgency and ID.
+  - **Message:** Description, Location, In my unit, Room, Reporter,
+    Reporter name, Reporter phone, May enter if I'm out, and Access notes,
+    each with a label, and a link to the request: the Triage row's Value in
+    Links up to and including its last `=`, and then, with no space, the
+    trigger record's Airtable record ID.
+
+It goes out before the script has seen the request, so Location is empty
+when "In my unit" was ticked, and Reporter phone is empty for someone who
+picked their name: both are in People, and in the script's alert.
+
+To test it, tell the people it emails, turn it on, and send an emergency
+request through the form; then delete the request, and any rows the script
+added to Updates for it. (The automation's own test button sends a real
+email too.) Test it again when a Team trial ends. Change its addresses when
+the coordinator or the circle changes, and have its failure notices go to
+someone who'll read them. The Free plan allows a workspace 100 automation
+runs a month; routine requests use none.
+
 ## Using the base
 
 `../maintenance-tracker-guide.md` says the same for the circle's members,
@@ -503,8 +635,10 @@ without the setting up: keep the two in step.
 
 ### Triaging
 
-The coordinator triages each new request: weekly, and the same day for
-anything urgent (the script emails the circle's list about those). On the
+The coordinator triages each new request (the script emails them about each
+one): weekly, and the same day for
+anything urgent (the script emails the circle's list about those, and the
+early alert a few people sooner). On the
 Triage interface, or in the Triage view with the request's row expanded
 (click its expand icon, or press space; the arrows at the top step to the
 next), read what the member said, then fill in:
@@ -516,13 +650,14 @@ next), read what the member said, then fill in:
 - For a warranty item, its **Warranty**: the tracker's script then fills
   in Responsibility from it, if that's empty or Unknown. Otherwise,
   **Responsibility** (HOA, Unit owner, or Unknown).
-- **Owner**: the one person who'll see it through.
+- **Assignee**: the one circle member who'll see it through. The script emails
+  them about it.
 - **Status**, last: Triaged, or Duplicate (with Duplicate of) or Declined.
   Changing it takes the request out of Triage.
 
 ### Working a request
 
-From the Board or By owner views, or the Requests interface. To schedule a
+From the Board or By assignee views, or the Requests interface. To schedule a
 visit, fill in **Visit**: the script sets Status to Scheduled and emails
 the reporter the time. When the work's done, set Status to "Done, to
 confirm" (the script asks the reporter whether it's fixed), and then
@@ -597,7 +732,7 @@ each base.
 ### The weekly digest
 
 On Sundays the script emails the circle's list what came in, what's
-waiting for triage, an owner, a visit time, or confirmation, what's gone
+waiting for triage, an assignee, a visit time, or confirmation, what's gone
 quiet, the warranty deadlines and claims above, what's repeating across
 units, and the maintenance work that's overdue or coming up (see
 `../apps_script/README.md`).
