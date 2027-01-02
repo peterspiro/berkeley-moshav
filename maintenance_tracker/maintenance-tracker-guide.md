@@ -17,6 +17,7 @@ These are the parts you'll meet:
 | The request form | Members | Reporting a problem or asking how something works |
 | The status page | Members | Seeing where every request stands |
 | **Maintenance tracker**, an interface in Airtable, with its **Triage**, **Requests**, and **Claims** pages | The circle | Triage, working on requests, and warranty claims |
+| Its **Closed requests** page | The circle | Looking up requests that are finished, and how each was fixed |
 | Its **Maintenance work** page | The circle | The regular maintenance, inspections, and tests: what's due, and what's been done |
 | Its **Contacts**, **Warranties**, and **Patterns** pages | The circle | Contractors and how to reach them; each warranty's terms and how to claim under it; charts of what's going wrong where |
 | The "Log an update" form | The circle | Recording a call, a visit, or a note, from a phone |
@@ -173,7 +174,21 @@ nothing is happening.
    emails the member to ask whether it's fixed.
 2. If they say it isn't, set the Status back to whatever fits, and carry on.
 3. If they say it is, or a week passes with no reply, set Status to
-   **Closed**. You can write what fixed it in **Resolution**.
+   **Closed**. Before you do, write what fixed it in **Resolution**: it
+   helps whoever has the same problem next, and you can't add it once the
+   request is closed.
+
+The request then leaves the Requests page.
+
+### Looking up a closed request
+
+Open **Maintenance tracker** and go to its **Closed requests** page. It has every
+request that's Closed, Duplicate, or Declined, with its Resolution and its
+updates. It's worth a look when a new request sounds familiar.
+
+Nothing can be changed there. If a request was closed by mistake, or the
+problem has come back soon after, ask whoever looks after the tracker to
+reopen it. If it comes back much later, it's a new request.
 
 ## Dealing with contractors
 
@@ -299,8 +314,9 @@ by their System, Room, and Component.
   the wrong request, or says something that shouldn't have been written
   down, ask whoever looks after the tracker.
 - **If something disappears**, it has probably just moved: a request leaves
-  the Triage page as soon as its Status changes. Look on the Requests
-  page. If a row really was deleted, tell whoever looks after the tracker
+  the Triage page as soon as its Status changes, and the Requests page
+  when it's Closed, Duplicate, or Declined. Look on the Requests page, then
+  on **Closed requests**. If a row really was deleted, tell whoever looks after the tracker
   soon; it can be recovered for about a week.
 - **Leave these fields alone**: Acknowledged on, Status noted, Assignee told, Told
   reporter on, Member-visible status, and anything in the People and

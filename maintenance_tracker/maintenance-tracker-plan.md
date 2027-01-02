@@ -309,8 +309,9 @@ requests it settled, which shows what's worth writing next).
   member has their own link to it, with their name filled in.
 - The **Maintenance tracker** interface: pages showing only what a job
   needs, with no way to delete a row (see `base/README.md`,
-  "Interfaces"). Seven pages: Triage, Requests, Claims, and Maintenance work,
-  to work on; Contacts, to keep; Warranties and Patterns, to read.
+  "Interfaces"). Eight pages: Triage, Requests, Claims, and Maintenance work,
+  to work on; Contacts, to keep; Closed requests, Warranties, and Patterns,
+  to read.
 - The **weekly digest** email to the circle's list: new requests; ones to
   triage, with no assignee, with no visit time, waiting to be confirmed, or
   gone quiet; warranty deadlines with no claim made; claims the builder

@@ -59,6 +59,7 @@ It helps to see what they see.
 
 You don't need these day to day yet:
 
+- **Closed requests:** finished requests, and how each was fixed
 - **Contacts:** contractors' numbers, and who in the circle deals with each
 - **Claims** and **Warranties:** for warranty claims
 - **Maintenance work:** regular maintenance

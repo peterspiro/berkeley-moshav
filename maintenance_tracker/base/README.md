@@ -456,6 +456,31 @@ with a filter for Status.
   history. This does on a computer what the "Log an update" form does on
   a phone.
 
+**Closed requests**, read-only, for looking up how an old problem was fixed.
+A record review layout over Requests whose Status is Closed, Duplicate, or
+Declined: the ones the Requests page leaves out. Between them, the two pages
+show every request.
+
+- List: grouped by Status, then sorted by Closed on, newest first, and then
+  by Submitted, newest first. It shows ID, Location, and Closed on. Turn on
+  search, and filters for System and Location. Only a Closed request has a
+  Closed on, which the script fills in when it next runs, so one closed in
+  the last couple of hours may be at the end of its group.
+- The request, in this order: Title, Status, Closed on, Resolution,
+  Duplicate of, Description, Photos, Submitted, Reporter, Location, Room,
+  Type, System, Component, Responsibility, Warranty, Claim deadline,
+  Assignee, Vendor, Visit. Leave out the reporter's email and phone, May
+  enter if I'm out, and Access notes: they were for getting the work done.
+- Its Updates, as a list, newest first, showing When, Kind, By, Text, and
+  Attachments.
+- No field is editable. Creating is turned off, for Updates too, and so is
+  **Link / unlink records** on every linked field.
+
+A request closed by mistake is reopened in the base, by whoever looks after
+the tracker: set its Status to whatever fits, and clear Closed on, since the
+script fills that in only when it's empty and would otherwise keep the old
+date when the request is closed again. It's then back on the Requests page.
+
 **Claims**, for whoever deals with the builder. A record review layout over
 Claims, grouped by Status, oldest Submitted on first. Creating is turned
 on, and its form has five fields: Title, Requests, Warranty, Warrantor,
@@ -561,8 +586,8 @@ adding through a form on, linking and unlinking off.
 A linked field has three more settings:
 
 - **Show as**: **Field**, for every link that's picked, so that it sits
-  among the row's other fields. **View** only for Updates on the Requests
-  and Claims pages, which is a list of rows people add to.
+  among the row's other fields. **View** only for Updates on the Requests,
+  Closed requests, and Claims pages, which is a list of rows.
 - **Allow linking to multiple records**: as the field is in the base. On
   for Found, a claim's Requests, and an organization's Our contact; off
   for the rest, each of which holds one record there (see "Links that
