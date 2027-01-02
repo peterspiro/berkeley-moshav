@@ -78,7 +78,7 @@
    {"Name": "Update form", "Notes": "The \"Log an update\" form's published link. The script builds each circle member's own link from it. Without it, no update form links are written."},
    {"Name": "Status page", "Notes": "The Requests table's \"Status page\" view's public link: open the view, choose Share and sync, and create a link to the view. Emails link to it; without it, they leave it out."},
    {"Name": "Triage view", "Notes": "The address of any request on the Maintenance tracker interface's Triage page, copied from the published page with a request selected (it ends with = and an ID starting rec). Alerts link to the request they're about, and the digest to the page. Without a request in it, they all link to the page. Optional for the emails, but the start-here page needs it."},
-   {"Name": "Requests page", "Notes": "The same, for the interface's Requests page: the email telling someone they're a request's owner links to that request there. Optional for the email, but the start-here page needs it."},
+   {"Name": "Requests page", "Notes": "The same, for the interface's Requests page: the email telling someone they're a request's assignee links to that request there. Optional for the email, but the start-here page needs it."},
    {"Name": "Maintenance tracker interface", "Notes": "The Maintenance tracker interface's address, for the start-here page."},
    {"Name": "After-hours number", "Notes": "The phone number members call after hours (no heat, no power, a leak), for the members' page."},
    {"Name": "Water shutoff", "Notes": "Where the building's water shutoff is, or a link to the emergency guide that says, for the members' page."},

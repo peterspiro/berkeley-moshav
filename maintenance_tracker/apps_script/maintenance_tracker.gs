@@ -18,7 +18,7 @@
  *    added to Updates, the status page's wording is set, the day it closed
  *    is recorded, and the reporter is emailed about a visit, about work
  *    that's done, or that it's closed.
- *  - Someone made a request's Owner is emailed about it, unless they're
+ *  - Someone made a request's Assignee is emailed about it, unless they're
  *    the coordinator.
  *  - An update marked "Tell the reporter" is emailed to them.
  *  - An update that doesn't say who wrote it, made by someone signed in to
@@ -43,7 +43,7 @@
  * carries its own marker of what's been done to it ("Acknowledged on",
  * "Status noted", "Told reporter on"), written after the work is done, so a
  * run that fails partway misses nothing, and repeats only the step it was on.
- * ("Owner told" is the exception: see tellOwners.)
+ * ("Assignee told" is the exception: see tellAssignees.)
  *
  * Script Properties (Project Settings): see README.md. None is in the
  * repo, which is public.
@@ -400,7 +400,7 @@ function processNewRequest(request, people, ctx) {
 }
 
 /**
- * On the timer: new requests, changes of status and owner, and updates to pass on
+ * On the timer: new requests, changes of status and assignee, and updates to pass on
  * (see the file's comment). Looks at the requests not yet acknowledged and
  * those changed since the last run, and, when they're due a look
  * (updatesDue), for updates to pass on; with nothing to do, that's one or
@@ -429,12 +429,12 @@ function processRequests(event) {
       .filter(change => change.fields['Responsibility']);
     updateRecords('Requests', responsibilities);
 
-    const assigned = requests.filter(ownerChanged);
+    const assigned = requests.filter(assigneeChanged);
 
     if (fresh.length || changed.length || assigned.length || updates.length || unsigned.length) {
       let people = cachedRecords('People', CACHE_PEOPLE);
-      // An owner added to People since it was cached.
-      if (assigned.some(r => ownerId(r) && !people.some(p => p.id === ownerId(r)))) {
+      // An assignee added to People since it was cached.
+      if (assigned.some(r => assigneeId(r) && !people.some(p => p.id === assigneeId(r)))) {
         CacheService.getScriptCache().remove(cacheKey(CACHE_PEOPLE));
         people = cachedRecords('People', CACHE_PEOPLE);
       }
@@ -445,11 +445,11 @@ function processRequests(event) {
       const seen = {};  // new requests, as they now are, with what was filled in
       fresh.forEach(request => { seen[request.id] = processNewRequest(request, people, ctx); });
       changed.forEach(request => processStatusChange(request, ctx));
-      tellOwners(assigned.map(request => seen[request.id] || request), people, ctx);
+      tellAssignees(assigned.map(request => seen[request.id] || request), people, ctx);
       updates.forEach(update => processUpdate(update, ctx));
     }
     console.log(`${fresh.length} new request(s), ${changed.length} status change(s), ` +
-                `${assigned.length} change(s) of owner, ` +
+                `${assigned.length} change(s) of assignee, ` +
                 `${responsibilities.length} responsibility(ies) filled in, ` +
                 (lookForUpdates ? `${updates.length} update(s) passed on.`
                                 : 'updates to pass on not looked for this time.'));
@@ -584,17 +584,17 @@ function tableData(data) {
 }
 
 /**
- * Emails each person who's been made a request's owner (ownersToTell), one
- * email for all they've been given since the last run, and notes in "Owner
- * told" who each request's owner now is. The note is written first: if it
+ * Emails each person who's been made a request's assignee (assigneesToTell), one
+ * email for all they've been given since the last run, and notes in "Assignee
+ * told" who each request's assignee now is. The note is written first: if it
  * can't be (the base has no such field yet, say), the run stops with an
- * error, rather than email the owner again on every run.
+ * error, rather than email the assignee again on every run.
  */
-function tellOwners(requests, people, ctx) {
-  const groups = ownersToTell(requests, people);
-  updateRecords('Requests', requests.map(r => ({ id: r.id, fields: { 'Owner told': ownerId(r) || null } })));
+function tellAssignees(requests, people, ctx) {
+  const groups = assigneesToTell(requests, people);
+  updateRecords('Requests', requests.map(r => ({ id: r.id, fields: { 'Assignee told': assigneeId(r) || null } })));
   groups.forEach(group => {
-    const email = ownerEmail(group.owner, group.requests, ctx);
+    const email = assigneeEmail(group.assignee, group.requests, ctx);
     if (email) sendMail(email);
   });
 }

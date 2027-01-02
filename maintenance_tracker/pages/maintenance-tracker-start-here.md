@@ -16,14 +16,14 @@ For now, nearly everything we do is on two pages:
 | Page | What it's for | How to use it |
 |---|---|---|
 | [**Triage**]([[triage-view]]) | Sorting new requests. For the coordinator | [**Read: how to triage**](https://github.com/peterspiro/berkeley-moshav/blob/main/maintenance_tracker/maintenance-tracker-guide.md#triage-the-coordinator) |
-| [**Requests**]([[requests-page]]) | Seeing a request through: visits, updates, and closing it. For whoever owns one | [**Read: working on a request**](https://github.com/peterspiro/berkeley-moshav/blob/main/maintenance_tracker/maintenance-tracker-guide.md#working-on-a-request-the-owner) |
+| [**Requests**]([[requests-page]]) | Seeing a request through: visits, updates, and closing it. For whoever it's assigned to | [**Read: working on a request**](https://github.com/peterspiro/berkeley-moshav/blob/main/maintenance_tracker/maintenance-tracker-guide.md#working-on-a-request-the-assignee) |
 
 **New here?** Read those two sections of the guide before you start. They're
 short. You'll need an Airtable account to open the pages: ask
 [[tracker-help]].
 
 The tracker emails you when there's something to do: the coordinator when a
-request arrives, and you when you're made a request's owner. Each email
+request arrives, and you when one is assigned to you. Each email
 links to the request.
 
 ## Who's who

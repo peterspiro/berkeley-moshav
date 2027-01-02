@@ -74,7 +74,7 @@
     {"name": "May enter if I'm out", "type": "checkbox"},
     {"name": "Access notes", "type": "longText"},
     {"name": "Status", "type": "select", "choices": ["New", "Triaged", "Waiting on builder", "Waiting on vendor", "Waiting on volunteer", "Scheduled", "Done, to confirm", "Closed", "Duplicate", "Declined"]},
-    {"name": "Owner", "type": "link", "table": "People", "inverse": "Requests owned", "single": true},
+    {"name": "Assignee", "type": "link", "table": "People", "inverse": "Requests assigned", "single": true},
     {"name": "Responsibility", "type": "select", "choices": ["Builder warranty", "Manufacturer warranty", "HOA", "Unit owner", "Unknown"]},
     {"name": "Warranty", "type": "link", "table": "Warranties", "inverse": "Requests", "single": true},
     {"name": "Vendor", "type": "link", "table": "Organizations", "inverse": "Requests", "single": true},
@@ -85,7 +85,7 @@
     {"name": "Member-visible status", "type": "text"},
     {"name": "Acknowledged on", "type": "dateTime"},
     {"name": "Status noted", "type": "text"},
-    {"name": "Owner told", "type": "text"},
+    {"name": "Assignee told", "type": "text"},
     {"name": "Submitted", "type": "createdTime"},
     {"name": "Created by", "type": "createdBy"},
     {"name": "Warranty term", "type": "lookup", "link": "Warranty", "field": "Term (months)"},
@@ -101,7 +101,7 @@
    "views": [
     {"name": "Triage", "type": "grid"},
     {"name": "Board", "type": "kanban"},
-    {"name": "By owner", "type": "grid"},
+    {"name": "By assignee", "type": "grid"},
     {"name": "Patterns", "type": "grid"},
     {"name": "Status page", "type": "grid"}
    ]
@@ -232,7 +232,7 @@
     {"name": "Vendor", "type": "link", "table": "Organizations", "inverse": "Maintenance plans"},
     {"name": "Required by", "type": "select", "choices": ["Warranty", "Code", "Manufacturer", "Good practice"]},
     {"name": "Procedure", "type": "link", "table": "Guides", "inverse": "Maintenance plans"},
-    {"name": "Owner", "type": "link", "table": "People", "inverse": "Maintenance plans owned"},
+    {"name": "Assignee", "type": "link", "table": "People", "inverse": "Maintenance plans assigned"},
     {"name": "First due", "type": "date"}
    ],
    "views": []

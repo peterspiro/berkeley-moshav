@@ -24,7 +24,7 @@ on the web".
   and photos, and what was said and done about it afterwards, in a record
   that survives a disputed claim (and survives Airtable).
 - **Who is looking into what** is always visible: every open request has one
-  owner and a status.
+  assignee and a status.
 - **One contact per vendor.** Many volunteers share the work, but the
   builder and each subcontractor hear from one named person (Cambridge
   Cohousing's rule).
@@ -87,7 +87,7 @@ apart, "Dana S", since the request form shows it), `Full name`, `Email`,
 script; see "What people use"), `Update form link` (a circle member's own
 link to the "Log an update" form).
 
-Owners and contacts are links to People, not Airtable's collaborator field,
+Assignees and contacts are links to People, not Airtable's collaborator field,
 so a volunteer can own a request without holding a paid Airtable seat.
 
 ### Requests
@@ -124,7 +124,7 @@ Everything a member reports or asks. One row per problem per place.
 - `Status`: New → Triaged → Waiting on builder / Waiting on vendor /
   Waiting on volunteer → Scheduled → Done, to confirm → Closed. Also
   Duplicate, Declined.
-- `Owner` (link to People), `Responsibility`: Builder warranty /
+- `Assignee` (link to People), `Responsibility`: Builder warranty /
   Manufacturer warranty / HOA / Unit owner / Unknown
 - `Claims` (links), `Vendor` (link to Organizations), `Visit` (date and
   time; filling it in is what schedules a request)
@@ -133,7 +133,7 @@ Everything a member reports or asks. One row per problem per place.
 - `Duplicate of` (link to Requests), `Resolution`, `Closed on`
 - `Submitted` (created time; never edited)
 - `Member-visible status` (text the script writes; what the public view shows)
-- `Acknowledged on`, `Status noted`, `Owner told`: the script's own notes of what it has
+- `Acknowledged on`, `Status noted`, `Assignee told`: the script's own notes of what it has
   done to the request
 
 ### Updates
@@ -237,7 +237,7 @@ same fan model" countable.
 (Maintenance / Inspection / Test), `Every` (months), `Season`, `Done by`
 (Volunteers / Vendor, with the Organization), `Required by` (Warranty /
 Code / Manufacturer / Good practice), `Procedure` (link to a Guide),
-`Owner` (link to People), `First due`.
+`Assignee` (link to People), `First due`.
 
 **Maintenance work** is each occurrence: `Plan` (link), `Due`, `Status` (Due
 / Scheduled / Done / Skipped), `Scheduled for`, `Done on`, `Done by`,
@@ -297,10 +297,10 @@ requests it settled, which shows what's worth writing next).
 **The circle**
 
 - **Triage**: new requests, emergencies first, then oldest: write the
-  Title, set System, Component, Responsibility, Warranty, and Owner; mark
+  Title, set System, Component, Responsibility, Warranty, and Assignee; mark
   duplicates. A named coordinator does this weekly, and the same day for
   anything urgent. As a view, and as an interface.
-- **Board**: kanban of open requests by Status. **By owner**.
+- **Board**: kanban of open requests by Status. **By assignee**.
 - **Waiting on builder**: claims by age, with promised dates.
 - **Patterns**: all requests grouped by System and Component.
 - **Contacts**: Organizations by trade, with after-hours numbers.
@@ -312,7 +312,7 @@ requests it settled, which shows what's worth writing next).
   "Interfaces"). Seven pages: Triage, Requests, Claims, and Maintenance work,
   to work on; Contacts, to keep; Warranties and Patterns, to read.
 - The **weekly digest** email to the circle's list: new requests; ones to
-  triage, with no owner, with no visit time, waiting to be confirmed, or
+  triage, with no assignee, with no visit time, waiting to be confirmed, or
   gone quiet; warranty deadlines with no claim made; claims the builder
   is sitting on; and repeats across units.
 
@@ -339,7 +339,7 @@ calls):
   to the warranty's own.
 - **Status changes**: add the Updates row, set `Member-visible status` and
   `Closed on`, email the reporter about a visit, finished work, or closing.
-- **A new owner**: email them about the request.
+- **A new assignee**: email them about the request.
 - **Updates marked "Tell the reporter"**: email them.
 
 Daily (weekly on the Free plan):

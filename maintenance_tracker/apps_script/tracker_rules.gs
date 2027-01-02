@@ -100,6 +100,66 @@ function addMonths(isoDate, months) {
   return `${Math.floor(month / 12)}-${two(month % 12 + 1)}-${two(Math.min(+isoDate.slice(8, 10), lastDay))}`;
 }
 
+/**
+ * Whether a request's Assignee isn't the one noted in "Assignee told" (their
+ * People record's ID), so that they're to be told, or, if it has no assignee
+ * now, the note is to be cleared.
+ */
+function assigneeChanged(request) {
+  return assigneeId(request) !== (request.fields['Assignee told'] || '');
+}
+
+/**
+ * The email telling someone they're now the assignee of these requests (one
+ * or more); null if they have no email address. `assignee` is their People
+ * record.
+ */
+function assigneeEmail(assignee, requests, ctx) {
+  if (!assignee.fields['Email']) return null;
+  const many = requests.length > 1;
+  const eachHasLink = RECORD_ID.test(ctx.requestsUrl || '');
+  const title = r => requestNumber(r) + (r.fields['Title'] ? `: ${r.fields['Title']}` : '');
+  const lines = [
+    `Hi ${firstName(assignee.fields['Full name'] || assignee.fields['Name'])},`,
+    '',
+    many ? `${requests.length} requests are now assigned to you, to see through to the end.`
+         : 'This request is now assigned to you, to see through to the end.',
+  ];
+  requests.forEach(r => {
+    lines.push('', title(r));
+    requestDetails(r, ctx).forEach(line => lines.push(line ? '    ' + line : ''));
+    if (r.fields['Visit']) lines.push(`    Visit: ${formatVisit(r.fields['Visit'], ctx.timeZone)}`);
+    if (many && eachHasLink) lines.push(`    Open it: ${requestLink(ctx.requestsUrl, r)}`);
+  });
+  if (ctx.requestsUrl && !(many && eachHasLink)) lines.push('', `To work on ${many ? 'them' : 'it'}: ${requestLink(ctx.requestsUrl, requests[0])}`);
+  lines.push('', `If ${many ? "any of these shouldn't be yours" : "it shouldn't be yours"}, reply to this email, which goes to the circle.`);
+  return {
+    to: assignee.fields['Email'],
+    subject: many ? `${requests.length} requests are assigned to you: ${requests.map(requestNumber).join(', ')}`
+                  : `Request ${requestNumber(requests[0])} is assigned to you${requests[0].fields['Title'] ? `: ${requests[0].fields['Title']}` : ''}`,
+    body: lines.join('\n'),
+  };
+}
+
+/** The ID of the People record a request's Assignee is, or ''. */
+function assigneeId(request) {
+  return (request.fields['Assignee'] || [])[0] || '';
+}
+
+/**
+ * Who to tell of which requests they've been given: [{ assignee, requests }],
+ * each assignee once, `assignee` their People record. Leaves out requests that
+ * are over (Closed, Duplicate, or Declined), and a coordinator's, who
+ * gave them to themselves.
+ */
+function assigneesToTell(requests, people) {
+  const skip = coordinators(people).map(p => p.id);
+  const open = requests.filter(r => assigneeChanged(r) && OPEN_STATUSES.indexOf(r.fields['Status'] || 'New') >= 0);
+  return people.filter(p => skip.indexOf(p.id) < 0)
+    .map(p => ({ assignee: p, requests: open.filter(r => assigneeId(r) === p.id) }))
+    .filter(group => group.requests.length);
+}
+
 /** The size of every attachment in the base, in bytes, counting one linked from two records once. */
 function attachmentBytes(data) {
   const sizes = {};
@@ -154,7 +214,7 @@ function daysFromToday(isoDate, now, timeZone) {
  * Its sections, each left out when empty:
  *  - New this week: requests submitted in the last 7 days.
  *  - To triage: requests still New.
- *  - No owner: open, triaged requests with nobody assigned.
+ *  - No assignee: open, triaged requests with nobody assigned.
  *  - Scheduled without a time, and visits that have passed (by
  *    VISIT_PASSED_DAYS) with the request still Scheduled.
  *  - Waiting to be confirmed: "Done, to confirm" for CONFIRM_DAYS.
@@ -186,9 +246,9 @@ function digest(data, now, ctx) {
   const line = (r, note) => {
     const place = (r.fields['Location'] || []).map(id => names[id]).filter(Boolean).join(', ');
     const what = r.fields['Title'] || String(r.fields['Description'] || '').trim().replace(/\s+/g, ' ').slice(0, 60);
-    const owner = people[(r.fields['Owner'] || [])[0]];
+    const assignee = people[(r.fields['Assignee'] || [])[0]];
     return `  ${requestNumber(r)}${place ? ' ' + place : ''}${what ? ': ' + what : ''}` +
-           `${owner ? ' (' + owner + ')' : ''}${note ? ' - ' + note : ''}`;
+           `${assignee ? ' (' + assignee + ')' : ''}${note ? ' - ' + note : ''}`;
   };
   const ago = n => (n === 0 ? 'today' : n === 1 ? '1 day' : `${n} days`);
   const byAge = (a, b) => submitted(a) - submitted(b);
@@ -201,7 +261,7 @@ function digest(data, now, ctx) {
 
   const visit = r => (r.fields['Visit'] ? new Date(r.fields['Visit']).getTime() : null);
   const triage = open.filter(r => status(r) === 'New');
-  const unowned = open.filter(r => status(r) !== 'New' && !(r.fields['Owner'] || []).length);
+  const unassigned = open.filter(r => status(r) !== 'New' && !(r.fields['Assignee'] || []).length);
   const noTime = open.filter(r => status(r) === 'Scheduled' && !visit(r));
   const passed = open.filter(r => status(r) === 'Scheduled' && visit(r) && days(visit(r)) >= VISIT_PASSED_DAYS);
   const confirm = open.filter(r => status(r) === 'Done, to confirm' && idle(r) >= CONFIRM_DAYS);
@@ -232,7 +292,7 @@ function digest(data, now, ctx) {
   const sections = [
     ['New this week', fresh.map(r => line(r, status(r) === 'New' ? '' : status(r)))],
     ['To triage', triage.map(r => line(r, days(submitted(r)) ? `waiting ${ago(days(submitted(r)))}` : 'arrived today'))],
-    ['No owner', unowned.map(r => line(r, status(r)))],
+    ['No assignee', unassigned.map(r => line(r, status(r)))],
     ['Scheduled, but with no visit time', noTime.map(r => line(r))],
     ['Visit has passed: mark it done, or give it a new time',
      passed.map(r => line(r, `visit was ${formatVisit(r.fields['Visit'], ctx.timeZone)}`))],
@@ -283,7 +343,7 @@ function digestDue(now, lastSentIso, timeZone) {
  *    MAINTENANCE_AHEAD_DAYS. One scheduled later than it was due is here,
  *    not in overdue: it's in hand.
  * Each line names the plan's Task, who does it (the plan's Vendor, if it
- * has one, and its Owner), and the date. Work with neither a Due date
+ * has one, and its Assignee), and the date. Work with neither a Due date
  * nor a time isn't listed.
  */
 function digestMaintenance(data, now, timeZone) {
@@ -294,7 +354,7 @@ function digestMaintenance(data, now, timeZone) {
   const lists = { overdue: [], passed: [], coming: [] };
   const add = (list, when, w, note) => {
     const plan = plans[(w.fields['Plan'] || [])[0]] || {};
-    const who = [vendors[(plan['Vendor'] || [])[0]], people[(plan['Owner'] || [])[0]]].filter(Boolean).join(', ');
+    const who = [vendors[(plan['Vendor'] || [])[0]], people[(plan['Assignee'] || [])[0]]].filter(Boolean).join(', ');
     lists[list].push([when, `  ${plan['Task'] || `Maintenance work ${w.fields['Number'] || ''}`.trim()}` +
                             `${who ? ' (' + who + ')' : ''} - ${note}`]);
   };
@@ -534,66 +594,6 @@ function newRequestFields(request, people) {
     fields['Location'] = [person.fields['Location'][0]];
   }
   return fields;
-}
-
-/**
- * Whether a request's Owner isn't the one noted in "Owner told" (their
- * People record's ID), so that they're to be told, or, if it has no owner
- * now, the note is to be cleared.
- */
-function ownerChanged(request) {
-  return ownerId(request) !== (request.fields['Owner told'] || '');
-}
-
-/**
- * The email telling someone they're now the owner of these requests (one
- * or more); null if they have no email address. `owner` is their People
- * record.
- */
-function ownerEmail(owner, requests, ctx) {
-  if (!owner.fields['Email']) return null;
-  const many = requests.length > 1;
-  const eachHasLink = RECORD_ID.test(ctx.requestsUrl || '');
-  const title = r => requestNumber(r) + (r.fields['Title'] ? `: ${r.fields['Title']}` : '');
-  const lines = [
-    `Hi ${firstName(owner.fields['Full name'] || owner.fields['Name'])},`,
-    '',
-    many ? `You're now the owner of ${requests.length} requests: the one who'll see them through.`
-         : "You're now the owner of this request: the one who'll see it through.",
-  ];
-  requests.forEach(r => {
-    lines.push('', title(r));
-    requestDetails(r, ctx).forEach(line => lines.push(line ? '    ' + line : ''));
-    if (r.fields['Visit']) lines.push(`    Visit: ${formatVisit(r.fields['Visit'], ctx.timeZone)}`);
-    if (many && eachHasLink) lines.push(`    Open it: ${requestLink(ctx.requestsUrl, r)}`);
-  });
-  if (ctx.requestsUrl && !(many && eachHasLink)) lines.push('', `To work on ${many ? 'them' : 'it'}: ${requestLink(ctx.requestsUrl, requests[0])}`);
-  lines.push('', `If ${many ? "any of these shouldn't be yours" : "it shouldn't be yours"}, reply to this email, which goes to the circle.`);
-  return {
-    to: owner.fields['Email'],
-    subject: many ? `You have ${requests.length} new requests: ${requests.map(requestNumber).join(', ')}`
-                  : `Request ${requestNumber(requests[0])} is yours${requests[0].fields['Title'] ? `: ${requests[0].fields['Title']}` : ''}`,
-    body: lines.join('\n'),
-  };
-}
-
-/** The ID of the People record a request's Owner is, or ''. */
-function ownerId(request) {
-  return (request.fields['Owner'] || [])[0] || '';
-}
-
-/**
- * Who to tell of which requests they've been given: [{ owner, requests }],
- * each owner once, `owner` their People record. Leaves out requests that
- * are over (Closed, Duplicate, or Declined), and a coordinator's, who
- * gave them to themselves.
- */
-function ownersToTell(requests, people) {
-  const skip = coordinators(people).map(p => p.id);
-  const open = requests.filter(r => ownerChanged(r) && OPEN_STATUSES.indexOf(r.fields['Status'] || 'New') >= 0);
-  return people.filter(p => skip.indexOf(p.id) < 0)
-    .map(p => ({ owner: p, requests: open.filter(r => ownerId(r) === p.id) }))
-    .filter(group => group.requests.length);
 }
 
 /** An interface page's address, from that of a request on it: without the parameter naming the request. */

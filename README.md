@@ -1218,7 +1218,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     an email to the reporter saying it arrived, and, if it's an emergency
     or urgent, an email to the circle's list, or otherwise to the
     coordinator. A request given a visit
-    time is set to Scheduled. Someone made a request's owner is emailed
+    time is set to Scheduled. Someone made a request's assignee is emailed
     about it. A request whose status
     changed gets a row in Updates, its wording on the status page, and an
     email to the reporter about a visit, about work that's done, or that
@@ -1230,7 +1230,7 @@ All are deployed to Google with [`clasp`](https://github.com/google/clasp)
     the circle when the base nears the records or storage its Airtable
     plan allows. On Airtable's Free plan, which rations calls to its API,
     it runs every 2 hours and weekly instead. On Sundays it emails the
-    circle a digest: what came in, what's waiting for triage, an owner, a
+    circle a digest: what came in, what's waiting for triage, an assignee, a
     visit time, or confirmation, what's gone quiet, warranty deadlines
     with no claim made, claims the builder is sitting on, what's
     repeating across units, and maintenance work that's overdue or coming

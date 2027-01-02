@@ -172,7 +172,7 @@ def test_apply_types_fields_and_names_inverses():
         for f in t["fields"]:
             assert tables[t["name"]][f["name"]]["type"] == FIELD_TYPES[f["type"]][0]
     # A link's other side has the schema's name and points back.
-    assert tables["People"]["Requests owned"]["options"]["linkedTableId"] == ids["Requests"]
+    assert tables["People"]["Requests assigned"]["options"]["linkedTableId"] == ids["Requests"]
     assert tables["Requests"]["Duplicates"]["options"]["linkedTableId"] == ids["Requests"]
     assert tables["Requests"]["ID"]["options"]["formula"].startswith('"R-"')
     # Until triage writes a title, a request shows by its location.
@@ -249,7 +249,7 @@ def test_claim_deadline_and_draft_are_worked_out_in_the_base():
 
 
 def test_single_links_are_asked_for_by_hand():
-    schema = _schema(_table("A", {"name": "Owner", "type": "link", "table": "B", "inverse": "As", "single": True},
+    schema = _schema(_table("A", {"name": "Assignee", "type": "link", "table": "B", "inverse": "As", "single": True},
                             {"name": "Helpers", "type": "link", "table": "B", "inverse": "Helped"}),
                      _table("B"))
     # The API refuses prefersSingleRecordLink when making a field, so it's
@@ -262,16 +262,16 @@ def test_single_links_are_asked_for_by_hand():
     client = Fussy()
     maintenance_base.apply(client, "app", schema, out=lambda line: None)
     assert plan(schema, client.tables("app")).by_hand == [
-        'A.Owner: turn off "Allow linking to multiple records" in the field\'s settings.']
+        'A.Assignee: turn off "Allow linking to multiple records" in the field\'s settings.']
     # Once it's turned off, the base is in step.
-    owner = next(f for f in client.tables("app")[0]["fields"] if f["name"] == "Owner")
-    owner["options"]["prefersSingleRecordLink"] = True
+    assignee = next(f for f in client.tables("app")[0]["fields"] if f["name"] == "Assignee")
+    assignee["options"]["prefersSingleRecordLink"] = True
     assert plan(schema, client.tables("app")).in_step
 
 
-def test_request_holds_one_owner_one_warranty_and_one_location():
+def test_request_holds_one_assignee_one_warranty_and_one_location():
     requests = {f["name"]: f for t in load_schema()["tables"] if t["name"] == "Requests" for f in t["fields"]}
-    for name in ("Owner", "Warranty", "Location", "Reporter", "Duplicate of"):
+    for name in ("Assignee", "Warranty", "Location", "Reporter", "Duplicate of"):
         assert requests[name].get("single"), name
 
 

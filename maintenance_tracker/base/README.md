@@ -185,7 +185,7 @@ any request selected**, so that it ends with `=` and the request's ID
 place, so each alert opens its own request; the digest's link leaves it
 out, and opens the page. An address with no request in it works too, and
 every email then opens the page. The "Requests page" row, for the email
-telling someone they're a request's owner, is the same for the interface's
+telling someone they're a request's assignee, is the same for the interface's
 Requests page. It doesn't matter which request it was copied from, or
 whether that one is later closed or deleted. The start-here page links to
 both pages too, with the request taken out. If a page is ever made again
@@ -209,17 +209,17 @@ set its default to New. (Triage also shows requests whose Status is empty,
 so that none can be missed if the default is ever lost.)
 
 **Links that hold one record.** Airtable lets a link field hold several
-records unless told otherwise. A request has one owner, one location, and
+records unless told otherwise. A request has one assignee, one location, and
 one warranty (its deadline is worked out from it), and so on: `schema.json`
 marks those links `single`. Airtable's API can't make a link single, so
 `apply` makes them allowing several, and `diff` lists each one under "By
 hand": open the field's settings and turn off "Allow linking to multiple
 records".
 
-**Who can be a request's owner.** A request's owner is a circle member, but
-Owner links to People, which has every adult. In Requests, edit the Owner
+**Who can be a request's assignee.** A request's assignee is a circle member, but
+Assignee links to People, which has every adult. In Requests, edit the Assignee
 field, turn on "Filter record selection by a condition", and set the
-condition to Circle member is ticked. This applies everywhere Owner is
+condition to Circle member is ticked. This applies everywhere Assignee is
 picked, which is fine, as it's on neither form. Someone new to the circle
 can't be picked until their Circle member box is ticked.
 
@@ -227,15 +227,15 @@ Airtable offers this only on the Team plan, and in a new workspace's
 two-week trial of it. Its help pages say a filter keeps working after a
 workspace moves to Free, but can't be changed there, so don't rename or
 replace the Circle member field. On Free without it, as in the test base,
-Owner lists everyone, and the coordinator has to pick a circle member.
+Assignee lists everyone, and the coordinator has to pick a circle member.
 `diff` doesn't check this setting.
 
-When a trial ends, check that Owner can still be set, and open both forms
+When a trial ends, check that Assignee can still be set, and open both forms
 in a private window to check that each list still works. Don't set field
 permissions during a trial: see "What a form's link shows" for the trouble
 one may have caused.
 
-**The script's own fields.** Acknowledged on, Status noted, and Owner told in
+**The script's own fields.** Acknowledged on, Status noted, and Assignee told in
 Requests, and Told reporter on in Updates, are the script's notes of what it has
 done. Hide them from the views people work in, and don't edit them.
 
@@ -248,9 +248,9 @@ looks for them by name.
 
 | View | Type | Set up as |
 |---|---|---|
-| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Owner, Status. In the grid itself, hide all but ID, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
-| Board | Kanban | Stacked by Status. Filter: Status isn't Closed, Duplicate, or Declined. Cards show Location, Owner, Urgency |
-| By owner | Grid | Grouped by Owner. Filter as Board |
+| Triage | Grid | Filter: Status is New, or Status is empty. Sort: Urgency (first option to last, so emergencies lead), then Submitted, oldest first. Fields in the order triage reads them, which the expanded record follows: Description, Photos, Urgency, Type, In my unit, Location, Room, Reporter, Reporter name, Reporter email, Reporter phone, May enter if I'm out, Access notes, then Title, System, Component, Responsibility, Warranty, Assignee, Status. In the grid itself, hide all but ID, Urgency, Location, Submitted, and, as the screen has room, Description, Photos, Type, System |
+| Board | Kanban | Stacked by Status. Filter: Status isn't Closed, Duplicate, or Declined. Cards show Location, Assignee, Urgency |
+| By assignee | Grid | Grouped by Assignee. Filter as Board |
 | Patterns | Grid | Grouped by System, then Component. Show Location, Room, Submitted, Status. Sort by Location |
 | Status page | Grid | Show only ID (the request's number and title; Airtable won't hide a primary field, so narrow the column until little more than the number shows), Title (written at triage; a column of its own so that people can sort by it), Location, System, Member-visible status, Submitted, Closed on. Filter: Status isn't Duplicate or Declined, and Closed on is empty or within the past month. Then **Share and sync** to make its link. No other field may be shown: it's public to anyone with the link |
 
@@ -426,18 +426,18 @@ left, the selected request on the right.
 | Responsibility | yes | |
 | Warranty | yes | Once Warranties has rows |
 | Duplicate of | yes | With Status set to Duplicate |
-| Owner | yes | Circle members only, where the field is filtered (see "Fields to change by hand") |
+| Assignee | yes | Circle members only, where the field is filtered (see "Fields to change by hand") |
 | Status | yes | Last: changing it takes the request out of the queue |
 
   Leave out ID, Number, Member-visible status, Acknowledged
-  on, Status noted, Owner told, and the links other tables make (Updates, Claims, and
+  on, Status noted, Assignee told, and the links other tables make (Updates, Claims, and
   so on).
 
-**Requests**, for whoever owns a request. A record review layout over
-every request that isn't Closed, Duplicate, or Declined, grouped by Owner,
+**Requests**, for whoever a request is assigned to. A record review layout over
+every request that isn't Closed, Duplicate, or Declined, grouped by Assignee,
 with a filter for Status.
 
-- Editable: Status, Visit, Vendor, Resolution, Owner, Title, System,
+- Editable: Status, Visit, Vendor, Resolution, Assignee, Title, System,
   Component, Responsibility, Warranty. Claim deadline is shown, read-only.
   To schedule a visit, fill in Visit: the tracker's script then sets
   Status to Scheduled and tells the reporter.
@@ -526,7 +526,7 @@ The occurrence, in this order:
 
 | Field | Editable | Why |
 |---|---|---|
-| Plan | no | Opens the plan's details (see the linked fields, below): Task, Asset, Kind, Every (months), Done by, Vendor, Owner, Required by, and Procedure, which say what the task is, who does it, and how |
+| Plan | no | Opens the plan's details (see the linked fields, below): Task, Asset, Kind, Every (months), Done by, Vendor, Assignee, Required by, and Procedure, which say what the task is, who does it, and how |
 | Due | yes | To move work that has to wait. The next occurrence is counted from this date |
 | Scheduled for | yes | The time booked with the vendor or the volunteers |
 | Status | yes | Scheduled once it has a time; Done or Skipped when it's over. Unlike a request, it isn't set by filling in the time |
@@ -550,7 +550,7 @@ Assets, Maintenance plans, and Guides get theirs when those tables come
 into use.
 
 For a linked field on an interface (Location, Component, Warranty,
-Warrantor, Duplicate of, Owner, Found, and the like), "editable" means turning on
+Warrantor, Duplicate of, Assignee, Found, and the like), "editable" means turning on
 **Link / unlink records** in its user actions, and leaving **Add records
 through a form** off, so that nobody adds a location, person, warranty,
 organization, or request from another row's page. (An organization is added
@@ -578,7 +578,7 @@ A linked field has three more settings:
 | Component | on | The asset: its model, where it is, its manual |
 | Vendor, Warrantor | on | Who to call |
 | Location | off | Nothing more to read |
-| Reporter, Owner, Accepted by, Our contact | off | A person's row holds their contact details and their own form links. What's needed of a reporter is on the request |
+| Reporter, Assignee, Accepted by, Our contact | off | A person's row holds their contact details and their own form links. What's needed of a reporter is on the request |
 
   The details a link opens are set up with it: make every field there
   read-only, and leave off the links that table has to others, so that
@@ -650,14 +650,14 @@ next), read what the member said, then fill in:
 - For a warranty item, its **Warranty**: the tracker's script then fills
   in Responsibility from it, if that's empty or Unknown. Otherwise,
   **Responsibility** (HOA, Unit owner, or Unknown).
-- **Owner**: the one circle member who'll see it through. The script emails
+- **Assignee**: the one circle member who'll see it through. The script emails
   them about it.
 - **Status**, last: Triaged, or Duplicate (with Duplicate of) or Declined.
   Changing it takes the request out of Triage.
 
 ### Working a request
 
-From the Board or By owner views, or the Requests interface. To schedule a
+From the Board or By assignee views, or the Requests interface. To schedule a
 visit, fill in **Visit**: the script sets Status to Scheduled and emails
 the reporter the time. When the work's done, set Status to "Done, to
 confirm" (the script asks the reporter whether it's fixed), and then
@@ -732,7 +732,7 @@ each base.
 ### The weekly digest
 
 On Sundays the script emails the circle's list what came in, what's
-waiting for triage, an owner, a visit time, or confirmation, what's gone
+waiting for triage, an assignee, a visit time, or confirmation, what's gone
 quiet, the warranty deadlines and claims above, what's repeating across
 units, and the maintenance work that's overdue or coming up (see
 `../apps_script/README.md`).

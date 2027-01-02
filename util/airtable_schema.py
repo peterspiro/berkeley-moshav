@@ -9,7 +9,7 @@ Each field has a `type`, one of FIELD_TYPES' keys. A `select` or
 `choice_lists` as "@name". A `link` field names the `table` it links to and
 the name of its `inverse`, the field Airtable makes in that table to show
 the link from the other side; a link is declared once, on either side. One
-marked `single` holds at most one record (a request's one owner), where
+marked `single` holds at most one record (a request's one assignee), where
 Airtable would otherwise allow several; the API can't make a link
 single, so that's done by hand. A `formula` field gives its `formula`, with field names in braces. A `lookup`,
 `rollup`, or `count` field names the `link` field of its own table that it

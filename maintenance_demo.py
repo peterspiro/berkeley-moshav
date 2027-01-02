@@ -15,7 +15,7 @@ Locations and People are used as they are:
 - The circle members are the people whose Circle member box is ticked in
   People (tick at least one, by hand, first). The coordinator, whose
   Coordinator box is ticked, comes first; the others follow by Name. Every
-  owned request is owned by one of them, in turn, and they write the
+  assigned request is assigned to one of them, in turn, and they write the
   updates, are the organizations' contacts, and own the maintenance plans.
 - Each request's reporter is someone living in the unit the demo names,
   who isn't a circle member where there's a choice. A unit with nobody in
@@ -28,7 +28,7 @@ past weeks), except the warranties' start date, WARRANTY_START. Airtable
 can't backdate a request's Submitted: every request shows today's date.
 
 Every request and update is written with the maintenance_tracker Apps
-Script's own markers already set (Acknowledged on, Status noted, Owner told,
+Script's own markers already set (Acknowledged on, Status noted, Assignee told,
 Member-visible status, Told reporter on, and By or By name), so that the
 script, which watches the test base, sees nothing to do and sends no email.
 
@@ -91,14 +91,14 @@ def format_visit(iso: str) -> str:
 
 def request_markers(fields: dict, now: str) -> dict:
     """The Apps Script's markers for a request it has already dealt with:
-    see processNewRequest, statusKey, ownerChanged, and memberStatus."""
+    see processNewRequest, statusKey, assigneeChanged, and memberStatus."""
     status = fields.get("Status") or "New"
     visit = fields.get("Visit")
     text = MEMBER_STATUS.get(status)
     if text and status == "Scheduled" and visit:
         text = f"{text} for {format_visit(visit)}"
     return {"Acknowledged on": now, "Status noted": status + (f"|{visit}" if visit else ""),
-            "Member-visible status": text, "Owner told": (fields.get("Owner") or [None])[0]}
+            "Member-visible status": text, "Assignee told": (fields.get("Assignee") or [None])[0]}
 
 
 def circle_members(people: list[dict]) -> list[dict]:
@@ -110,8 +110,8 @@ def circle_members(people: list[dict]) -> list[dict]:
 def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[str, list[tuple[str, dict]]]:
     """Every demo row, as {table: [(key, fields)]}. Links to People and
     Locations are record IDs; links to other demo rows are Refs."""
-    owners = circle_members(people)
-    if not owners:
+    members = circle_members(people)
+    if not members:
         raise ValueError("No one in People is ticked as a circle member.")
     now = utc(datetime.now(tz=UTC))
     loc_ids = {r["fields"].get("Name"): r["id"] for r in locations}
@@ -125,11 +125,11 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
     def loc(name: str) -> list[str]:
         return [loc_ids[name]]
 
-    def owner(n: int) -> list[str]:
-        return [owners[n % len(owners)]["id"]]
+    def member(n: int) -> list[str]:
+        return [members[n % len(members)]["id"]]
 
-    def owner_name(n: int) -> str:
-        return owners[n % len(owners)]["fields"].get("Name", "")
+    def member_name(n: int) -> str:
+        return members[n % len(members)]["fields"].get("Name", "")
 
     def reporter(unit: str) -> dict:
         here = [p for p in people if loc_ids.get(unit) in (p["fields"].get("Location") or [])
@@ -156,7 +156,7 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
                                 "Interior doors & hardware", "Cabinets & counters", "Floors", "Walls & paint",
                                 "Roof & envelope"],
                      "Contact name": "Marcus Lee", "Phone": "(510) 555-0100", "Email": builder_email,
-                     "Licence": "CSLB #900001", "Our contact": owner(2),
+                     "Licence": "CSLB #900001", "Our contact": member(2),
                      "Notes": f"{demo} The building's general contractor. Marcus is the warranty contact they "
                               "named in writing; claims go to him by email, copied to the project manager."}),
         ("plumber", {"Company": "Grizzly Peak Plumbing", "Role": "Subcontractor", "Trades": ["Plumbing"],
@@ -171,7 +171,7 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
                          "Notes": f"{demo} Installed the lighting, the panels, and the units' bath fans."}),
         ("elevator", {"Company": "Ascend Elevator Co.", "Role": "Manufacturer", "Trades": ["Elevator"],
                       "Contact name": "Carla Nguyen", "Phone": "(800) 555-0130", "After-hours phone": "(800) 555-0131",
-                      "Email": "service@ascend-elevator.example", "Our contact": owner(0),
+                      "Email": "service@ascend-elevator.example", "Our contact": member(0),
                       "Under contract until": day(227),
                       "Notes": f"{demo} Made and services the elevator. Monthly maintenance visit under contract; "
                                "call the after-hours line if anyone is trapped."}),
@@ -186,23 +186,23 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
         ("mechanical", {"Company": "Bayside Mechanical", "Role": "Service vendor",
                         "Trades": ["HVAC & ventilation", "Plumbing"], "Contact name": "Tom Reyes",
                         "Phone": "(510) 555-0160", "After-hours phone": "(510) 555-0161",
-                        "Email": "dispatch@baysidemech.example", "Our contact": owner(1),
+                        "Email": "dispatch@baysidemech.example", "Our contact": member(1),
                         "Under contract until": day(136),
                         "Notes": f"{demo} Services the central water heaters. Came out the same day for the "
                                  "no-hot-water call."}),
         ("fire", {"Company": "Firewatch Alarm & Sprinkler", "Role": "Service vendor", "Trades": ["Fire & life safety"],
                   "Contact name": "Priya Nair", "Phone": "(510) 555-0170", "After-hours phone": "(510) 555-0171",
-                  "Email": "service@firewatch.example", "Our contact": owner(2), "Under contract until": day(77),
+                  "Email": "service@firewatch.example", "Our contact": member(2), "Under contract until": day(77),
                   "Notes": f"{demo} Monitoring, and the annual fire alarm and sprinkler inspection."}),
         ("landscape", {"Company": "Greenline Landscape", "Role": "Service vendor", "Trades": ["Site & landscape"],
                        "Contact name": "Luis Romero", "Phone": "(510) 555-0180", "Email": "luis@greenline.example",
-                       "Our contact": owner(0), "Notes": f"{demo} Courtyard plantings and irrigation, quarterly."}),
+                       "Our contact": member(0), "Notes": f"{demo} Courtyard plantings and irrigation, quarterly."}),
         ("access", {"Company": "Keystone Access Systems", "Role": "Service vendor", "Trades": ["Access & intercom"],
                     "Contact name": "Dev Patel", "Phone": "(510) 555-0190", "Email": "support@keystone-access.example",
                     "Notes": f"{demo} Intercom, fobs, and the garage gate."}),
         ("attorney", {"Company": "Hartley & Moss LLP", "Role": "Consultant", "Trades": ["Other"],
                       "Contact name": "A. Hartley", "Phone": "(510) 555-0195", "Email": "ahartley@hartleymoss.example",
-                      "Our contact": owner(2),
+                      "Our contact": member(2),
                       "Notes": f"{demo} Construction-defect attorney: reviewing the claim letter, and what counts "
                                "as notice."}),
     ]
@@ -322,33 +322,33 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
     plans = [
         ("elevator", {"Task": "Elevator maintenance visit", "Asset": asset("elevator"), "Kind": "Maintenance",
                       "Every (months)": 1, "Done by": "Vendor", "Vendor": org("elevator"), "Required by": "Code",
-                      "Owner": owner(0), "First due": day(-278)}),
+                      "Assignee": member(0), "First due": day(-278)}),
         ("fire", {"Task": "Fire alarm and sprinkler inspection", "Asset": asset("panel"), "Kind": "Inspection",
                   "Every (months)": 12, "Done by": "Vendor", "Vendor": org("fire"), "Required by": "Code",
-                  "Owner": owner(2), "First due": day(66)}),
+                  "Assignee": member(2), "First due": day(66)}),
         ("alarm-test", {"Task": "Monthly fire alarm test", "Asset": asset("panel"), "Kind": "Test",
                         "Every (months)": 1, "Done by": "Volunteers", "Required by": "Good practice",
-                        "Procedure": guide("alarm-test"), "Owner": owner(2), "First due": day(-259)}),
+                        "Procedure": guide("alarm-test"), "Assignee": member(2), "First due": day(-259)}),
         ("drains", {"Task": "Clear roof and terrace drains", "Asset": asset("roof"), "Kind": "Maintenance",
                     "Every (months)": 6, "Season": ["Spring", "Fall"], "Done by": "Volunteers",
-                    "Required by": "Warranty", "Procedure": guide("drains"), "Owner": owner(0),
+                    "Required by": "Warranty", "Procedure": guide("drains"), "Assignee": member(0),
                     "First due": day(-214)}),
         ("fans", {"Task": "Clean bath fan grilles (all units)", "Asset": asset("fan"), "Kind": "Maintenance",
                   "Every (months)": 6, "Done by": "Volunteers", "Required by": "Manufacturer",
-                  "Procedure": guide("fans"), "Owner": owner(0), "First due": day(-123)}),
+                  "Procedure": guide("fans"), "Assignee": member(0), "First due": day(-123)}),
         ("heaters", {"Task": "Flush central water heaters", "Asset": asset("heaters"), "Kind": "Maintenance",
                      "Every (months)": 12, "Done by": "Vendor", "Vendor": org("mechanical"),
-                     "Required by": "Manufacturer", "Owner": owner(1), "First due": day(56)}),
+                     "Required by": "Manufacturer", "Assignee": member(1), "First due": day(56)}),
         ("irrigation", {"Task": "Irrigation check and winterize", "Asset": asset("irrigation"), "Kind": "Maintenance",
                         "Every (months)": 3, "Done by": "Vendor", "Vendor": org("landscape"),
-                        "Required by": "Good practice", "Owner": owner(0), "First due": day(-259)}),
+                        "Required by": "Good practice", "Assignee": member(0), "First due": day(-259)}),
         ("walk-through", {"Task": "Walk-through before the one-year warranty ends", "Kind": "Inspection",
-                          "Done by": "Volunteers", "Required by": "Warranty", "Owner": owner(2),
+                          "Done by": "Volunteers", "Required by": "Warranty", "Assignee": member(2),
                           "First due": walk_through.isoformat()}),
     ]
 
     # --- Requests --------------------------------------------------------
-    # The owners: 0 is the coordinator, 1 and 2 the next circle members.
+    # The members: 0 is the coordinator, 1 and 2 the next circle members.
     # The bath fans (four units) and the stack 4 sink drains are the
     # repeats the weekly digest looks for.
     def request(unit: str, **fields) -> dict:
@@ -361,17 +361,17 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
                            Description="The bathroom fan has started making a loud rattling noise when it runs, "
                                        "worse in the morning. It still pulls air.",
                            Type="Repair or defect", System="HVAC & ventilation", Component=asset("fan"),
-                           Urgency="Routine", Status="Triaged", Owner=owner(0), Responsibility="Builder warranty",
+                           Urgency="Routine", Status="Triaged", Assignee=member(0), Responsibility="Builder warranty",
                            Warranty=war("two-year"), In_my_unit=True, **{"May enter if I'm out": True})),
         ("fan302", request("Unit 302", Title="Bath fan rattles", Location=loc("Unit 302"), Room="Bath",
                            Description="Our bathroom fan rattles and buzzes. Sounds like something loose.",
                            Type="Repair or defect", System="HVAC & ventilation", Component=asset("fan"),
-                           Urgency="Routine", Status="Triaged", Owner=owner(0), Responsibility="Builder warranty",
+                           Urgency="Routine", Status="Triaged", Assignee=member(0), Responsibility="Builder warranty",
                            Warranty=war("two-year"), In_my_unit=True)),
         ("fan108", request("Unit 108", Title="Bath fan noisy, weak airflow", Location=loc("Unit 108"), Room="Bath",
                            Description="Fan is noisy and the mirror stays fogged long after a shower.",
                            Type="Repair or defect", System="HVAC & ventilation", Component=asset("fan"),
-                           Urgency="Routine", Status="Waiting on volunteer", Owner=owner(0),
+                           Urgency="Routine", Status="Waiting on volunteer", Assignee=member(0),
                            Responsibility="Builder warranty", Warranty=war("two-year"), In_my_unit=True,
                            Access_notes="Weekday afternoons are best. Cat: keep the door closed.")),
         ("fan404", request("Unit 404", Location=loc("Unit 404"), Room="Bath",
@@ -382,7 +382,7 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
                             Room="Kitchen", Description="Water collects under the kitchen sink after running the "
                                                         "dishwasher. The cabinet floor is getting soft.",
                             Type="Repair or defect", System="Plumbing", Component=asset("sink"),
-                            Urgency="Urgent (days)", Status="Waiting on builder", Owner=owner(1),
+                            Urgency="Urgent (days)", Status="Waiting on builder", Assignee=member(1),
                             Responsibility="Builder warranty", Warranty=war("two-year"), In_my_unit=True,
                             **{"May enter if I'm out": True})),
         ("leak304", request("Unit 304", Title="Ceiling stain under the kitchen sink of the unit above",
@@ -390,54 +390,54 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
                             Description="A brown stain on the kitchen ceiling, growing. It's right below the sink "
                                         "in 404.",
                             Type="Repair or defect", System="Plumbing", Urgency="Urgent (days)",
-                            Status="Waiting on builder", Owner=owner(1), Responsibility="Builder warranty",
+                            Status="Waiting on builder", Assignee=member(1), Responsibility="Builder warranty",
                             Warranty=war("two-year"), In_my_unit=True)),
         ("leak204", request("Unit 204", Title="Kitchen sink drain leaks into cabinet", Location=loc("Unit 204"),
                             Room="Kitchen", Description="Slow drip at the drain joint under the kitchen sink. Put a "
                                                         "bowl under it.",
                             Type="Repair or defect", System="Plumbing", Component=asset("sink"), Urgency="Routine",
-                            Status="Waiting on builder", Owner=owner(1), Responsibility="Builder warranty",
+                            Status="Waiting on builder", Assignee=member(1), Responsibility="Builder warranty",
                             Warranty=war("two-year"), In_my_unit=True)),
         ("window403", request("Unit 403", Title="Bedroom window won't latch", Location=loc("Unit 403"),
                               Room="Bedroom", Description="The bedroom casement window doesn't close fully; the "
                                                           "latch won't catch, so it can't be locked.",
                               Type="Repair or defect", System="Windows & exterior doors", Component=asset("window"),
-                              Urgency="Urgent (days)", Status="Waiting on builder", Owner=owner(2),
+                              Urgency="Urgent (days)", Status="Waiting on builder", Assignee=member(2),
                               Responsibility="Builder warranty", Warranty=war("one-year"), In_my_unit=True)),
         ("elevator", request("Unit 401", Title="Elevator stops between floors", Location=loc("Elevator"),
                              Description="Twice this week the elevator stopped a foot short of the 3rd floor and the "
                                          "doors opened anyway. Someone could trip.",
                              Type="Repair or defect", System="Elevator", Component=asset("elevator"),
-                             Urgency="Urgent (days)", Status="Waiting on vendor", Owner=owner(0),
+                             Urgency="Urgent (days)", Status="Waiting on vendor", Assignee=member(0),
                              Responsibility="Manufacturer warranty", Warranty=war("elevator"),
                              Vendor=org("elevator"))),
         ("elevator2", request("Unit 408", Title="Elevator not level at 3rd floor", Location=loc("Elevator"),
                               Description="Elevator stopped below the floor again today.", Type="Repair or defect",
-                              System="Elevator", Urgency="Urgent (days)", Status="Duplicate", Owner=owner(0),
+                              System="Elevator", Urgency="Urgent (days)", Status="Duplicate", Assignee=member(0),
                               Duplicate_of=req("elevator"))),
         ("gate", request("Unit 407", Title="Garage gate remote works only up close", Location=loc("Garage"),
                          Description="My gate remote only works from right in front of the gate. A new battery "
                                      "didn't help.",
                          Type="Repair or defect", System="Access & intercom", Component=asset("gate"),
-                         Urgency="Routine", Status="Scheduled", Owner=owner(2), Responsibility="HOA",
+                         Urgency="Routine", Status="Scheduled", Assignee=member(2), Responsibility="HOA",
                          Vendor=org("access"), Visit=gate_visit)),
         ("terrace", request("Unit 311", Title="Water ponding by terrace drain", Location=loc("Havdalah terrace"),
                             Description="After the rain there's a big puddle near the north drain on the Havdalah "
                                         "terrace that takes days to go.",
                             Type="Repair or defect", System="Roof & envelope", Component=asset("roof"),
-                            Urgency="Routine", Status="Triaged", Owner=owner(0), Responsibility="Builder warranty",
+                            Urgency="Routine", Status="Triaged", Assignee=member(0), Responsibility="Builder warranty",
                             Warranty=war("one-year"))),
         ("floor307", request("Unit 307", Title="Gaps opening between floorboards", Location=loc("Unit 307"),
                              Room="Living", Description="Gaps up to 1/8\" between the wood floorboards in the "
                                                         "living room, along the window wall.",
                              Type="Repair or defect", System="Floors", Urgency="Routine", Status="Triaged",
-                             Owner=owner(2), Responsibility="Builder warranty", Warranty=war("one-year"),
+                             Assignee=member(2), Responsibility="Builder warranty", Warranty=war("one-year"),
                              In_my_unit=True)),
         ("dishwasher", request("Unit 407", Title="Dishwasher not draining", Location=loc("Unit 407"),
                                Room="Kitchen", Description="Standing water at the bottom of the dishwasher after "
                                                            "every cycle.",
                                Type="Repair or defect", System="Appliances", Component=asset("dishwasher"),
-                               Urgency="Routine", Status="Done, to confirm", Owner=owner(1),
+                               Urgency="Routine", Status="Done, to confirm", Assignee=member(1),
                                Responsibility="Manufacturer warranty", Warranty=war("appliances"),
                                Visit=dishwasher_visit, In_my_unit=True,
                                Resolution="The drain hose was kinked behind the unit at installation. Straightened "
@@ -445,12 +445,12 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
         ("faucet", request("Unit 301", Title="Community kitchen faucet drips", Location=loc("Community kitchen"),
                            Description="The big faucet at the community kitchen sink drips constantly.",
                            Type="Repair or defect", System="Plumbing", Urgency="Routine",
-                           Status="Waiting on volunteer", Owner=owner(1), Responsibility="HOA")),
+                           Status="Waiting on volunteer", Assignee=member(1), Responsibility="HOA")),
         ("water-heater", request("Unit 206", Title="No hot water in the building", Location=loc("Unit 206"),
                                  Room="Other or whole unit",
                                  Description="No hot water at all this morning, in the kitchen or the shower.",
                                  Type="Repair or defect", System="Plumbing", Component=asset("heaters"),
-                                 Urgency="Emergency", Status="Closed", Owner=owner(1), Responsibility="HOA",
+                                 Urgency="Emergency", Status="Closed", Assignee=member(1), Responsibility="HOA",
                                  Vendor=org("mechanical"), Closed_on=day(-18), In_my_unit=True,
                                  Resolution="Building-wide: a water heater's igniter failed. Bayside replaced it the "
                                             "same afternoon, under their service contract.")),
@@ -458,33 +458,33 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
                                Room="Balcony", Description="Water comes in under the balcony door when it rains "
                                                            "hard. The floor by the door is wet.",
                                Type="Repair or defect", System="Windows & exterior doors", Urgency="Urgent (days)",
-                               Status="Closed", Owner=owner(2), Responsibility="Builder warranty",
+                               Status="Closed", Assignee=member(2), Responsibility="Builder warranty",
                                Warranty=war("one-year"), Closed_on=day(-37), In_my_unit=True,
                                Resolution="Eastshore reset the threshold and resealed the sill pan, under warranty. "
                                           "No leak in the two storms since.")),
         ("lobby", request("Unit 310", Title="Lobby light flickers", Location=loc("Lobby"),
                           Description="One of the ceiling lights in the lobby flickers.", Type="Repair or defect",
-                          System="Electrical & lighting", Urgency="Routine", Status="Closed", Owner=owner(2),
+                          System="Electrical & lighting", Urgency="Routine", Status="Closed", Assignee=member(2),
                           Responsibility="HOA", Closed_on=day(-11),
                           Resolution="Replaced the LED driver with the spare from the storage room.")),
         ("gfci", request("Unit 203", Title="Bathroom outlet dead", Location=loc("Unit 203"), Room="Bath",
                          Description="The outlet by the bathroom sink stopped working. How do I get it back on? Is "
                                      "it the breaker?",
                          Type="How do I…?", System="Electrical & lighting", Urgency="Routine", Status="Closed",
-                         Owner=owner(2), Responsibility="Unit owner", Closed_on=day(-9), In_my_unit=True,
+                         Assignee=member(2), Responsibility="Unit owner", Closed_on=day(-9), In_my_unit=True,
                          Answered_by=guide("gfci"),
                          Resolution="A GFCI outlet had tripped: pressed Reset on it. Sent the guide.")),
         ("range-hood", request("Unit 301", Title="How to clean the range hood filter", Location=loc("Unit 301"),
                                Room="Kitchen", Description="How do I take out and clean the filter in the range "
                                                            "hood? It's getting greasy.",
                                Type="How do I…?", System="Appliances", Urgency="Routine", Status="Closed",
-                               Owner=owner(1), Responsibility="Unit owner", Closed_on=day(-13), In_my_unit=True,
+                               Assignee=member(1), Responsibility="Unit owner", Closed_on=day(-13), In_my_unit=True,
                                Answered_by=guide("hood"), Resolution="Sent the guide.")),
         ("bike-hooks", request("Unit 302", Title="More wall hooks in the bike room", Location=loc("Bike room"),
                                Description="Suggestion: add wall hooks for bikes in the bike room. The floor racks "
                                            "are full.",
                                Type="Suggestion", System="Other", Urgency="Routine", Status="Declined",
-                               Owner=owner(0), Responsibility="HOA",
+                               Assignee=member(0), Responsibility="HOA",
                                Resolution="Passed to the Facilities circle: furnishing the common rooms is theirs, "
                                           "not a repair.")),
         ("smoke208", request("Unit 208", Location=loc("Unit 208"), Room="Entry",
@@ -504,7 +504,7 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
     ]
     for _, fields in requests:
         fields.update(request_markers(fields, now))
-    owner_of = {key: fields.get("Owner") for key, fields in requests}
+    assignee_of = {key: fields.get("Assignee") for key, fields in requests}
 
     # --- Maintenance work ------------------------------------------------
     work = [
@@ -517,14 +517,14 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
         ("elevator-3", {"Plan": plan("elevator"), "Due": day(25), "Status": "Scheduled",
                         "Scheduled for": at(24, "09:00")}),
         ("drains-1", {"Plan": plan("drains"), "Due": day(-214), "Status": "Done", "Done on": day(-217),
-                      "Done by": f"{owner_name(0)}, {owner_name(2)}",
+                      "Done by": f"{member_name(0)}, {member_name(2)}",
                       "Notes": "All four drains clear. Photos taken."}),
         ("drains-2", {"Plan": plan("drains"), "Due": day(-31), "Status": "Done", "Done on": day(-28),
-                      "Done by": f"{owner_name(0)}, {owner_name(1)}",
+                      "Done by": f"{member_name(0)}, {member_name(1)}",
                       "Notes": "Drains clear, but water ponds near the north terrace drain: logged a request.",
                       "Found": req("terrace")}),
         ("alarm-test-1", {"Plan": plan("alarm-test"), "Due": day(-14), "Status": "Done", "Done on": day(-14),
-                          "Done by": owner_name(2), "Notes": "All horns and strobes worked."}),
+                          "Done by": member_name(2), "Notes": "All horns and strobes worked."}),
         ("alarm-test-2", {"Plan": plan("alarm-test"), "Due": day(16), "Status": "Due"}),
         ("fans-1", {"Plan": plan("fans"), "Due": day(-123), "Status": "Skipped",
                     "Notes": "Not enough volunteers in the summer; moved to the fall."}),
@@ -555,7 +555,7 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
                      "Submitted on": day(-74), "Submitted how": "Email", "Sent to": sent_to,
                      "Their reference": "EB-W-2240", "Acknowledged on": day(-72), "Promised by": day(-46),
                      "Work done on": day(-52), "Response": "We will reset the threshold and reseal the sill pan.",
-                     "Accepted by": owner_of["balcony205"], "Accepted on": day(-37)}),
+                     "Accepted by": assignee_of["balcony205"], "Accepted on": day(-37)}),
         ("elevator", {"Title": "Elevator stops short of floor", "Requests": req("elevator"),
                       "Warranty": war("elevator"), "Warrantor": org("elevator"), "Scope": "Common element",
                       "Status": "Drafting"}),
@@ -563,7 +563,7 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
     claim_request = {key: fields["Requests"][0].key for key, fields in claims}
 
     # --- Updates ---------------------------------------------------------
-    # Each is written by its request's owner, or for a claim, by the owner
+    # Each is written by its request's assignee, or for a claim, by the assignee
     # of the claim's first request; status changes by the script.
     def update(on: str, kind: str, offset: int, clock: str, text: str, tell: bool = False) -> dict:
         when = at(offset, clock)
@@ -576,7 +576,7 @@ def demo_rows(today: date, people: list[dict], locations: list[dict]) -> dict[st
         if kind == "Status change":
             fields["By name"] = "Maintenance tracker"
         else:
-            fields["By"] = owner_of[on]
+            fields["By"] = assignee_of[on]
         if tell:
             fields["Tell the reporter"] = True
             fields["Told reporter on"] = when
